@@ -237,9 +237,10 @@ restrictive CSP.
 - A dataset tile titled `<Dataset> #<n> · <name>` shows `<name>`; its byline
   carries the number (`Image2Net #746 (redrawn) · Nov 11`). A like count of 0
   shows only the hollow ♡; a counted ♡ is pink, and a signed-in like pops
-  it. Every drawing has a feedback bubble at its lower right without
-  changing the tile size. It has a translucent outline and no number when
-  empty. Otherwise it shows the total in red for open issues or grey for
+  it. A 24 px feedback bubble straddles the preview's bottom border,
+  12 px from the right. An empty bubble has a translucent outline and no
+  number. It appears on tile hover or keyboard focus and stays visible on
+  touch screens. Counts stay visible, red for open issues or grey for
   comments alone. Tapping it opens Feedback on the card or at
   `/g/<id>#feedback` on a phone. Where a pointer hovers, a tile's ⋯ (and the
   Owner's reject ×) shows while the pointer or keyboard focus is on the tile;
@@ -254,7 +255,7 @@ restrictive CSP.
   reference image and back. A new
   tab (⌘/Ctrl or middle click) still opens `/g/<id>`, and a phone's tap the
   circuit's page ([On a phone](#on-a-phone)).
-- Every opened tile shows **Feedback**
+- A tile opened from its bubble or with feedback shows **Feedback**
   at its right (below it at 900 px or narrower); a bubble beside ♡ shows or
   hides it. It lists the [current version's](#reviews) open issues first,
   then by number, each with its reasons, replies and the device it points

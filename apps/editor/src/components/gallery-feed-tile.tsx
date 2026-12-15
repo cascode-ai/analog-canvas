@@ -287,7 +287,9 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   const [open, setOpen] = useState<false | "card" | "feedback">(false);
   const feedback = useFeedbackCounts(entry);
   const said = feedback.issues + feedback.comments;
-  const [feedbackShown, setFeedbackShown] = useState(enlarged);
+  const [feedbackShown, setFeedbackShown] = useState(
+    enlarged && (!!props.feedbackAtOpen || said > 0),
+  );
   const own = !!viewerId && viewerId === entry.ownerUserId;
   const [referenceShown, setReferenceShown] = useState(false);
   const card = useRef<HTMLAnchorElement>(null);
