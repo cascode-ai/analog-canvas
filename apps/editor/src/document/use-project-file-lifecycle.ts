@@ -1,3 +1,4 @@
+import { restoreCopyCredit } from "../gallery-lineage";
 import type { EditorExportDelivery } from "../hosts/export-delivery";
 import type { CloudProjectStore } from "../services/editor-services";
 import type {
@@ -372,6 +373,7 @@ export function useProjectFileLifecycle({
     nextViewBox: GridRect = defaultViewBox,
     options: ReplaceProjectOptions = {},
   ): SchematicDocument {
+    restoreCopyCredit(nextProject, options.cloudBinding);
     replacementEpochRef.current++;
     const previousBinding = nativeBindingRef.current;
     if (previousBinding && previousBinding.id !== options.nativeBinding?.id)

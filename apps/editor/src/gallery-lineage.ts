@@ -3,7 +3,66 @@ import { branchPublicProject, parseProject } from "@icm/project-protocol";
 
 // Keep credentials out of Project Code, exports, the clipboard and public responses.
 // Imported Projects cannot recover a receipt by reusing an editable Project id.
-const copies = new WeakMap<CircuitProject, Map<string, "branch" | "cell">>();
+type Credit = { kind: "branch" | "cell"; expires: number };
+const copies = new WeakMap<CircuitProject, Map<string, Credit>>();
+const lifetime = 30 * 24 * 60 * 60 * 1000;
+type CloudSave = { id: string; revision: number; saveToken?: string };
+const creditKey = (id: string) => "icm.cloud-copy.v1." + id;
+
+// Only a Cloud binding may locate these private hints. Project Code cannot.
+// The Gallery still checks the receipt, issuing region, account and expiry.
+export function saveCopyCredit(project: CircuitProject, saved: CloudSave) {
+  const entries = copies.get(project);
+  if (!entries) return;
+  try {
+    localStorage.setItem(
+      creditKey(saved.id),
+      JSON.stringify({
+        version: saved.saveToken ?? saved.revision,
+        entries: [...entries].filter(([, value]) => value.expires > Date.now()),
+      }),
+    );
+  } catch {
+    /* Private browsing or a full cache must not block a Cloud save. */
+  }
+}
+export function forgetCopyCredit(id: string) {
+  try {
+    localStorage.removeItem(creditKey(id));
+  } catch {
+    /* Storage disabled. */
+  }
+}
+export function restoreCopyCredit(
+  project: CircuitProject,
+  saved?: CloudSave | null,
+) {
+  if (!saved || copies.has(project)) return;
+  try {
+    const data = JSON.parse(
+      localStorage.getItem(creditKey(saved.id)) ?? "null",
+    );
+    if (
+      data?.version !== (saved.saveToken ?? saved.revision) ||
+      !Array.isArray(data.entries)
+    )
+      return;
+    const valid = new Map<string, Credit>();
+    for (const [receipt, value] of data.entries) {
+      if (
+        typeof receipt === "string" &&
+        (value?.kind === "branch" || value?.kind === "cell") &&
+        Number.isFinite(value.expires) &&
+        value.expires > Date.now()
+      )
+        valid.set(receipt, value);
+    }
+    if (valid.size) copies.set(project, valid);
+    else forgetCopyCredit(saved.id);
+  } catch {
+    /* A missing cache never prevents opening the drawing. */
+  }
+}
 export function inheritCopies(previous: CircuitProject, next: CircuitProject) {
   const receipts = copies.get(previous);
   if (receipts) copies.set(next, new Map(receipts));
@@ -13,13 +72,16 @@ export function rememberCopy(
   receipt: string,
   kind: "branch" | "cell" = "cell",
 ) {
-  const receipts = copies.get(project) ?? new Map<string, "branch" | "cell">();
-  receipts.set(receipt, kind);
+  const receipts = copies.get(project) ?? new Map<string, Credit>();
+  receipts.set(receipt, { kind, expires: Date.now() + lifetime });
   copies.set(project, receipts);
 }
 export function sourceReceipts(project: CircuitProject, update = false) {
   const receipts = Array.from(copies.get(project) ?? [])
-    .filter(([, kind]) => !update || kind === "cell")
+    .filter(
+      ([, { kind, expires }]) =>
+        expires > Date.now() && (!update || kind === "cell"),
+    )
     .map(([receipt]) => receipt);
   return receipts.length ? receipts : undefined;
 }

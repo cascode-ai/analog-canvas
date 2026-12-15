@@ -150,7 +150,7 @@ export function createAgentGalleryPublisher<
     )
       return fail(
         "INVALID_SELECTION",
-        "Set publicSimulation and select current simulationFolderIds to share.",
+        "Use publicSimulation:true with saved Testbenches and omit stale folder IDs.",
         "fix-input",
       );
     const fetchLike = options.fetch ?? fetch;
@@ -399,21 +399,23 @@ export function createAgentGalleryPublisher<
             ? {}
             : { publicSimulation: request.publicSimulation }),
         };
-    if (request.shareLatestRun) {
+    // A caller that narrowed the files never implicitly shares a result.
+    const shareAll = request.publicSimulation && !request.simulationFolderIds;
+    if (request.shareLatestRun ?? shareAll) {
       const report = await options.latestAuthorReport?.();
-      if (!report)
+      if (!report && request.shareLatestRun)
         return fail(
           "RUN_UNAVAILABLE",
           "Run a saved Testbench in this Agent session before sharing.",
           "fix-input",
         );
-      if (!selected.some((folder) => folder.id === report.folderId))
+      if (report && !selected.some((folder) => folder.id === report.folderId))
         return fail(
           "INVALID_SELECTION",
           "Select the folder for the latest run or omit the report.",
           "fix-input",
         );
-      fields.authorReport = report;
+      if (report) fields.authorReport = report;
     }
     const approved = await approve(target, fields);
     if ("ok" in approved) return approved;

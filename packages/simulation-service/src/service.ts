@@ -1,3 +1,4 @@
+import type { SimulationSpecReport } from "./spec-contract.js";
 import { prepareExecutionInput } from "./prepare-input.js";
 import type { CircuitProject } from "@icm/model";
 import { readSimulationExperimentConfig } from "@icm/model";
@@ -132,6 +133,38 @@ async function waitForRun(
     if (timer !== undefined) clearTimeout(timer);
   }
 }
+/** Retain only the report and judgments, without closing over the Run or its waveforms. */
+function reportReader(
+  original: AuthorReport,
+  specs: SimulationSpecReport | undefined,
+) {
+  return async (project: CircuitProject) => {
+    const report = structuredClone(original);
+    const revision = await new ProjectInputIdentity().read(
+      project,
+      report.folderId,
+    );
+    if (revision === report.inputRevision) return report;
+    if (!revision || !specs) return;
+    const revised = await reassessLimits(
+      project,
+      report.folderId,
+      undefined,
+      report.inputRevision,
+      specs,
+    );
+    if (!revised) return;
+    const changed = new Map<string, (typeof specs.results)[number]["source"]>();
+    for (const [index, { source }] of specs.results.entries()) {
+      if (source.text !== revised.results[index]?.source.text)
+        changed.set(JSON.stringify([source.path, source.line]), source);
+    }
+    report.capturedLimits = [...changed.values()].map(
+      ({ path, line, text }) => ({ path, line, text }),
+    );
+    return report;
+  };
+}
 /** One live session owns this service. UI visibility has no effect on execution. */
 export class SimulationService {
   private prepared = new Map<string, StoredPrepared>();
@@ -152,33 +185,16 @@ export class SimulationService {
     private now: () => number = Date.now,
   ) {}
   async latestAuthorReport(): Promise<AuthorReport | undefined> {
+    return this.captureAuthorReport()?.(this.getProject());
+  }
+  /** No folder run leaves a previous report intact. An ineligible newer run supersedes it. */
+  captureAuthorReport() {
     const run = [...this.runs.values()]
       .reverse()
       .find((r) => r.source.kind === "project-folder");
-    if (!run?.report || run.view.state !== "finished") return;
-    const report = structuredClone(run.report);
-    const project = this.getProject();
-    const revision = await this.inputIdentity.read(project, report.folderId);
-    if (revision === report.inputRevision) return report;
-    const specs = run.view.outputData?.specs;
-    if (!revision || !specs) return;
-    const revised = await reassessLimits(
-      project,
-      report.folderId,
-      undefined,
-      report.inputRevision,
-      specs,
-    );
-    if (!revised) return;
-    const changed = new Map<string, (typeof specs.results)[number]["source"]>();
-    for (const [index, { source }] of specs.results.entries()) {
-      if (source.text !== revised.results[index]?.source.text)
-        changed.set(JSON.stringify([source.path, source.line]), source);
-    }
-    report.capturedLimits = [...changed.values()].map(
-      ({ path, line, text }) => ({ path, line, text }),
-    );
-    return report;
+    if (!run) return;
+    if (!run.report || run.view.state !== "finished") return null;
+    return reportReader(run.report, run.view.outputData?.specs);
   }
   async clear() {
     this.epoch++;

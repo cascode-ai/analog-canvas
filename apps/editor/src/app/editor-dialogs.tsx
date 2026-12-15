@@ -295,7 +295,10 @@ export function EditorDialogs({
   netlistPreferences: ReturnType<typeof useNetlistExportPreferences>;
   netlistRootDocumentId: string | undefined;
   reportSession?:
-    | import("../features/simulation/browser-simulation-session").BrowserSimulationSession
+    | Pick<
+        import("../features/simulation/browser-simulation-session").BrowserSimulationSession,
+        "latestAuthorReport"
+      >
     | null
     | undefined;
   publishGalleryOpen: GalleryPublishing["publishGalleryOpen"];

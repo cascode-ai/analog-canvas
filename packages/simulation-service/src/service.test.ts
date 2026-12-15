@@ -1688,6 +1688,7 @@ describe("shared simulation lifecycle", () => {
         await f.service.handle({ operation: "read", runId: run.id }, "limits"),
         "run",
       );
+    const retained = f.service.captureAuthorReport();
     file.text = file.text.replace("<= 1", "<= 2");
     f.project.structureRevision++;
     expect(await read()).toMatchObject({
@@ -1703,9 +1704,14 @@ describe("shared simulation lifecycle", () => {
     expect(await f.service.latestAuthorReport()).toMatchObject({
       capturedLimits: [{ text: "* @spec peak <= 1 unit=V" }],
     });
+    expect(await retained?.(f.project)).toMatchObject({
+      capturedLimits: [{ text: "* @spec peak <= 1 unit=V" }],
+    });
     file.text = file.text.replace("MAX", "MIN");
     f.project.structureRevision++;
     expect((await read()).reassessment).toBeUndefined();
+    await f.service.clear();
+    expect(await retained?.(f.project)).toBeUndefined();
     expect(f.executor.execute).toHaveBeenCalledTimes(1);
   });
   it("prepares and runs a persisted raw Project folder without mutating it", async () => {

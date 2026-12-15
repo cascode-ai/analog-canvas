@@ -98,7 +98,7 @@ function editorWith(
 const envelope = { apiVersion: "3.0" as const, requestId: "publish-1" };
 
 describe("an Agent publishes to the Gallery (#1415)", () => {
-  it("requires a current folder choice and publishes only the selected shared test via MCP", async () => {
+  it("shares all saved Testbenches via MCP unless the caller limits the scope", async () => {
     const server = galleryServer();
     const project = copySharedTests(
       parseProject(JSON.stringify(ota)),
@@ -112,7 +112,11 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
       operation: "publish-gallery-entry",
       publicSimulation: true,
     });
-    expect(server.sent).toHaveLength(0);
+    expect(
+      parseProject(
+        String(server.sent[0]?.body.projectText),
+      ).simulationFolders.map((f) => f.name),
+    ).toEqual(project.simulationFolders.map((f) => f.name));
     const tt = project.simulationFolders.find(
       (f) => f.name === "AC response (TT)",
     )!;
@@ -127,7 +131,7 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
     );
     expect(
       parseProject(
-        String(server.sent[0]?.body.projectText),
+        String(server.sent[1]?.body.projectText),
       ).simulationFolders.map((f) => f.name),
     ).toEqual(["AC response (TT)"]);
   });
@@ -241,8 +245,6 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
           action: "publish",
           name: "Divider",
           publicSimulation: true,
-          shareLatestRun: true,
-          simulationFolderIds: ["op"],
         },
         { client },
       );
@@ -258,6 +260,26 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
       expect(JSON.stringify(server.sent[0]!.body.authorReport)).not.toContain(
         "rawfile",
       );
+      for (const scope of [
+        { shareLatestRun: false },
+        { simulationFolderIds: ["op"] },
+      ]) {
+        const result = await callTool(
+          "gallery_circuits",
+          {
+            action: "publish",
+            name: "Files",
+            publicSimulation: true,
+            ...scope,
+          },
+          { client },
+        );
+        expect(JSON.parse(result.content[0]!.text!)).toMatchObject({
+          ok: true,
+        });
+        expect(prompts.at(-1)).not.toContain("authorReport");
+        expect(server.sent.at(-1)!.body).not.toHaveProperty("authorReport");
+      }
     } finally {
       await editor.simulationHost?.clear();
     }

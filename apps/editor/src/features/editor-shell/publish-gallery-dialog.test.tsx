@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createEmptyProject } from "@icm/model";
+import { createEmptyProject, createSimulationFolder } from "@icm/model";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -148,12 +148,30 @@ describe("PublishGalleryDialog", () => {
       /<input[^>]*data-testid="publish-simulation"[^>]*>/u.exec(
         render(props),
       )?.[0];
-    expect(sharing({})).not.toContain('checked=""');
+    const reviewProject = createEmptyProject("test", "Test");
+    reviewProject.simulationFolders = [
+      createSimulationFolder({ id: "tt", name: "AC" }),
+    ];
+    expect(sharing({})).toBeUndefined();
+    expect(sharing({ reviewProject })).toContain('checked=""');
+    const pending = render({
+      reviewProject,
+      reportSession: { latestAuthorReport: () => new Promise(() => {}) },
+    });
+    expect(pending).toMatch(/class="publish-gallery-primary"[^>]*disabled/u);
+    expect(
+      sharing({
+        ...update,
+        reviewProject,
+        updateDefaults: { description: "", tags: [], publicSimulation: true },
+      }),
+    ).toContain('checked=""');
     expect(render({})).toContain("Publish as Open Circuit");
     expect(render({})).toMatch(/data-testid="publish-authority"[^>]*checked/u);
     expect(
       sharing({
         ...update,
+        reviewProject,
         updateDefaults: { description: "", tags: [], publicSimulation: false },
       }),
     ).not.toContain("checked");
