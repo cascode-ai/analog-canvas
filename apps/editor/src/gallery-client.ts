@@ -285,6 +285,8 @@ export interface GalleryFeedEntry extends GalleryCardFields {
   subcomponentCount?: number;
   likes?: number;
   likedByViewer?: boolean;
+  /** The current version's open issues and comments; omitted when none. */
+  feedback?: { issues: number; comments: number };
 }
 
 export interface GalleryQuickFilterCounts {

@@ -28,6 +28,9 @@ import { galleryTagLabel } from "../gallery-tag-label";
 import { dateLabel } from "../date-label";
 import { galleryCardReadingValue } from "../gallery-card-reading";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
+import { useFeedbackCounts } from "./gallery-card-feedback-counts";
+import { reviewAddress } from "../review-queue";
+import { requestSignIn } from "./sign-in-request";
 import {
   galleryCardTitle,
   gallerySourceOfEntryId,
@@ -45,6 +48,9 @@ const GalleryOwnerRejectButton = lazy(() =>
     default: module.GalleryOwnerRejectButton,
   })),
 );
+
+// A circuit's feedback loads with its opened card, never with the wall.
+const GalleryCardFeedback = lazy(() => import("./gallery-card-feedback"));
 
 // The opened card stays out of the wall's first paint: it loads when the
 // pointer or the keyboard reaches a card, ahead of the click (#2758).
@@ -135,6 +141,26 @@ export function HeartIcon({ filled }: { filled: boolean }) {
   );
 }
 
+/** The feedback mark: a speech bubble in the like's ink. */
+function TalkIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      aria-hidden="true"
+      focusable="false"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 4a8 8 0 0 0-6.9 12.1L4 20l4-1.1A8 8 0 1 0 12 4Z" />
+    </svg>
+  );
+}
+
 /** Prefer the published function and one implementation. The full tag set stays searchable. */
 function cardTags(name: string, tags: string[]): string[] {
   const title = name.toLowerCase().replace(/[_-]/gu, " ");
@@ -210,6 +236,8 @@ interface GalleryWallTileProps {
   ownerHearts?: boolean;
   /** Set on the card opened over the wall: how it closes (#2758). */
   closeReading?: CloseReading;
+  /** The opened card came from its feedback bubble. */
+  feedbackAtOpen?: boolean;
 }
 
 /** A click that opens in this tab, not a new one. */
@@ -256,7 +284,14 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   const pinned = pendingPresentation?.pinned ?? !!entry.pinnedAt;
   const highlighted = pendingPresentation?.highlighted ?? !!entry.highlighted;
   const verified = pendingPresentation?.verified ?? !!entry.verified;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<false | "card" | "feedback">(false);
+  const feedback = useFeedbackCounts(entry);
+  const said = feedback.issues + feedback.comments;
+  // The opened card shows what was said; an unsaid one, when asked.
+  const [feedbackShown, setFeedbackShown] = useState(
+    () => enlarged && (!!props.feedbackAtOpen || said > 0),
+  );
+  const own = !!viewerId && viewerId === entry.ownerUserId;
   const [referenceShown, setReferenceShown] = useState(false);
   const card = useRef<HTMLAnchorElement>(null);
   // What changes or leaves the wall, or opens over it, waits for an opened
@@ -292,8 +327,100 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
       return;
     event.preventDefault();
     pushReadingEntry(entry.id);
-    setOpen(true);
+    setOpen("card");
   }
+  function openFeedback(event: MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (enlarged) {
+      setFeedbackShown((shown) => !shown);
+      return;
+    }
+    if (window.matchMedia(PHONE_QUERY).matches) {
+      window.location.assign(reviewAddress(entry.id));
+      return;
+    }
+    pushReadingEntry(entry.id);
+    setOpen("feedback");
+  }
+  const [popping, setPopping] = useState(false);
+  const like = (
+    <button
+      type="button"
+      className="gallery-tile-like"
+      data-has-likes={entry.likes ? true : undefined}
+      data-pop={popping || undefined}
+      data-testid={`gallery-like-${entry.id}`}
+      aria-pressed={entry.likedByViewer === true}
+      title={
+        ownerHearts
+          ? "Add a heart (⌥-click takes one back)"
+          : entry.likedByViewer
+            ? "Remove your like"
+            : "Like this circuit"
+      }
+      aria-label={
+        ownerHearts
+          ? `Add a heart to ${entry.name}`
+          : entry.likedByViewer
+            ? `Remove your like from ${entry.name}`
+            : `Like ${entry.name}`
+      }
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const take = ownerHearts && event.altKey;
+        // Signed out, it asks for the sign-in choices in the page's
+        // header, which an opened card would cover; nothing is liked yet.
+        if (!viewerId) {
+          afterClosing(() => void toggleLike(entry.id, take));
+          return;
+        }
+        if (!entry.likedByViewer && !take) {
+          setPopping(true);
+          window.setTimeout(() => setPopping(false), 520);
+        }
+        void toggleLike(entry.id, take);
+      }}
+    >
+      <HeartIcon filled={entry.likedByViewer === true} />
+      {entry.likes ? entry.likes : null}
+    </button>
+  );
+  const talk = (
+    <button
+      type="button"
+      className="gallery-tile-talk"
+      data-testid={`gallery-talk-${entry.id}`}
+      data-issue={feedback.issues > 0 || undefined}
+      aria-pressed={enlarged ? feedbackShown : undefined}
+      title={
+        said
+          ? [
+              feedback.issues
+                ? `${feedback.issues} open issue${feedback.issues === 1 ? "" : "s"}`
+                : "",
+              feedback.comments
+                ? `${feedback.comments} comment${feedback.comments === 1 ? "" : "s"}`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "Feedback"
+      }
+      aria-label={`Feedback on ${entry.name}`}
+      onClick={openFeedback}
+    >
+      <TalkIcon />
+      {said ? said : null}
+    </button>
+  );
+  // On the wall, what was said is a pin on the drawing; an opened card
+  // keeps it in the byline, beside the like.
+  const pin =
+    !enlarged && said > 0 ? (
+      <span className="gallery-tile-talk-pin">{talk}</span>
+    ) : null;
   const body = (
     <>
       {verified ? <GalleryVerifiedBadge /> : null}
@@ -325,7 +452,9 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
                 height: entry.previewHeight,
               }
             : {})}
-        />
+        >
+          {pin}
+        </TilePreview>
       )}
       <span className="gallery-tile-copy">
         <span className="gallery-tile-name">
@@ -450,38 +579,8 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           ) : null}
           {dateLabel(entry.createdAt)}
           {" · "}
-          <button
-            type="button"
-            className="gallery-tile-like"
-            data-testid={`gallery-like-${entry.id}`}
-            aria-pressed={entry.likedByViewer === true}
-            title={
-              ownerHearts
-                ? "Add a heart (⌥-click takes one back)"
-                : entry.likedByViewer
-                  ? "Remove your like"
-                  : "Like this circuit"
-            }
-            aria-label={
-              ownerHearts
-                ? `Add a heart to ${entry.name}`
-                : entry.likedByViewer
-                  ? `Remove your like from ${entry.name}`
-                  : `Like ${entry.name}`
-            }
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              const take = ownerHearts && event.altKey;
-              // Signed out, it asks for the sign-in choices in the page's
-              // header, which an opened card would cover.
-              if (viewerId) void toggleLike(entry.id, take);
-              else afterClosing(() => void toggleLike(entry.id, take));
-            }}
-          >
-            <HeartIcon filled={entry.likedByViewer === true} />
-            {entry.likes ? entry.likes : null}
-          </button>
+          {like}
+          {enlarged ? talk : null}
           {entry.parentEntry ? (
             <>
               {" · from "}
@@ -661,9 +760,11 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
       className={
         entry.id === linkedId && !enlarged
           ? "gallery-tile-wrap is-linked"
-          : "gallery-tile-wrap"
+          : enlarged && feedbackShown
+            ? "gallery-tile-wrap has-feedback"
+            : "gallery-tile-wrap"
       }
-      data-reading={open || undefined}
+      data-reading={open ? true : undefined}
       aria-busy={!!pendingPresentation || undefined}
     >
       {enlarged ? (
@@ -691,6 +792,17 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           {body}
         </a>
       )}
+      {enlarged && feedbackShown ? (
+        <Suspense fallback={<aside className="gallery-card-feedback" />}>
+          <GalleryCardFeedback
+            entry={entry}
+            viewerId={viewerId}
+            own={own}
+            startWriting={!!props.feedbackAtOpen}
+            onSignIn={() => afterClosing(requestSignIn)}
+          />
+        </Suspense>
+      ) : null}
       {/* Every signed-in reader's menu opens with Copy address; the author
           and the Owner also manage the circuit there (a dataset's: never). */}
       {viewerId || isOwner ? (
@@ -714,7 +826,6 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
               !dataset &&
               (isOwner || (!!viewerId && viewerId === entry.ownerUserId))
             }
-            own={!!viewerId && viewerId === entry.ownerUserId}
             onReview={() => afterClosing(() => setReviewing(entry))}
             onWithdraw={() => afterClosing(() => void withdrawEntry(entry))}
           />
@@ -732,7 +843,13 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
               card.current?.focus({ preventScroll: true });
             }}
           >
-            {(close) => <GalleryWallTile {...props} closeReading={close} />}
+            {(close) => (
+              <GalleryWallTile
+                {...props}
+                closeReading={close}
+                feedbackAtOpen={open === "feedback"}
+              />
+            )}
           </GalleryReadingCard>
         </Suspense>
       ) : null}

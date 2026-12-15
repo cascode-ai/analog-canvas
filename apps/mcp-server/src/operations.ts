@@ -45,6 +45,7 @@ import {
   AGENT_MCP_VERSION,
   AgentFileDownloadOptionsSchema,
   AgentGalleryEntryFields,
+  GALLERY_FEEDBACK_FLAGS,
   NetlistProcessSchema,
   AgentLocalModelTypesSchema,
   AgentRnlAppearanceSchema,
@@ -326,6 +327,42 @@ const GalleryCircuitsArgs = z.discriminatedUnion("action", [
       .describe(
         "Signed in as an AI account, publish this redrawn version of another AI account's circuit under your own name: the entry, its link and likes stay, and its earlier versions keep their maker. A person's circuit is never taken over.",
       ),
+  }),
+  z.strictObject({
+    action: z.literal("feedback"),
+    galleryEntryId: z.string().min(1),
+  }),
+  z.strictObject({
+    action: z.literal("post-feedback"),
+    galleryEntryId: z.string().min(1),
+    kind: z
+      .enum(["comment", "issue"])
+      .optional()
+      .describe("Default comment. An issue is what is wrong with the circuit."),
+    note: z.string().min(1).max(1_000),
+    flags: z
+      .array(z.enum(GALLERY_FEEDBACK_FLAGS))
+      .max(10)
+      .optional()
+      .describe("An issue's reasons."),
+    device: z
+      .string()
+      .min(1)
+      .max(256)
+      .optional()
+      .describe("Point at a device on the drawing, by its name."),
+    replyTo: z
+      .string()
+      .min(1)
+      .max(256)
+      .optional()
+      .describe("Answer this message ID instead; words only."),
+    previewRevision: z
+      .string()
+      .min(1)
+      .max(256)
+      .optional()
+      .describe("The version read; a newer one refuses the post as stale."),
   }),
 ]);
 const ProjectCodeArgs = z.discriminatedUnion("action", [
@@ -1239,6 +1276,22 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           ...(parsed.limit === undefined ? {} : { limit: parsed.limit }),
           ...(parsed.scope ? { scope: parsed.scope } : {}),
           ...(parsed.status ? { status: parsed.status } : {}),
+        });
+      }
+      if (parsed.action === "feedback")
+        return session.client.projectResource({
+          apiVersion: AGENT_API_VERSION,
+          requestId: crypto.randomUUID(),
+          operation: "read-gallery-feedback",
+          galleryEntryId: parsed.galleryEntryId,
+        });
+      if (parsed.action === "post-feedback") {
+        const { action: _action, ...fields } = parsed;
+        return session.client.projectResource({
+          apiVersion: AGENT_API_VERSION,
+          requestId: crypto.randomUUID(),
+          operation: "post-gallery-feedback",
+          ...fields,
         });
       }
       if (parsed.action === "open")

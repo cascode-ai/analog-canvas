@@ -24,6 +24,19 @@ const ProjectTextSchema = z.string().max(2_200_000);
 const NetlistFormatSchema = z.enum(["spice", "spectre"]);
 const NetlistNamingProfileSchema = z.enum(["native", "cadence-bang"]);
 const NetlistPortCaseSchema = z.enum(["lower", "upper"]);
+/** An issue's reasons, as Review names them; the last two are community's. */
+export const GALLERY_FEEDBACK_FLAGS = [
+  "wrong",
+  "netlist",
+  "loose",
+  "ugly",
+  "overlap",
+  "wiring",
+  "incomplete",
+  "other",
+  "simple",
+  "duplicate",
+] as const;
 /** Export as if this Process were applied, as the Netlist panel's Process does; the Project is unchanged. */
 export const NetlistProcessSchema = z.enum(
   NETLIST_PROFILE_IDS.filter((id) => id !== "custom"),
@@ -202,6 +215,26 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
       // An AI account takes over another AI account's entry as this update
       // lands (#1499); a person's entry is never taken over.
       takeOver: z.boolean().optional(),
+    }),
+    // What was said about an entry, as its opened card and Review list it.
+    ProjectRequestBaseSchema.extend({
+      operation: z.literal("read-gallery-feedback"),
+      galleryEntryId: StableIdSchema,
+    }),
+    // A comment or an issue on the entry's current version, or a reply to
+    // one message, as the Editor account; never a pass or a resolution.
+    ProjectRequestBaseSchema.extend({
+      operation: z.literal("post-gallery-feedback"),
+      galleryEntryId: StableIdSchema,
+      kind: z.enum(["comment", "issue"]).optional(),
+      note: z.string().min(1).max(1_000),
+      flags: z.array(z.enum(GALLERY_FEEDBACK_FLAGS)).max(10).optional(),
+      /** A device on the drawing, by its name or instance ID. */
+      device: z.string().min(1).max(256).optional(),
+      /** A message's ID: answer it instead. */
+      replyTo: StableIdSchema.optional(),
+      /** The version read; a newer one refuses the post as stale. */
+      previewRevision: z.string().min(1).max(256).optional(),
     }),
     ProjectRequestBaseSchema.extend({
       operation: z.literal("read-project-code"),
@@ -406,6 +439,44 @@ export const AgentGalleryEntryReadSchema = z.strictObject({
   netlist: AgentNetlistReadSchema.nullable(),
 });
 
+/** One reply in a feedback conversation. */
+const AgentGalleryFeedbackReplySchema = z.strictObject({
+  id: StableIdSchema,
+  /** The message it answers: the feedback itself or another reply. */
+  targetId: StableIdSchema,
+  reviewer: z.string(),
+  mine: z.boolean(),
+  note: z.string(),
+  at: z.string(),
+  deleted: z.literal(true).optional(),
+});
+
+/** A public comment or issue, as the entry's opened card lists it. */
+export const AgentGalleryFeedbackItemSchema = z.strictObject({
+  id: StableIdSchema,
+  number: z.number().int().positive().nullable(),
+  kind: z.enum(["comment", "issue"]),
+  /** The version it was said about; `current` when that is today's. */
+  revision: z.string(),
+  current: z.boolean(),
+  reviewer: z.string(),
+  mine: z.boolean(),
+  note: z.string(),
+  flags: z.array(z.string()),
+  resolved: z.boolean(),
+  withdrawn: z.literal(true).optional(),
+  deleted: z.literal(true).optional(),
+  edited: z.literal(true).optional(),
+  /** The device it points at, by name; `boxed` when it boxes a region. */
+  device: z.string().optional(),
+  boxed: z.literal(true).optional(),
+  at: z.string(),
+  replies: z.array(AgentGalleryFeedbackReplySchema).optional(),
+});
+export type AgentGalleryFeedbackItem = z.infer<
+  typeof AgentGalleryFeedbackItemSchema
+>;
+
 /**
  * Publish's quality advice on the drawing sent (#2619), as the Publish
  * dialog lists it: never a refusal. `findings` lists ERC warnings and labels
@@ -552,6 +623,27 @@ export const AgentProjectResourceResponseSchema = z.union([
     advice: z.array(AgentGalleryPublishAdviceSchema).optional(),
   }),
   ProjectResponseBaseSchema.extend({
+    operation: z.literal("read-gallery-feedback"),
+    ok: z.literal(true),
+    galleryEntryId: StableIdSchema,
+    previewRevision: z.string(),
+    /** Open issues first, then by number; earlier versions' last. */
+    items: z.array(AgentGalleryFeedbackItemSchema),
+    /** Where Review shows it, with every place it points at. */
+    url: z.string().min(1),
+  }),
+  ProjectResponseBaseSchema.extend({
+    operation: z.literal("post-gallery-feedback"),
+    ok: z.literal(true),
+    galleryEntryId: StableIdSchema,
+    previewRevision: z.string(),
+    /** The new comment's, issue's or reply's ID. */
+    feedbackId: StableIdSchema,
+    /** The conversation's number on the entry. */
+    number: z.number().int().positive().nullable(),
+    url: z.string().min(1),
+  }),
+  ProjectResponseBaseSchema.extend({
     operation: z.literal("read-project-code"),
     ok: z.literal(true),
     projectCode: ProjectTextSchema,
@@ -590,6 +682,8 @@ export const AgentProjectResourceResponseSchema = z.union([
       "insert-gallery-entry",
       "publish-gallery-entry",
       "update-gallery-entry",
+      "read-gallery-feedback",
+      "post-gallery-feedback",
       "read-project-code",
       "replace-project-code",
       "read-netlist",

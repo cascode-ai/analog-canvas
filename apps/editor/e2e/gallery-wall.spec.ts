@@ -1297,6 +1297,265 @@ test("a signed-out like on an opened card closes it for the sign-in choices (#27
   await expect(page.getByTestId("signin-github")).toBeVisible();
 });
 
+/** One public comment or issue, as GET …/reviews lists it. */
+const feedbackItem = (over: Record<string, unknown>) => ({
+  id: "f-1",
+  entryId: "r1",
+  revision: "v1",
+  current: true,
+  kind: "comment",
+  number: 1,
+  public: true,
+  reviewer: "Reader",
+  mine: false,
+  flags: [],
+  note: "",
+  anchor: null,
+  at: "2026-12-11T00:00:00Z",
+  resolved: false,
+  ...over,
+});
+
+/** r1's feedback, readable by anyone; posts land through the commit. */
+async function serveFeedback(page: Page, items: object[]) {
+  const posts: Record<string, unknown>[] = [];
+  await page.route("**/api/gallery/*/reviews", (route) =>
+    route.fulfill({
+      json: {
+        revision: "v1",
+        items: route.request().url().includes("/r1/") ? items : [],
+        fixes: [],
+      },
+    }),
+  );
+  await page.route("**/api/gallery/*/reviews/commit", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    posts.push(body);
+    const review = feedbackItem({
+      ...body,
+      id: `f-${items.length + 1}`,
+      entryId: new URL(route.request().url()).pathname.split("/")[3],
+      number: items.length + 1,
+      mine: true,
+      reviewer: "Member",
+      at: "2026-12-14T00:00:00Z",
+    });
+    items.push(review);
+    return route.fulfill({ json: { review } });
+  });
+  return posts;
+}
+
+test("a card's feedback is a pin on its drawing that opens the conversation, and what is posted there counts", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  await serveWall(page, () => ({
+    entries: [
+      {
+        ...READ,
+        previewRevision: "v1",
+        likes: 3,
+        feedback: { issues: 1, comments: 1 },
+      },
+      tile("r2", { previewRevision: "v1" }),
+    ],
+    nextCursor: null,
+  }));
+  const posts = await serveFeedback(page, [
+    feedbackItem({ note: "Which bias current?", reviewer: "Kai" }),
+    feedbackItem({
+      id: "f-2",
+      number: 2,
+      kind: "issue",
+      flags: ["netlist"],
+      note: "MB's gate floats.",
+      anchor: { kind: "device", side: "redraw", instanceId: "MB", name: "MB" },
+      replies: [
+        {
+          id: "f-2-1",
+          entryId: "r1",
+          reviewId: "f-2",
+          targetId: "f-2",
+          reviewer: "tz",
+          mine: false,
+          note: "Fixed in the next version.",
+          at: "2026-12-12T00:00:00Z",
+        },
+      ],
+    }),
+  ]);
+  await page.goto("/");
+  const card = page.getByTestId("gallery-tile-r1");
+  // Said about: a red pin on the drawing, the open issue's colour. Not
+  // said about: nothing on the card, which keeps its size.
+  const pin = card
+    .locator(".gallery-tile-talk-pin")
+    .getByTestId("gallery-talk-r1");
+  await expect(pin).toHaveText("2");
+  await expect(pin).toHaveAttribute("data-issue", "true");
+  await expect(page.getByTestId("gallery-talk-r2")).toHaveCount(0);
+  // A liked circuit's thumb is pink.
+  await expect(card.getByTestId("gallery-like-r1")).toHaveCSS(
+    "color",
+    "rgb(224, 36, 94)",
+  );
+
+  // The pin opens the card with its conversation, the open issue first.
+  await pin.click();
+  const reading = page.getByTestId("gallery-reading-r1");
+  const feedback = reading.getByTestId("gallery-feedback-r1");
+  await expect(feedback.getByTestId("gallery-feedback-item")).toHaveText([
+    /MB's gate floats\.[\s\S]*Netlist error[\s\S]*MB[\s\S]*Fixed in the next version\./u,
+    /Which bias current\?/u,
+  ]);
+  await expect(
+    feedback.getByRole("link", { name: "at MB", exact: true }),
+  ).toHaveAttribute("href", "/review?scope=community&id=r1&message=f-2");
+  // The opened card keeps the bubble in its byline, beside the like.
+  const bubble = reading.getByTestId("gallery-talk-r1");
+  await expect(bubble).toHaveAttribute("aria-pressed", "true");
+
+  // An issue, written beside the drawing, posts through Review's commit.
+  await feedback.getByRole("button", { name: "Issue", exact: true }).click();
+  await feedback
+    .getByRole("textbox", { name: "Describe the issue" })
+    .fill("R2 should be 10k.");
+  await feedback.getByRole("button", { name: "Submit issue" }).click();
+  await expect(feedback.getByTestId("gallery-feedback-item")).toHaveCount(3);
+  expect(posts).toMatchObject([
+    { kind: "issue", revision: "v1", note: "R2 should be 10k.", anchor: null },
+  ]);
+  await expect(bubble).toHaveText("3");
+  // Each message answers in place.
+  await feedback
+    .getByTestId("gallery-feedback-item")
+    .filter({ hasText: "Which bias current?" })
+    .getByRole("button", { name: "Reply" })
+    .click();
+  await expect(feedback.getByRole("textbox", { name: "Reply" })).toBeFocused();
+  // Esc drops the reply, not the card.
+  await page.keyboard.press("Escape");
+  await expect(feedback.getByRole("textbox", { name: "Reply" })).toHaveCount(0);
+  await expect(reading).toBeVisible();
+
+  // Closed, the wall's pin counts what was posted.
+  await page.keyboard.press("Escape");
+  await expect(reading).toHaveCount(0);
+  await expect(pin).toHaveText("3");
+});
+
+test("a card takes up Review's draft with the device picked there, and a newer version keeps the words to send again", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  await page.addInitScript(() =>
+    sessionStorage.setItem(
+      "canvas-review-draft:u1:r1",
+      JSON.stringify({
+        body: {
+          kind: "issue",
+          revision: "v1",
+          note: "MB's gate floats.",
+          anchor: {
+            kind: "device",
+            side: "redraw",
+            instanceId: "MB",
+            name: "MB",
+          },
+        },
+        wroteOn: "v1",
+        anchorOn: "v1",
+        pending: false,
+      }),
+    ),
+  );
+  await serveWall(page, () => ({
+    entries: [{ ...READ, previewRevision: "v1" }],
+    nextCursor: null,
+  }));
+  const posts = await serveFeedback(page, []);
+  const refused: unknown[] = [];
+  await page.route(
+    "**/api/gallery/r1/reviews/commit",
+    (route) => {
+      refused.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 409,
+        json: { error: "stale", previewRevision: "v2" },
+      });
+    },
+    { times: 1 },
+  );
+  await page.goto("/");
+  await page.getByTestId("gallery-tile-r1").click();
+  const reading = page.getByTestId("gallery-reading-r1");
+  await reading.getByTestId("gallery-talk-r1").click();
+  const feedback = reading.getByTestId("gallery-feedback-r1");
+  // The words and the device picked in Review, ready to send from here.
+  await expect(
+    feedback.getByRole("textbox", { name: "Describe the issue" }),
+  ).toHaveValue("MB's gate floats.");
+  await expect(feedback.locator(".gcf-place")).toHaveText("at MB×");
+  await feedback.getByRole("button", { name: "Submit issue" }).click();
+  expect(refused).toMatchObject([
+    { kind: "issue", revision: "v1", anchor: { name: "MB" } },
+  ]);
+  // A newer version: the words stay; the device, picked on the old
+  // drawing, waits for Review's check or goes.
+  await expect(feedback.getByRole("alert")).toContainText(
+    "This circuit has a newer version. Send again to post on it",
+  );
+  const submit = feedback.getByRole("button", { name: "Submit issue" });
+  await expect(submit).toBeDisabled();
+  await feedback
+    .getByRole("button", { name: "Remove where it points" })
+    .click();
+  await submit.click();
+  await expect(feedback.getByTestId("gallery-feedback-item")).toHaveCount(1);
+  expect(posts).toMatchObject([
+    { kind: "issue", revision: "v2", note: "MB's gate floats.", anchor: null },
+  ]);
+});
+
+test("an unsaid card's bubble opens an empty conversation; its author comments, and a reader signed out signs in", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser({ id: "member-1" }));
+  await mockProviders(page, { github: true, google: false, email: false });
+  await serveWall(page, () => ({
+    entries: [{ ...READ, previewRevision: "v1", ownerUserId: "member-1" }],
+    nextCursor: null,
+  }));
+  await serveFeedback(page, []);
+  await page.goto("/");
+  // Nothing said: the opened card shows no conversation until asked.
+  await page.getByTestId("gallery-tile-r1").click();
+  const reading = page.getByTestId("gallery-reading-r1");
+  const feedback = reading.getByTestId("gallery-feedback-r1");
+  await expect(reading).toBeVisible();
+  await expect(feedback).toHaveCount(0);
+  await reading.getByTestId("gallery-talk-r1").click();
+  await expect(feedback).toContainText("Nothing said about this version yet.");
+  // Its author comments on it and never raises an issue.
+  await expect(
+    feedback.getByRole("button", { name: "Issue", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    feedback.getByRole("textbox", { name: "Comment" }),
+  ).toBeVisible();
+  await reading.getByTestId("gallery-talk-r1").click();
+  await expect(feedback).toHaveCount(0);
+
+  await signIn(page, null);
+  await page.reload();
+  await page.getByTestId("gallery-tile-r1").click();
+  await reading.getByTestId("gallery-talk-r1").click();
+  await feedback.getByRole("button", { name: "Sign in to comment" }).click();
+  await expect(reading).toHaveCount(0);
+  await expect(page.getByTestId("account-signin")).toHaveAttribute("open", "");
+});
+
 test("a dialog from an opened card's ⋯ closes alone, and the card goes with its circuit (#2758)", async ({
   page,
 }) => {

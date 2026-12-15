@@ -236,6 +236,10 @@ interface ReviewRow {
 // Concurrent copies of a pass belong to one round. A withdrawal closes
 // the whole round, including copies arriving later from another writer.
 // Only a fresh submission after observing that withdrawal opens another.
+/** What a card counts of a review `r`: public, and an issue only while open. */
+const COUNTED_REVIEW =
+  "r.visibility = 'public' AND (r.verdict <> 'issue' OR r.resolved_at IS NULL)";
+
 const activeReviews = `(SELECT a.* FROM entry_reviews a
  WHERE a.inactive=0 AND (a.verdict <> 'pass' OR a.visibility <> 'public' OR NOT EXISTS (
    SELECT 1 FROM entry_reviews p
@@ -795,8 +799,7 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
        FROM ${activeReviews} r
        CROSS JOIN gallery_entries e ON e.id = r.entry_id AND e.status = 'public'
          AND r.preview_revision = e.preview_revision
-       WHERE r.visibility = 'public'
-         AND (r.verdict <> 'issue' OR r.resolved_at IS NULL)
+       WHERE ${COUNTED_REVIEW}
        GROUP BY r.entry_id, r.verdict`,
     )
     .toArray())
@@ -879,6 +882,38 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
       a.id.localeCompare(b.id, "en", { numeric: true }),
   );
   return Response.json({ entries: cards });
+}
+
+/**
+ * Each listed entry's feedback at its current version, for its wall card:
+ * the public open issues and comments the queue counts. An entry with
+ * neither is absent.
+ */
+export function feedbackCountsOf(
+  sql: SqlStorage,
+  ids: readonly string[],
+): Map<string, { issues: number; comments: number }> {
+  const counts = new Map<string, { issues: number; comments: number }>();
+  if (ids.length === 0) return counts;
+  for (const row of sql
+    .exec<{ entry_id: string; verdict: string; count: number }>(
+      // The few reviews first, then each one's entry off the card index.
+      `SELECT r.entry_id, r.verdict, COUNT(*) AS count
+       FROM entry_reviews r INDEXED BY idx_entry_reviews_entry
+       CROSS JOIN gallery_entries e INDEXED BY idx_gallery_entries_card
+         ON e.id = r.entry_id AND e.preview_revision = r.preview_revision
+       WHERE r.entry_id IN (${ids.map(() => "?").join(", ")})
+         AND r.inactive = 0 AND r.verdict <> 'pass' AND ${COUNTED_REVIEW}
+       GROUP BY r.entry_id, r.verdict`,
+      ...ids,
+    )
+    .toArray()) {
+    const found = counts.get(row.entry_id) ?? { issues: 0, comments: 0 };
+    if (row.verdict === "issue") found.issues = row.count;
+    else found.comments = row.count;
+    counts.set(row.entry_id, found);
+  }
+  return counts;
 }
 
 /**

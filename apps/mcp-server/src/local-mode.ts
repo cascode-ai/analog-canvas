@@ -197,6 +197,8 @@ const WEBSITE_PROJECT_OPERATIONS: ReadonlySet<string> = new Set([
   "insert-gallery-entry",
   "publish-gallery-entry",
   "update-gallery-entry",
+  "read-gallery-feedback",
+  "post-gallery-feedback",
 ]);
 
 const FIGURE_ARTIFACTS: ReadonlySet<string> = new Set(["svg", "png", "pdf"]);

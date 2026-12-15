@@ -31,6 +31,7 @@ import {
 } from "./gallery-store";
 import { SIMULATION_CHECK_PASSES_INDEXED } from "./gallery-store-simulation-checks";
 import { fixersOf } from "./gallery-store-fixes";
+import { feedbackCountsOf } from "./gallery-store-reviews";
 import {
   parentEntriesOf,
   subcomponentsByParentOf,
@@ -896,6 +897,10 @@ export function list(
     sql,
     page.map((row) => row.id),
   );
+  const feedback = feedbackCountsOf(
+    sql,
+    page.map((row) => row.id),
+  );
   return Response.json({
     entries: page.map((row) => {
       const subcomponents = subcomponentsByParent.get(row.id);
@@ -916,6 +921,7 @@ export function list(
             }
           : {}),
         ...publicCard(sql, row.id, row.hidden_readings),
+        ...(feedback.has(row.id) ? { feedback: feedback.get(row.id) } : {}),
         publicationRevision: row.publication_revision,
         ...(row.simulation_passes === 1 ? { simVerified: true } : {}),
         ...(row.has_reference === 1 ? { hasReference: true } : {}),

@@ -1,0 +1,404 @@
+/* A circuit's feedback beside its opened card: one card, the conversation
+   on its right, in Review's colours (issues red, comments grey). */
+.gallery-reading-sheet:has(.gallery-tile-wrap.has-feedback) {
+  width: min(52rem + 23rem, 100%);
+}
+
+.gallery-reading .gallery-tile-wrap.has-feedback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 23rem;
+  max-height: calc(100dvh - 4rem);
+  border-radius: var(--icm-radius-md, 10px);
+  box-shadow: 0 24px 64px rgb(15 15 15 / 22%);
+}
+
+.gallery-reading .has-feedback > .gallery-tile.is-reading,
+.gallery-reading .has-feedback > .gallery-tile.is-reading:hover {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  box-shadow: none;
+}
+
+.gallery-reading .has-feedback > .gallery-owner-menu {
+  right: calc(23rem + 8px);
+}
+
+.gallery-reading .has-feedback > .gallery-owner-reject-shortcut {
+  right: calc(23rem + 46px);
+}
+
+.gallery-card-feedback {
+  /* Its words never set the card's height: the drawing does. */
+  contain: size;
+  min-height: 26rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border: 1px solid var(--icm-border);
+  border-left: 0;
+  border-radius: 0 var(--icm-radius-md, 10px) var(--icm-radius-md, 10px) 0;
+  background: #fbfbfa;
+  font-size: 13px;
+  color: var(--icm-text);
+}
+
+.gcf-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 18px 8px;
+}
+
+.gcf-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gcf-review {
+  color: var(--icm-text-muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.gcf-review:hover {
+  color: var(--icm-accent);
+}
+
+.gcf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+  padding: 6px 18px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.gcf-quiet {
+  margin: auto;
+  color: var(--icm-text-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.gcf-item-head,
+.gcf-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gcf-by {
+  font-size: 12px;
+  color: var(--icm-text-muted);
+}
+
+.gcf-by strong {
+  overflow: hidden;
+  color: var(--icm-text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gcf-num {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #8a8985;
+  color: #fff;
+  font: 700 10px/18px var(--font-mono, ui-monospace, monospace);
+  text-align: center;
+}
+
+.gcf-item.is-issue .gcf-num {
+  background: #d03b3b;
+}
+
+.gcf-item.is-issue:not(.is-open) .gcf-num {
+  background: transparent;
+  color: var(--icm-text-muted);
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.gcf-note {
+  margin: 5px 0 0 24px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gcf-item-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 5px 0 0 24px;
+  color: var(--icm-text-muted);
+  font-size: 11.5px;
+}
+
+.gcf-flag {
+  color: #c02f2f;
+  font-weight: 600;
+}
+
+.gcf-item:not(.is-open) .gcf-flag {
+  color: var(--icm-text-muted);
+  font-weight: 400;
+}
+
+.gcf-where {
+  color: inherit;
+  text-decoration: none;
+}
+
+.gcf-where::before {
+  content: "at ";
+}
+
+.gcf-where:hover {
+  color: var(--icm-accent);
+}
+
+.gcf-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--icm-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gcf-link:hover:not(:disabled) {
+  color: var(--icm-text);
+}
+
+.gcf-link:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.gcf-replies .gcf-item-foot {
+  margin-left: 0;
+}
+
+/* Review's own Edit, Delete and Withdraw, and their Undo notice. */
+.gallery-card-feedback .review-writer-actions button,
+.gallery-card-feedback .review-action-notice button {
+  padding: 2px 7px;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-sm);
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.gallery-card-feedback .review-writer-actions .review-note {
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-sm);
+  font: inherit;
+  font-size: 13px;
+  resize: none;
+}
+
+.gallery-card-feedback .review-action-notice {
+  color: var(--icm-text-muted);
+}
+
+.gcf-replies {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 0 24px;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--icm-border);
+  list-style: none;
+}
+
+.gcf-replies .gcf-note {
+  margin-left: 0;
+  margin-top: 3px;
+}
+
+.gcf-earlier {
+  align-self: flex-start;
+  color: var(--icm-text-muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.gcf-earlier:hover {
+  color: var(--icm-accent);
+}
+
+.gcf-composer,
+.gcf-reply {
+  border: 1px solid var(--icm-border-strong);
+  border-radius: 10px;
+  background: var(--icm-surface);
+  transition: border-color 120ms ease;
+}
+
+.gcf-composer {
+  margin: 0 14px 14px;
+  padding: 9px 10px 7px 12px;
+}
+
+.gcf-composer:focus-within,
+.gcf-reply:focus-within {
+  border-color: var(--icm-accent);
+}
+
+.gcf-composer.is-issue,
+.gcf-composer.is-issue:focus-within {
+  border-color: #d03b3b;
+}
+
+.gcf-composer.is-signed-out {
+  padding: 11px 12px;
+  border-style: dashed;
+  background: transparent;
+  text-align: center;
+}
+
+.gcf-composer textarea,
+.gcf-reply textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 1.5em;
+  max-height: 9em;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  field-sizing: content;
+  background: transparent;
+  color: var(--icm-text);
+  font: inherit;
+  line-height: 1.5;
+}
+
+.gcf-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.gcf-issue-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px 3px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--icm-text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.gcf-issue-toggle:hover {
+  background: var(--icm-surface-hover);
+  color: var(--icm-text);
+}
+
+.gcf-issue-toggle[aria-pressed="true"] {
+  background: #fdecec;
+  color: #c02f2f;
+  font-weight: 600;
+}
+
+/* A device or box picked in Review, sent with the words. */
+.gcf-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 7px;
+  border-radius: 6px;
+  background: var(--icm-surface-hover);
+  color: var(--icm-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.gcf-error {
+  color: #c02f2f;
+  font-size: 11.5px;
+}
+
+.gcf-send {
+  margin-left: auto;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--icm-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gcf-composer.is-issue .gcf-send {
+  background: #d03b3b;
+}
+
+.gcf-send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.gcf-reply {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 10px 0 0 24px;
+  padding: 7px 7px 7px 10px;
+}
+
+.gcf-reply textarea {
+  flex: 1 1 0;
+  width: auto;
+}
+
+.gcf-reply .gcf-send {
+  flex: none;
+}
+
+.gcf-reply .gcf-error {
+  flex-basis: 100%;
+}
+
+/* Narrow windows: the conversation follows the card. */
+@media (max-width: 900px) {
+  .gallery-reading .gallery-tile-wrap.has-feedback {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: none;
+  }
+  .gallery-reading .has-feedback > .gallery-tile.is-reading {
+    border-radius: var(--icm-radius-md, 10px) var(--icm-radius-md, 10px) 0 0;
+  }
+  .gallery-reading .has-feedback > .gallery-owner-menu {
+    right: 8px;
+  }
+  .gallery-card-feedback {
+    contain: none;
+    min-height: 0;
+    border-left: 1px solid var(--icm-border);
+    border-top: 0;
+    border-radius: 0 0 var(--icm-radius-md, 10px) var(--icm-radius-md, 10px);
+  }
+}

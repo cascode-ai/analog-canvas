@@ -505,6 +505,7 @@ export function createAgentWorkspaceTargets({
         current: () => null,
         published: () => {},
       }),
+      galleryFeedback: runtime.createAgentGalleryFeedback(),
       getProjectSessionId: () =>
         available() ? controller.projectSessionId : "closed",
       getProject: () => controller.project,

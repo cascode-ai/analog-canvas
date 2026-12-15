@@ -55,7 +55,9 @@ function changedProject(answered: AgentAnsweredRequest): boolean {
     case "list-gallery":
     case "list-projects":
     case "publish-gallery-entry":
+    case "post-gallery-feedback":
     case "read-gallery-entries":
+    case "read-gallery-feedback":
     case "read-gallery-entry":
     case "read-netlist":
     case "read-project-code":

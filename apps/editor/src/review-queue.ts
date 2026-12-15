@@ -2,7 +2,7 @@
 // said about it. This module is the page's data and rules; the page draws
 // them.
 
-import { COMPARISON_SOURCES } from "./gallery-sources";
+import { COMPARISON_SOURCES, gallerySourceOfEntryId } from "./gallery-sources";
 
 /** An issue's reasons; "simple" and "duplicate" are community's. */
 const REVIEW_FLAGS = [
@@ -103,6 +103,39 @@ export interface EntryFix {
   labels: number;
   addressed: number;
   at: string;
+}
+
+/** An issue still awaiting a fix: neither resolved nor withdrawn. */
+export const openIssue = (item: ShownReview) =>
+  item.kind === "issue" && !item.resolved && !item.withdrawn;
+
+/**
+ * The public comments and issues still readable (said, or answered since
+ * they went), as a circuit's card lists them: the current version first, its
+ * open issues first, then by number.
+ */
+export function readableFeedback(items: readonly ShownReview[]): ShownReview[] {
+  return items
+    .filter(
+      (item) =>
+        item.public &&
+        item.kind !== "pass" &&
+        ((!item.deleted && !item.withdrawn) ||
+          !!item.replies?.some((reply) => !reply.deleted)),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.current) - Number(a.current) ||
+        Number(openIssue(b)) - Number(openIssue(a)) ||
+        (a.number ?? 0) - (b.number ?? 0),
+    );
+}
+
+/** Where Review shows an entry, or one message in its conversation. */
+export function reviewAddress(entryId: string, message?: string): string {
+  const scope = gallerySourceOfEntryId(entryId)?.key ?? "community";
+  const at = message ? `&message=${encodeURIComponent(message)}` : "";
+  return `/review?scope=${scope}&id=${encodeURIComponent(entryId)}${at}`;
 }
 
 /** A version's public open issues, comments and passes: what a card counts. */
