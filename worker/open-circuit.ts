@@ -1,3 +1,4 @@
+import type { GalleryOrigin } from "./gallery-lineage";
 import type { CircuitProject } from "@icm/model";
 import { dedicationFor, citation } from "../apps/editor/src/open-circuit";
 import { sha256Hex } from "@icm/derived";
@@ -52,6 +53,7 @@ type Grant = NonNullable<ReturnType<typeof confirmed>> & {
   content: string;
 };
 type Ledger = {
+  sources?: GalleryOrigin[];
   original: string;
   current: string | null;
   drawing?: string | null;
@@ -75,11 +77,12 @@ export function recordGrant(
   receipt: unknown,
   row = prior,
   preserveTestbench = false,
+  sources: readonly GalleryOrigin[] = [],
 ) {
   if (!receipt) return prior.open_circuit ?? null;
   const grant = receipt as Grant;
 
-  const ledger = read(prior.open_circuit) ?? {
+  const ledger: Ledger = read(prior.open_circuit) ?? {
     original: publicName(prior.author),
     current: null,
     drawing: null,
@@ -88,6 +91,15 @@ export function recordGrant(
     testbenches: null,
     history: [],
   };
+  if (sources.length)
+    ledger.sources = Array.from(
+      new Map(
+        [...(ledger.sources ?? []), ...sources].map((source) => [
+          JSON.stringify(source),
+          source,
+        ]),
+      ).values(),
+    );
   const revision = crypto.randomUUID();
   const details = [row.name, row.description];
   const content = sha256Hex(
@@ -125,6 +137,7 @@ export function restoreLedger(entry: EntryRow, version: string | null) {
   for (const prior of restored?.history ?? [])
     if (!ledger.history.some((g) => g.revision === prior.revision))
       ledger.history.push(prior);
+  ledger.sources = restored?.sources ?? [];
   ledger.separate = restored?.separate ?? [];
   ledger.current = restored?.current ?? null;
   ledger.drawing = restored?.drawing ?? null;

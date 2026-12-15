@@ -1,6 +1,7 @@
 // How the editor is entered and left: the link a window opens with, links
 // opened into restored tabs, a Gallery entry opening in a tab, and leaving
 // for the Gallery.
+import { loadBranch } from "../gallery-lineage";
 import {
   useEffect,
   useRef,
@@ -11,7 +12,7 @@ import {
 } from "react";
 import type { CircuitProject, GridRect } from "@icm/model";
 import {
-  branchGalleryVersion,
+  historicalBranch,
   loadGalleryVersionProject,
 } from "../components/gallery-version-project";
 import type { ProjectWorkspace } from "../document/project-workspace";
@@ -169,6 +170,24 @@ export function useBootLink({
       });
       return;
     }
+    const branchParams = new URLSearchParams(window.location.search);
+    const branchId = branchParams.get("branch");
+    const revision = branchParams.get("revision");
+    if (branchId && revision) {
+      void loadBranch(branchId, revision)
+        .then(async (branch) => {
+          await openProjectInTabRef.current(branch, DEFAULT_VIEWBOX, {
+            source: "opened-file",
+            persistenceState: "dirty",
+          });
+          window.history.replaceState(null, "", "/editor");
+          setStatus("Opened independent Branch");
+        })
+        .catch((error: unknown) =>
+          setStatus(error instanceof Error ? error.message : String(error)),
+        );
+      return;
+    }
     if (restoredWorkspace) return;
     const exampleId = new URLSearchParams(window.location.search).get(
       "example",
@@ -195,7 +214,7 @@ export function useBootLink({
       void loadGalleryVersionProject(historyEntryId, versionId)
         .then(async (snapshot) => {
           await openProjectInTabRef.current(
-            branchGalleryVersion(snapshot, versionNo),
+            await historicalBranch(snapshot, versionNo),
             DEFAULT_VIEWBOX,
             { source: "opened-file", persistenceState: "dirty" },
           );

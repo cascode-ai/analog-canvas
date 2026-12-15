@@ -132,6 +132,7 @@ async function readGallery(
     return await session.client.projectResource({
       ...request,
       includeRights: true,
+      ...(request.operation === "list-gallery" ? {} : { includeLineage: true }),
     });
   } catch (error) {
     if (

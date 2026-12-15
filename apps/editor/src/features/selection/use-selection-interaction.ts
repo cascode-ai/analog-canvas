@@ -1,3 +1,4 @@
+import { rememberCopy, placementReceipts } from "../../gallery-lineage";
 import {
   useRef,
   useEffect,
@@ -1571,6 +1572,8 @@ export function useSelectionInteraction(
       return;
     }
     if (result.ok) {
+      const receipt = placementReceipts.get(copyPlacement.clipboard);
+      if (receipt) rememberCopy(options.getProject(), receipt);
       options.advanceCopyPlacement();
       options.selectOnly("instance", proposal.instanceIds);
       options.setCopyPreviewPoint(point);

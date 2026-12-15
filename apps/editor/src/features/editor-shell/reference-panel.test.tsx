@@ -371,3 +371,41 @@ it("shows dataset license and bidirectional parent/subcomponent links in Project
   expect(subLink?.getAttribute("href")).toBe("/g/ag-1070-cp");
   expect(subLink?.textContent).toBe("AnalogGenie #1070 · Charge Pump");
 });
+
+it("offers an independent Branch and distinguishes source revisions from current links", async () => {
+  editorPage();
+  const { panel } = await show({
+    openings: 1,
+    entry: {
+      id: "example",
+      name: "OTA",
+      author: "Owner",
+      projectId: "local",
+      description: "",
+      ownerUserId: "owner",
+      tags: [],
+      hasReference: false,
+      revisionId: "current",
+      sources: [
+        {
+          kind: "branch",
+          entryId: "origin",
+          revisionId: "previous",
+          contributor: "Original designer",
+        },
+        { kind: "cell", unavailable: true },
+      ],
+      derivatives: [{ kind: "cell", entryId: "child", revisionId: "current" }],
+    },
+  });
+  expect(
+    panel().querySelector('a[href="/editor?branch=example&revision=current"]')
+      ?.textContent,
+  ).toContain("Branch");
+  expect(panel().querySelector('a[href="/g/origin"]')?.textContent).toContain(
+    "Original designer",
+  );
+  expect(panel().textContent).toContain("previous");
+  expect(panel().textContent).toContain("Source unavailable");
+  expect(panel().querySelector('a[href="/g/child"]')).toBeTruthy();
+});

@@ -1,3 +1,4 @@
+import { sourceReceipts } from "../../gallery-lineage";
 import { publicationBody } from "../../open-circuit";
 import type { SubmissionGateFailure } from "@icm/derived";
 import type { GalleryRelatedEntry } from "../../gallery-client";
@@ -22,6 +23,7 @@ import { galleryPublicationRequest } from "../../gallery-publication-request";
 
 export interface GalleryPublishFields {
   dedicateAs?: string;
+  omitSourceReceipts?: boolean;
   expectedAccountId?: string;
   expectedPublicationFingerprint?: string;
   name: string;
@@ -246,6 +248,9 @@ async function sendGalleryProject(
       headers: { "content-type": "application/json" },
       body: publicationBody(
         {
+          sourceReceipts: fields.omitSourceReceipts
+            ? undefined
+            : sourceReceipts(project, method === "PUT"),
           expectedAccountId: fields.expectedAccountId,
           expectedPublicationFingerprint: fields.expectedPublicationFingerprint,
           name: fields.name.trim(),

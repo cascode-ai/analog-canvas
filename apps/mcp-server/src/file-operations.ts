@@ -173,12 +173,22 @@ export async function openGalleryEntry(
   galleryEntryId: string,
   background: boolean,
 ): Promise<Record<string, unknown>> {
-  const read = await client.projectResource({
-    apiVersion: AGENT_API_VERSION,
-    requestId: requestId(),
-    operation: "read-gallery-entry",
-    galleryEntryId,
-    netlistFormat: null,
+  const readEntry = (includeLineage: boolean) =>
+    client.projectResource({
+      apiVersion: AGENT_API_VERSION,
+      requestId: requestId(),
+      operation: "read-gallery-entry",
+      galleryEntryId,
+      ...(includeLineage ? { includeLineage: true } : {}),
+      netlistFormat: null,
+    });
+  const read = await readEntry(true).catch((error) => {
+    if (
+      !(error instanceof AgentSessionError) ||
+      error.code !== "INVALID_REQUEST"
+    )
+      throw error;
+    return readEntry(false);
   });
   if (!read.ok || read.operation !== "read-gallery-entry")
     throw requestFailure(
@@ -209,6 +219,14 @@ export async function openGalleryEntry(
     requestId: requestId(),
     operation: "open",
     candidateId: staged.candidate.candidateId,
+    ...(read.entry.revisionId
+      ? {
+          galleryBranch: {
+            entryId: galleryEntryId,
+            revisionId: read.entry.revisionId,
+          },
+        }
+      : {}),
     ...(background ? { background: true } : {}),
   });
   if (!opened.ok || opened.operation !== "open")

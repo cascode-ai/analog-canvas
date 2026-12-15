@@ -50,6 +50,7 @@ export interface LiveAgentEditorOptions {
   relay?: Pick<FakeRelayOptions, "claim" | "resume" | "baseUrl" | "manifest">;
   /** Project resource parts the browser takes from elsewhere. */
   projectHost?: Partial<BrowserAgentProjectHostOptions>;
+  openProjectInNewTab?: (project: CircuitProject) => Promise<boolean>;
   /**
    * The simulation service the editor's Simulation resource calls over the
    * network. Given, the editor serves the Simulation resource; this is the
@@ -84,6 +85,12 @@ export function liveAgentEditor(options: LiveAgentEditorOptions = {}) {
     options.planning,
   );
   const fileHost = new BrowserAgentFileHost({
+    ...(options.openProjectInNewTab
+      ? {
+          openProjectInNewTab: options.openProjectInNewTab,
+          fetch: options.projectHost?.fetch ?? fetch,
+        }
+      : {}),
     getProjectSessionId: () => controller.projectSessionId,
     getProject: () => controller.project,
     getDocument: (documentId) =>

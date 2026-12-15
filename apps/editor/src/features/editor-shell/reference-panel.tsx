@@ -889,6 +889,56 @@ export function ReferenceWindow({
                 <dd>{dataset.license}</dd>
               </div>
             ) : null}
+            {entry.revisionId && (
+              <div>
+                <dt>Revision</dt>
+                <dd style={{ overflowWrap: "anywhere" }}>
+                  {entry.revisionId} ·{" "}
+                  <a
+                    className="reference-panel-link"
+                    href={`/editor?branch=${encodeURIComponent(entry.id)}&revision=${encodeURIComponent(entry.revisionId)}`}
+                  >
+                    Branch
+                  </a>
+                </dd>
+              </div>
+            )}
+            {entry.sources?.map((s, i) => (
+              <div key={i}>
+                <dt>
+                  {s.kind === "branch" ? "Branched from" : "Inserted Cell"}
+                </dt>
+                <dd style={{ overflowWrap: "anywhere" }}>
+                  {"unavailable" in s ? (
+                    "Source unavailable"
+                  ) : (
+                    <>
+                      {s.revisionId} ·{" "}
+                      <a
+                        className="reference-panel-link"
+                        href={`/g/${encodeURIComponent(s.entryId)}`}
+                      >
+                        {s.contributor} · current entry
+                      </a>
+                    </>
+                  )}
+                </dd>
+              </div>
+            ))}
+            {entry.derivatives?.map((d) => (
+              <div key={d.entryId + d.kind + d.revisionId}>
+                <dt>Derivative</dt>
+                <dd style={{ overflowWrap: "anywhere" }}>
+                  <a
+                    className="reference-panel-link"
+                    href={`/g/${encodeURIComponent(d.entryId)}`}
+                  >
+                    {d.entryId}
+                  </a>{" "}
+                  · {d.kind} from {d.revisionId}
+                </dd>
+              </div>
+            ))}
             {entry.parentEntry ? (
               <div>
                 <dt>Parent</dt>

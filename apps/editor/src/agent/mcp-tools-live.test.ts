@@ -1,3 +1,4 @@
+import { AGENT_API_VERSION } from "@icm/agent-adapter";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -261,9 +262,68 @@ describe("MCP tools on the live editor", () => {
       { kind: "connect", from: pin("R1", "2"), to: cellPin(source, "O") },
     ]);
     const sourceCode = serializeProject(source.controller.project);
-    const editor = await connected({
-      projectHost: { fetch: galleryService({ g1: source.controller.project }) },
+    const sent: unknown[] = [];
+    const editor: Awaited<ReturnType<typeof connected>> = await connected({
+      projectHost: {
+        publishToGallery: createAgentGalleryPublisher({
+          confirmEffect: () => true,
+          current: () => ({
+            project: editor.controller.project,
+            linked: null,
+            cloudBinding: null,
+          }),
+          published: () => {},
+          fetch: async (input, init) => {
+            if (input === "/api/auth/me")
+              return Response.json({ user: { id: "publisher" } });
+            if (String(input).endsWith("/intent"))
+              return Response.json({ key: crypto.randomUUID() });
+            sent.push(JSON.parse(String(init?.body)));
+            return Response.json({ id: "result" }, { status: 201 });
+          },
+        }),
+        fetch: async (input) => {
+          if (String(input).endsWith("/copy"))
+            return Response.json({
+              receipt: "cell-copy",
+              projectText: sourceCode,
+            });
+          return Response.json({
+            entry: {
+              id: "g1",
+              name: "Source",
+              revisionId: "rev",
+              sources: [{ kind: "cell", unavailable: true }],
+              derivatives: [],
+            },
+            projectText: sourceCode,
+          });
+        },
+      },
     });
+    expect(
+      await editor.tool("gallery_circuits", {
+        action: "read",
+        galleryEntryId: "g1",
+        netlistFormat: null,
+      }),
+    ).toMatchObject({
+      ok: true,
+      entry: {
+        revisionId: "rev",
+        sources: [{ kind: "cell", unavailable: true }],
+        derivatives: [],
+      },
+    });
+    const legacy = await editor.client.projectResource({
+      apiVersion: AGENT_API_VERSION,
+      requestId: "read-legacy",
+      operation: "read-gallery-entry",
+      galleryEntryId: "g1",
+      netlistFormat: null,
+    });
+    expect(legacy).toMatchObject({ ok: true });
+    expect(legacy).not.toHaveProperty("entry.revisionId");
     const receipt = await editor.tool("gallery_circuits", {
       action: "insert",
       galleryEntryId: "g1",
@@ -280,6 +340,14 @@ describe("MCP tools on the live editor", () => {
     });
     const read = await editor.client.refreshSnapshot();
     expect(read.snapshot.project.id).toBe("project-1");
+    expect(
+      await editor.tool("gallery_circuits", {
+        action: "publish",
+        name: "Derivative",
+        tags: [],
+      }),
+    ).toMatchObject({ ok: true });
+    expect(sent).toMatchObject([{ sourceReceipts: ["cell-copy"] }]);
     expect(read.snapshot.document.instances).toHaveLength(3);
     expect(editor.controller.document.routes).toHaveLength(2);
     expect(editor.controller.document.annotations.length).toBeGreaterThan(0);
@@ -2485,4 +2553,32 @@ describe("expected-netlist verification against the live editor's export", () =>
       expect(editor.controller.document.netlist!.pinOrder).toBeUndefined();
     }
   });
+});
+
+it("opens a confirmed Gallery Branch with a fresh Project identity via MCP", async () => {
+  const source = emptyAgentProject("OTA");
+  const projectText = serializeProject(source);
+  const opened: CircuitProject[] = [];
+  const editor = await connected({
+    projectHost: {
+      fetch: async (input) =>
+        Response.json(
+          String(input).endsWith("/copy")
+            ? { projectText, receipt: "private" }
+            : { entry: { id: "ota", revisionId: "original" }, projectText },
+        ),
+    },
+    openProjectInNewTab: async (project) => {
+      opened.push(project);
+      return true;
+    },
+  });
+  const result = await editor.tool("gallery_circuits", {
+    action: "open",
+    galleryEntryId: "ota",
+  });
+  expect(result).toMatchObject({ ok: true });
+  expect(opened).toHaveLength(1);
+  expect(opened[0]!.id).not.toBe(source.id);
+  expect(opened[0]!.name).toContain("branch");
 });

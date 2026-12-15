@@ -302,3 +302,26 @@ describe("publishProjectToGallery", () => {
     );
   });
 });
+
+it("publishes a fresh Branch with private copy credentials outside Project Code", async () => {
+  const { loadBranch } = await import("../../gallery-lineage");
+  const { serializeProject } = await import("@icm/project-protocol");
+  const branch = await loadBranch(
+    "source",
+    "revision",
+    fetchReturning(200, {
+      receipt: "private-copy",
+      projectText: serializeProject(project),
+    }),
+  );
+  expect(branch.id).not.toBe(project.id);
+  const seen: { init?: RequestInit | undefined } = {};
+  await publishProjectToGallery(
+    branch,
+    { name: "New", description: "", tags: [], dedicateAs: "fixture" },
+    fetchReturning(201, { id: "new" }, seen),
+  );
+  const body = JSON.parse(String(seen.init?.body));
+  expect(body.sourceReceipts).toEqual(["private-copy"]);
+  expect(body.projectText).not.toContain("private-copy");
+});

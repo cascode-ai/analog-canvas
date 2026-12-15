@@ -207,7 +207,7 @@ sequence numbers are local to each reader.
     and `aiGenerated`. Simulation folders follow the
     [publication choice](community-gallery.md#testbench-privacy).
     `includeSimulation: true` also requests the visibility, card and mark
-    fields and the saved check on full reads. Older strict adapters receive
+    fields and the saved check on full reads. Gallery reads request direct source and derivative fields with `includeLineage: true`. Older strict adapters receive
     the original response shape.
   - `publish-gallery-entry` / `update-gallery-entry` publish the tab's working
     copy via the Editor's Publish client (`name`, `description`, `tags`, `publicSimulation`),

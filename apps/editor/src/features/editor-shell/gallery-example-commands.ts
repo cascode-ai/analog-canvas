@@ -1,3 +1,4 @@
+import { cellReceipt, placementReceipts } from "../../gallery-lineage";
 import type { CircuitProject, GridRect } from "@icm/model";
 import { formatProjectFile, parseProject } from "@icm/project-protocol";
 import type { ReplaceProjectOptions } from "../../document/use-project-file-lifecycle";
@@ -8,7 +9,24 @@ import { OFFLINE_FAILURE, requestFailureOf } from "../../request-failure";
 import type { GalleryRelatedEntry } from "../../gallery-client";
 import { captureGalleryDrawing, prepareGalleryProject } from "./gallery-import";
 
-export interface GalleryEntryContext {
+interface Lineage {
+  revisionId?: string;
+  sources?: Array<
+    | {
+        kind: "branch" | "cell";
+        entryId: string;
+        revisionId: string;
+        contributor: string;
+      }
+    | { kind: "branch" | "cell"; unavailable: true }
+  >;
+  derivatives?: Array<{
+    kind: "branch" | "cell";
+    entryId: string;
+    revisionId: string;
+  }>;
+}
+export interface GalleryEntryContext extends Lineage {
   rights?: {
     scope?: string[];
     drawing?: { scope: string[] };
@@ -71,7 +89,7 @@ export function withSavedDetails(
 }
 
 interface GalleryEntryPayload {
-  entry?: {
+  entry?: Lineage & {
     name?: string;
     rights?: NonNullable<GalleryEntryContext["rights"]>;
     author?: string;
@@ -155,11 +173,13 @@ export function createGalleryExampleCommands({
   const startProjectImportPlacement = (
     imported: CircuitProject,
     label: string,
+    receipt?: string,
   ): "placing" | "none" | { targetGrid: number } => {
     const drawing = captureGalleryDrawing(imported);
     if (!drawing) return "none";
     try {
       cancelAllTransientInteraction();
+      if (receipt) placementReceipts.set(drawing.clipboard, receipt);
       beginCopyPlacement(drawing.clipboard, drawing.anchor);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -209,6 +229,13 @@ export function createGalleryExampleCommands({
       id: entryId,
       name,
       projectId: galleryProject.id,
+      ...(payload.entry?.revisionId
+        ? {
+            revisionId: payload.entry.revisionId,
+            sources: payload.entry.sources,
+            derivatives: payload.entry.derivatives,
+          }
+        : {}),
       ownerUserId: payload.ownerUserId ?? null,
       ...(payload.entry?.rights ? { rights: payload.entry.rights } : {}),
       author: payload.entry?.author ?? "",
@@ -386,7 +413,12 @@ export function createGalleryExampleCommands({
     try {
       const imported = parseProject(payload.projectText);
       const label = payload.entry?.name ?? imported.name;
-      const placement = startProjectImportPlacement(imported, label);
+      const receipt = await cellReceipt(
+        entryId,
+        payload.entry?.revisionId,
+        fetchImpl,
+      );
+      const placement = startProjectImportPlacement(imported, label, receipt);
       if (placement === "placing") return;
       if (typeof placement === "object") {
         // A drawing on a finer grid has parts off this canvas's grid, and a

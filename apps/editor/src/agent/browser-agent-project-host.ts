@@ -1,3 +1,4 @@
+import { cellReceipt, rememberCopy } from "../gallery-lineage";
 import { aiSeatCursor, readAiSeatCursor } from "../gallery-ai-seat-page";
 import {
   AGENT_API_VERSION,
@@ -766,7 +767,15 @@ export class BrowserAgentProjectHost {
       );
     }
     if (request.operation === "insert-gallery-entry") {
-      return this.insertGalleryDrawing(request, project);
+      const receipt = await cellReceipt(
+        request.galleryEntryId,
+        payload.entry?.revisionId,
+        this.options.fetch,
+      );
+      const result = this.insertGalleryDrawing(request, project);
+      if (result.ok && receipt)
+        rememberCopy(this.options.getProject(), receipt);
+      return result;
     }
     const entry = this.gallerySummary(
       {
@@ -808,7 +817,16 @@ export class BrowserAgentProjectHost {
       requestId: request.requestId,
       operation: request.operation,
       ok: true,
-      entry,
+      entry: {
+        ...entry,
+        ...(request.includeLineage && payload.entry?.revisionId
+          ? {
+              revisionId: payload.entry.revisionId,
+              sources: payload.entry.sources,
+              derivatives: payload.entry.derivatives,
+            }
+          : {}),
+      },
       ...(figure ? { figure } : {}),
       ...(!request.includeSimulation || payload.simulationCheck === undefined
         ? {}
@@ -995,6 +1013,7 @@ export class BrowserAgentProjectHost {
           operation: "read-gallery-entry",
           ...(request.includeSimulation ? { includeSimulation: true } : {}),
           ...(request.includeRights ? { includeRights: true } : {}),
+          ...(request.includeLineage ? { includeLineage: true } : {}),
           galleryEntryId,
           ...(request.netlistFormat === undefined
             ? {}

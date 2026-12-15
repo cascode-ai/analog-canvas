@@ -9,6 +9,7 @@ import {
   CURRENT_PROJECT_FILE_VERSION,
 } from "@icm/project-protocol";
 import {
+  openProjectInfo,
   awaitEditorReady,
   expectStatus,
   openEditor,
@@ -302,4 +303,42 @@ test("Shelf searches nested folders and shares moved projects with My shelf", as
   await expect(
     page.getByRole("textbox", { name: "Folder name" }),
   ).toBeFocused();
+});
+
+test("Project Info branches a public revision into an independent editable publication", async ({
+  page,
+}) => {
+  const projectText = serializeProject(galleryResistorProject("1k", 3));
+  await signIn(page, sessionUser({ displayName: "Designer" }));
+  await mockPreviews(page);
+  await page.route("**/api/gallery/" + ENTRY.id, (route) =>
+    route.fulfill({
+      json: { entry: { ...ENTRY, revisionId: "rev" }, projectText },
+    }),
+  );
+  await page.route("**/api/gallery/" + ENTRY.id + "/copy", (route) =>
+    route.fulfill({ json: { receipt: "branch-copy", projectText } }),
+  );
+  await page.route("**/api/gallery/submissions/commit", (route) =>
+    route.fulfill({ status: 201, json: { id: "new-entry" } }),
+  );
+  await openEditor(page, "/g/" + ENTRY.id);
+  await expectStatus(page, "Opened gallery circuit: " + ENTRY.name);
+  const info = await openProjectInfo(page);
+  await info.getByRole("link", { name: "Branch", exact: true }).click();
+  await expectStatus(page, "Opened independent Branch");
+  await page.getByTestId("hit-R1").click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByTestId("active-instance-count")).toHaveText("2");
+  await page.getByTestId("publish-gallery-button").click();
+  const dialog = page.getByTestId("publish-gallery-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: /^Update / })).toHaveCount(0);
+  const posted = page.waitForRequest("**/api/gallery/submissions/commit");
+  await dialog.getByRole("button", { name: "Publish as Open Circuit" }).click();
+  const body = (await posted).postDataJSON();
+  expect(body.sourceReceipts).toEqual(["branch-copy"]);
+  expect(parseProject(body.projectText).id).not.toBe(
+    parseProject(projectText).id,
+  );
 });

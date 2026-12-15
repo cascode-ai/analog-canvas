@@ -63,6 +63,17 @@ describe("reference datasets in stores of their own (#1510)", () => {
       ],
     });
 
+    const copy = await call(
+      "/api/gallery/ag-308/copy",
+      {
+        method: "POST",
+        body: JSON.stringify({ kind: "branch", revisionId: "claimed" }),
+      },
+      maker,
+    );
+    expect(copy.status).toBe(403);
+    expect(await copy.json()).toEqual({ error: "dataset-read-only" });
+
     // The dataset's wall holds it under the dataset's name; the community
     // wall holds it too (#1697), the community's own store does not.
     const wall = async (query: string) =>

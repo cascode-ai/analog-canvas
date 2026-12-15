@@ -1,5 +1,6 @@
 // Project tabs and their sessions: what a tab captures and restores, how the
 // window's tabs are saved and reopened, and what holds the editor on a tab.
+import { inheritCopies } from "../gallery-lineage";
 import { parseProject, serializeCompactProject } from "@icm/project-protocol";
 import type { RnlAppearance } from "@icm/rnl";
 import type {
@@ -411,6 +412,7 @@ export function useProjectTabSessions({
   ): TabSession {
     const prepared =
       materializeRazaviProjectBulkConnections(nextProject).project;
+    inheritCopies(nextProject, prepared);
     const controller = new EditorDocumentController(prepared);
     if (options.agentEdited) controller.noteAgentEdit();
     // Identity is allocated without changing the outgoing recovery coordinator.
