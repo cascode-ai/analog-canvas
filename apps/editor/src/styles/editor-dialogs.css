@@ -1020,3 +1020,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.insert-tile.insert-model {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  text-align: left;
+}
+.insert-model .insert-symbol-artwork {
+  width: 3rem;
+  flex-shrink: 0;
+}
+.insert-model span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.insert-model:disabled {
+  color: var(--icm-text-muted);
+  cursor: not-allowed;
+}

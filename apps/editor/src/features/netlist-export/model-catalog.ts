@@ -1,5 +1,6 @@
 import {
   LIBRARY_PROCESS,
+  reviewedExternalDeviceBindings,
   bindsExternalByPartPins,
   bindsProjectCell,
   GPDK045_MOS_MODELS,
@@ -22,6 +23,7 @@ import {
   NETLIST_PROFILE_LABELS,
   netlistDeviceFamily,
   type NetlistProfileId,
+  type NetlistExportProfile,
 } from "./netlist-process-presets";
 
 export interface ModelChoice {
@@ -148,4 +150,59 @@ export function currentModelChoice(
         ? "Current model"
         : "Built-in",
   };
+}
+
+export function discoverModels(
+  project: CircuitProject,
+  profile: NetlistExportProfile,
+  query: string,
+) {
+  const term = query.trim().toLowerCase();
+  const matches = reviewedExternalDeviceBindings
+    .flatMap((binding) => {
+      const name = binding.masterName.toLowerCase();
+      if (binding.legacy || !name.includes(term)) return [];
+      const process = processPackage(LIBRARY_PROCESS[binding.libraryId]);
+      if (!process) return [];
+      const exact =
+        name === term ||
+        ("shortNamePrefix" in process &&
+          name === process.shortNamePrefix + term);
+      const problem = profile.unavailableProcess
+        ? "Missing process package " + profile.unavailableProcess
+        : profile.id !== "custom" && profile.id !== process.id
+          ? "Select " + process.label + " in Netlist first"
+          : project.externalSubcircuitDefinitions.some(
+                (d) => d.implementation && d.name.toLowerCase() === name,
+              )
+            ? "Overridden by a Project definition"
+            : undefined;
+      return [{ binding, process, exact, problem }];
+    })
+    .sort((a, b) => Number(b.exact) - Number(a.exact));
+  const exact = matches.filter((m) => m.exact);
+  if (exact.length > 1)
+    for (const match of exact)
+      match.problem ??= "Ambiguous name. Search by full master and process.";
+  return matches;
+}
+/** A catalogue link selects a picker row in a new circuit only. */
+export function deviceLink(search: string) {
+  const params = new URLSearchParams(search);
+  if (params.get("new") !== "1" || !params.has("binding")) return;
+  const process = PROCESS_PACKAGES.find(
+    (p) =>
+      p.id === params.get("process") &&
+      p.packageSha256 === params.get("release"),
+  );
+  const matches = reviewedExternalDeviceBindings.filter(
+    (b) =>
+      !b.legacy &&
+      b.id === params.get("binding") &&
+      b.masterName === params.get("master") &&
+      b.libraryId === process?.libraryId,
+  );
+  const binding = matches[0];
+  if (!process || !binding || matches.length !== 1) return null;
+  return { process: process.id, binding };
 }

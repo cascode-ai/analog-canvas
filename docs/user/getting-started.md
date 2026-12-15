@@ -302,8 +302,17 @@ Update…** downloads a JSON drawing update for the original source. See
 [source drawing updates](../specs/rnl-interchange.md#source-drawing-updates).
 
 Changing the Netlist process updates following devices in every Cell.
-Choose a specific **Model** in Properties to keep that device fixed. Select
-**Follow global** to restore it, or restore a family or selection in Netlist.
+Press **I** and search for a model such as `nfet_20v0` or
+`sky130_fd_pr__ind_03_90`. Check the process and symbol, press Enter, then
+click the canvas. **Place in new circuit** on a Devices record opens this
+picker in a separate tab.
+
+Choose a model in Properties under `netlistTarget` to keep that device fixed.
+Use `@global` to follow the Project again. For a drain-extended MOS or
+centre-tapped inductor, use **Change symbol** above the code. Review the
+parameters and pins before confirming. A coil needs an X reference (for
+example, L1 becomes XL1). Wire pin 3 and assign SUB separately. If the new
+device cannot take an explicit value, the original stays intact.
 Values you entered, including W and L, remain independent of the model.
 
 **Netlist → Configuration…** edits the Project's process presets as JSON. `selected`

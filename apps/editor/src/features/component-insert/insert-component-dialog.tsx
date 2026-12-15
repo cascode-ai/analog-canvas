@@ -1,5 +1,6 @@
 import type { CircuitProject } from "@icm/model";
 import {
+  discoverModels,
   deviceModelChoices,
   currentModelChoice,
 } from "../netlist-export/model-catalog";
@@ -68,6 +69,7 @@ export interface ProjectComponentInsertCandidate {
 }
 
 interface InsertChoice {
+  readonly model?: ReturnType<typeof discoverModels>[number];
   readonly key: string;
   readonly kind: "symbol" | "cell" | "external-subcircuit" | "component";
   readonly symbol: SymbolDefinition;
@@ -213,13 +215,46 @@ export function InsertComponentDialog({
             category: group.category,
           })),
         );
+    const matches: InsertChoice[] = [];
+    if (models && normalized && !cellsOnly) {
+      const groups = componentCatalog(styleProfileId, "", []);
+      for (const model of discoverModels(
+        models.project,
+        models.profile,
+        normalized,
+      )) {
+        const { binding, process } = model;
+        for (const { category, symbols } of groups) {
+          const symbol = symbols.find((s) => s.id === binding.symbolId);
+          if (symbol)
+            matches.push({
+              key: "model-" + binding.id,
+              kind: "symbol",
+              symbol,
+              category,
+              model,
+              displayName: [
+                process.label,
+                binding.masterName,
+                symbol.name,
+                model.problem,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            });
+        }
+      }
+    }
     return [
+      ...matches.filter((c) => c.model?.exact),
       ...symbolChoices,
+      ...matches.filter((c) => !c.model?.exact),
       ...cellChoices,
       ...componentChoices,
       ...externalChoices,
     ].filter((choice) => !hiddenCategories.has(choice.category));
   }, [
+    models,
     cellsOnly,
     cells,
     externalDefinitions,
@@ -232,14 +267,20 @@ export function InsertComponentDialog({
   const selected =
     choices.find((choice) => choice.key === selectedId) ?? choices[0] ?? null;
 
+  const initialQuery =
+    initialSelectionId?.startsWith("model-") && models
+      ? (discoverModels(models.project, models.profile, "").find(
+          (m) => "model-" + m.binding.id === initialSelectionId,
+        )?.binding.masterName ?? "")
+      : "";
   useEffect(() => {
     if (!open) return;
-    setQuery("");
+    setQuery(initialQuery);
     setSelectedId(initialSelectionId);
     // A quick pick always reopens showing everything.
     setHiddenCategories(new Set());
     return deferFocus(() => inputRef.current);
-  }, [initialSelectionId, open]);
+  }, [initialSelectionId, initialQuery, open]);
 
   const clearAllCategories = (): void => {
     // Start from zero: hide everything, then chips turn kinds back on one by
@@ -306,7 +347,14 @@ export function InsertComponentDialog({
     parameters: Record<string, string> = {},
     modelSelection?: PlacementModelSelection,
   ): void => {
-    if (!choice) return;
+    if (!choice || choice.model?.problem) return;
+    if (choice.model && models)
+      modelSelection = capturePlacementModel(
+        models.project,
+        models.profile,
+        choice.model.binding.masterName,
+        {},
+      );
     const symbolId = choice.symbol.id;
     if (choice.kind === "component") {
       onApply({
@@ -427,7 +475,10 @@ export function InsertComponentDialog({
     });
   };
 
-  const symbolId = selected?.kind === "symbol" ? selected.symbol.id : undefined;
+  const symbolId =
+    !selected?.model && selected?.kind === "symbol"
+      ? selected.symbol.id
+      : undefined;
   const modelsForPart =
     models && symbolId && supportsModelSelection(models.project, symbolId)
       ? deviceModelChoices(
@@ -518,7 +569,10 @@ export function InsertComponentDialog({
           }
           value={query}
           placeholder={`Search ${pickerNoun.toLowerCase()}s`}
-          onChange={(event) => setQuery(event.currentTarget.value)}
+          onChange={(event) => {
+            setSelectedId(null);
+            setQuery(event.currentTarget.value);
+          }}
         />
 
         {availableCategories.length > 1 ? (
@@ -576,16 +630,21 @@ export function InsertComponentDialog({
                 key={choice.key}
                 role="option"
                 aria-selected={choice.key === selected?.key}
-                className="insert-tile"
+                disabled={Boolean(choice.model?.problem)}
+                className={
+                  choice.model ? "insert-tile insert-model" : "insert-tile"
+                }
                 title={
                   choice.kind === "cell"
                     ? `${label} · Cell`
                     : `${choice.symbol.id === "no-connect" ? choice.symbol.name : label} · ${choice.symbol.id}`
                 }
                 data-testid={
-                  choice.kind === "cell"
-                    ? `insert-cell-${choice.childDocumentId}`
-                    : `insert-component-${choice.symbol.id}`
+                  choice.model
+                    ? choice.key
+                    : choice.kind === "cell"
+                      ? `insert-cell-${choice.childDocumentId}`
+                      : `insert-component-${choice.symbol.id}`
                 }
                 onClick={() => applyChoice(choice)}
               >
@@ -635,7 +694,8 @@ export function InsertComponentDialog({
               }}
             />
           ) : null}
-          {selected?.kind === "symbol" &&
+          {!selected?.model &&
+          selected?.kind === "symbol" &&
           (selected.symbol.id === "capacitor" ||
             selected.symbol.id === "resistor") ? (
             <form

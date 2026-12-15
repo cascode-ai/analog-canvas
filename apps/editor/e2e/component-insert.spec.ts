@@ -1174,3 +1174,106 @@ test("keeps a usable canvas while toggling Library at the narrow breakpoint", as
     })),
   ).toEqual({ horizontal: false, vertical: false });
 });
+test("PDK master search ranks exact names and Enter pins the DMOS target", async ({
+  page,
+}) => {
+  await openEditor(page, "/editor?new=1");
+  await clickCommand(page, "Edit", "Insert component… (I)");
+  const dialog = page.getByRole("dialog", { name: "Insert Component" });
+  const search = dialog.getByLabel("Component search");
+  for (const term of ["sky130_fd_pr__nfet_20v0", "NFET_20V0"]) {
+    await search.fill(term);
+    await expect(dialog.getByRole("option").first()).toHaveText(
+      /SKY130.*sky130_fd_pr__nfet_20v0 · N-channel DMOS/i,
+    );
+  }
+  await search.press("Enter");
+  await page
+    .getByTestId("schematic-canvas")
+    .click({ position: { x: 360, y: 230 } });
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(() => recoveryProjectTexts(page))
+    .toContain('"symbolId": "ndmos"');
+  await expect
+    .poll(() => recoveryProjectTexts(page))
+    .toContain('"name": "sky130_fd_pr__nfet_20v0"');
+});
+test("Properties previews a DMOS target and commits one undoable conversion", async ({
+  page,
+}) => {
+  await openPlacedProperties(page, "nmos", { x: 360, y: 220 });
+  const picker = page.getByLabel("Change symbol for netlistTarget");
+  await picker.selectOption("sky130_fd_pr__nfet_20v0");
+  await page.getByRole("button", { name: "Cancel conversion" }).click();
+  expect((await readComponentCode(page)).netlistTarget).toBe("@global");
+  await picker.selectOption("sky130_fd_pr__nfet_20v0");
+  await page.getByRole("button", { name: "Confirm conversion" }).click();
+  await expectComponentCodeField(
+    page,
+    "netlistTarget",
+    "sky130_fd_pr__nfet_20v0",
+  );
+  await page.getByTestId("draw-tool-undo").click();
+  await expectComponentCodeField(page, "netlistTarget", "@global");
+  await page.getByTestId("draw-tool-redo").click();
+  await expectComponentCodeField(
+    page,
+    "netlistTarget",
+    "sky130_fd_pr__nfet_20v0",
+  );
+});
+test("Large Inductor offers three CT coils without assigning either new terminal", async ({
+  page,
+}) => {
+  await openPlacedProperties(page, "inductor", { x: 360, y: 220 });
+  const picker = page.getByLabel("Change symbol for netlistTarget");
+  await expect(picker.locator("option")).toHaveCount(4);
+  await picker.selectOption("sky130_fd_pr__ind_03_90");
+  await page.getByRole("button", { name: "Confirm conversion" }).click();
+  await expectComponentCodeField(
+    page,
+    "netlistTarget",
+    "sky130_fd_pr__ind_03_90",
+  );
+  const doc = await exportedDocument(page);
+  expect(doc.instances[0].symbolId).toBe("center-tap-inductor");
+  expect(
+    doc.nets.flatMap((n: { terminals: unknown[] }) => n.terminals),
+  ).toEqual([]);
+});
+test("Insert finds restricted SKY130 models and labels incompatible processes", async ({
+  page,
+}) => {
+  await openEditor(page, "/editor?new=1");
+  await clickCommand(page, "Edit", "Insert component… (I)");
+  const dialog = page.getByRole("dialog", { name: "Insert Component" });
+  const search = dialog.getByLabel("Component search");
+  for (const name of [
+    "nfet_g5v0d16v0",
+    "pfet_g5v0d16v0",
+    "nfet_20v0",
+    "nfet_20v0_nvt",
+    "nfet_20v0_zvt",
+    "pfet_20v0",
+    "special_nfet_01v8",
+    "special_pfet_01v8_hvt",
+    "nfet_g5v0d10v5",
+    "pfet_g5v0d10v5",
+    "ind_03_90",
+    "ind_05_125",
+    "ind_05_220",
+    "res_generic_po",
+  ]) {
+    await search.fill(name);
+    const first = dialog.getByRole("option").first();
+    await expect(first).toContainText("SKY130 · sky130_fd_pr__" + name + " ·");
+    await expect(first).toBeEnabled();
+  }
+  for (const name of ["sg13_lv_nmos", "nfet_05v0"]) {
+    await search.fill(name);
+    const first = dialog.getByRole("option").first();
+    await expect(first).toBeDisabled();
+    await expect(first).toContainText("in Netlist first");
+  }
+});

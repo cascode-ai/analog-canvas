@@ -1,4 +1,5 @@
 import {
+  deviceLink,
   deviceModelChoices,
   currentModelChoice,
 } from "../features/netlist-export/model-catalog";
@@ -703,11 +704,20 @@ function WorkspaceEditor({
       typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("new") === "1",
   );
+  const [catalogue] = useState(() =>
+    bootRequestsNewProject && !initialProject
+      ? deviceLink(window.location.search)
+      : undefined,
+  );
   const [preparedInitialProject] = useState(
     () =>
       materializeRazaviProjectBulkConnections(
-        initialProject ??
-          createEmptyProject(createId("project"), "New Circuit"),
+        initialProject ?? {
+          ...createEmptyProject(createId("project"), "New Circuit"),
+          ...(catalogue
+            ? { netlistSettings: { process: catalogue.process, profiles: {} } }
+            : {}),
+        },
       ).project,
   );
   const [status, setStatus] = useState(
@@ -5973,6 +5983,34 @@ function WorkspaceEditor({
     restoredTabs,
     projectTabs,
   });
+  const handledCatalogue = useRef(false);
+  useEffect(() => {
+    if (
+      catalogue === undefined ||
+      restoringWorkspace ||
+      handledCatalogue.current ||
+      project.id !== preparedInitialProject.id
+    )
+      return;
+    handledCatalogue.current = true;
+    if (!catalogue || netlistPreferences.profile.id !== catalogue.process) {
+      setStatus(
+        "This device link is stale or unavailable. Choose a current drawing in Devices.",
+      );
+      return;
+    }
+    startInsertFromHook({
+      kind: "picker",
+      initialSelectionId: "model-" + catalogue.binding.id,
+    });
+  }, [
+    catalogue,
+    restoringWorkspace,
+    project.id,
+    preparedInitialProject.id,
+    netlistPreferences.profile.id,
+    startInsertFromHook,
+  ]);
   const {
     recentNativeFiles,
     nativeBusy,
@@ -7536,6 +7574,14 @@ function WorkspaceEditor({
                       code: {
                         resolver,
                         instance: selectedInstance,
+                        conversion: {
+                          instance: selectedInstance,
+                          project,
+                          document,
+                          profile: netlistPreferences.profile,
+                          commit: (edits) =>
+                            commitStructure("convert-device-model", edits),
+                        },
                         ...(selectedGenericModel
                           ? {
                               genericModelChoice: {

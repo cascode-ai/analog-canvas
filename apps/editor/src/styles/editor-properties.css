@@ -1463,3 +1463,16 @@
 .insert-dialog-actions .device-model-form {
   flex: 1 0 100%;
 }
+.model-conversion {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--icm-font-xs);
+}
+.model-conversion select {
+  display: block;
+  width: 100%;
+  margin: 0.25rem 0;
+}
+.model-conversion button {
+  margin-right: 0.25rem;
+}

@@ -10,9 +10,46 @@ type Device = Release["masters"][number];
 
 function Evidence({ device, release }: { device: Device; release: Release }) {
   const { dependency } = release;
+  const selectable = device.bindings.filter(
+    (b) => b.drawing === "selectable" && b.structuralExport === "registered",
+  );
+  const binding = selectable[0];
   return (
     <section className="device-evidence">
       <strong>{device.reason}</strong>
+      {device.classification === "bound" &&
+      binding &&
+      selectable.length === 1 ? (
+        <p>
+          <a
+            target="_blank"
+            rel="noopener"
+            href={
+              "/editor?" +
+              new URLSearchParams({
+                new: "1",
+                process: release.id,
+                release: release.packageSha256,
+                binding: binding.id,
+                master: device.master,
+              })
+            }
+          >
+            Place in new circuit
+          </a>{" "}
+          · Review {binding.symbol} before placing. Simulation evidence is
+          unchanged.
+        </p>
+      ) : (
+        <p>
+          Placement unavailable ·{" "}
+          {selectable.length > 1
+            ? "Ambiguous drawings"
+            : device.bindings.some((b) => b.drawing === "legacy")
+              ? "Legacy drawing only"
+              : device.classification}
+        </p>
+      )}
       {device.missingOsdi.length > 0 && (
         <p>Missing modules · {device.missingOsdi.join(", ")}</p>
       )}

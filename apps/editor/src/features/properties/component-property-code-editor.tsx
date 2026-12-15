@@ -32,7 +32,12 @@ const PropertyJsonEditor = lazy(
   () => import("./component-property-json-editor"),
 );
 
+import {
+  ModelConversionPicker,
+  type ConversionProps,
+} from "./model-conversion-picker";
 export interface ComponentPropertyCodeEditorProps {
+  conversion?: ConversionProps;
   resolver?: SymbolResolver;
   instance: Instance;
   displayName?: string | null;
@@ -81,6 +86,7 @@ export function ComponentPropertyCodeEditor({
   netName,
   defaultForeground = "#000000",
   details,
+  conversion,
   genericModelChoice,
   supplyTerminals,
   controlPick,
@@ -333,6 +339,9 @@ export function ComponentPropertyCodeEditor({
           </button>
         </div>
       </header>
+      {conversion && parsed.ok && !rejected && !pendingName && (
+        <ModelConversionPicker key={instance.id} {...conversion} />
+      )}
       {context.details?.modelTarget?.warnings?.length ? (
         <div className="component-property-code-status" role="status">
           {context.details.modelTarget.warnings.map((message) => (

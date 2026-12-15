@@ -562,6 +562,16 @@ parameters or renumbers first.
   A literal name pins the instance even when it matches the global model.
   Only the Code view uses this token. Project files retain the binding and
   inheritance flag.
+- Insert searches released, selectable masters by full or short name without
+  regard to case. Exact matches precede variants. Show the process, required
+  symbol and any conflicting Project definition or unavailable process.
+  A Devices link selects a binding in a fresh circuit after checking its
+  process release, master and binding ID. Only user placement adds a device.
+  Properties previews cross-symbol choices separately. A confirmed change
+  commits the drawing, binding and parameters together. Preserve terminal
+  roles, omitted optional parameters and compatible explicit values. Reject
+  unmappable connections and unsupported overrides. Leave new CT and SUB
+  terminals unassigned.
 - A model selection commits the binding, usable parameters and terminal
   changes together. Compatible instance values and expressions carry across.
   When a passive changes between a reviewed model and an ideal primitive,
