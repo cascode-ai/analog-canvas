@@ -277,13 +277,13 @@ Tool descriptions cover each action; these are the extra rules.
   `rename` defaults to the bound copy.
 - `gallery_circuits` reads public simulation folders, Specs and saved check
   results with their circuit. `open` creates an independent copy and lists its
-  shared Testbenches. To share on publish or full update, set
-  `publicSimulation: true` and supply current `simulationFolderIds`. Only
-  selected folders travel with this public copy. Omit both to withhold tests.
+  shared Testbenches. On publish or full update, `publicSimulation: true`
+  requests Editor approval to share every saved Testbench and this Agent
+  session's latest matching report. Omit it to keep tests private.
   A details-only update preserves existing visibility.
-  With public Testbenches, `shareLatestRun: true` requests confirmation to
-  include the latest completed saved-folder run from this Agent session
-  as an author report. It cannot earn Sim or replace an Owner check.
+  `simulationFolderIds` restricts sharing to those folders and omits the
+  report unless `shareLatestRun: true` requires one. Set `shareLatestRun: false`
+  to omit results. An author report cannot earn Sim or replace an Owner check.
   `insert` `position` is the GUI grab point (first placed
   Instance or clipboard anchor), not an offset; it is drawing insertion, not
   one hierarchy Instance. The Editor rechecks revisions and the bound Project;

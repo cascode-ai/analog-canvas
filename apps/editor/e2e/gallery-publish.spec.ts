@@ -58,7 +58,7 @@ async function openPublishDialog(page: Page): Promise<Locator> {
   return dialog;
 }
 
-test("a shared OTA branch exposes inherited AC in Simulation and publishes TT alone", async ({
+test("a shared OTA branch exposes inherited AC in Simulation and shares all tests with the TT report", async ({
   page,
 }) => {
   await signIn(page, sessionUser({ displayName: "Reader" }));
@@ -147,26 +147,25 @@ test("a shared OTA branch exposes inherited AC in Simulation and publishes TT al
   await page.getByTestId("open-analog-simulation").click();
   await exitSimulation();
   const dialog = await openPublishDialog(page);
-  const latest = dialog.getByRole("checkbox", {
-    name: /Share AC response \(TT\) files and latest report/,
-  });
-  await expect(latest).not.toBeChecked();
-  await latest.check();
-  await expect(dialog.getByTestId("publish-simulation")).toBeChecked();
-  await latest.uncheck();
-  await expect(dialog.getByTestId("publish-simulation")).not.toBeChecked();
-  await latest.check();
-  const other = dialog.getByRole("checkbox", { name: /^AC response \(FF\)/ });
-  await other.check();
-  await latest.uncheck();
-  await expect(other).toBeChecked();
-  await dialog.getByTestId("publish-simulation").uncheck();
-  await latest.check();
-  await expect(other).not.toBeChecked();
+  const share = dialog.getByTestId("publish-simulation");
+  await expect(share).toBeChecked();
+  await expect(
+    dialog.getByText(
+      /Share all 12 Testbenches and the AC response \(TT\) report/,
+    ),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("checkbox", { name: /AC response \(FF\)/ }),
+  ).toHaveCount(0);
+  await share.uncheck();
+  await expect(share).not.toBeChecked();
+  await share.check();
   await dialog
     .getByRole("button", { name: "Publish as Open Circuit", exact: true })
     .click();
-  await expect.poll(() => published).toEqual(["AC response (TT)"]);
+  await expect
+    .poll(() => published)
+    .toEqual(project.simulationFolders.map((f) => f.name));
   expect(receipts).toEqual(["ota-copy"]);
   expect(reportFolder).toBe(ac.id);
 });
@@ -398,7 +397,7 @@ test("a member publishes from a tab, which then counts as saved and updates its 
 
   const authority = dialog.getByTestId("publish-authority");
   await expect(authority).toBeChecked();
-  await expect(dialog.getByTestId("publish-simulation")).not.toBeChecked();
+  await expect(dialog.getByTestId("publish-simulation")).toHaveCount(0);
   await dialog.getByLabel("Circuit name").fill("Session Publish");
   const originalSize = page.viewportSize()!;
   await page.setViewportSize({ width: 375, height: 667 });

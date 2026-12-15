@@ -648,7 +648,7 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 ## Testbench privacy
 
 - `publicSimulation` on a public Gallery entry shares its current TB, Specs
-  and saved simulation check with all readers. Web and Agent publishers must select folders on each full publication. Dataset terms and imports stay separate.
+  and saved simulation check with all readers. New Web publications default to sharing all saved Testbenches. Updates default to the stored choice. Dataset terms and imports stay separate.
   Existing author-private folders and checks require a publisher's choice.
   The publishing region shares a platform-authored first TB when the entry's
   current save matches its batch receipt. The receipt binds either an empty
@@ -677,8 +677,9 @@ applied, moved, remaining, legacy, failures}`; the scheduled pass moves 25 rows
 ## Simulation checks
 
 Publication may include one compact `authorReport` for a shared saved
-Testbench. After a run, **Publish → Share [folder] files and latest report**
-selects that folder and the compact result together. Sharing starts off.
+Testbench. **Publish → Share** includes every saved Testbench and the latest
+matching author report together. Uncheck to keep both private. Agents request
+the same scope with `publicSimulation: true` and confirm in the Editor.
 Exit Simulation keeps the latest matching human report available for this
 Project session. Raw waveforms stay local. The writer matches the folder and compiled input revision and stores its
 measurements under rule zero (`origin: "author"`). A report cannot replace

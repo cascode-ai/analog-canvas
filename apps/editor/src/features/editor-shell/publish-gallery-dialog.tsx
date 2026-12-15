@@ -1,5 +1,4 @@
 import { sourceReceipts } from "../../gallery-lineage";
-import { testRelationship, testCredit } from "@icm/project-protocol";
 import {
   action,
   cc0,
@@ -18,7 +17,6 @@ import { requestSignIn } from "../../components/sign-in-request";
 
 import {
   describePublishOutcome,
-  selectPublicTests,
   GALLERY_DESCRIPTION_LIMIT,
   type GalleryPublicationRecord,
   type GalleryPublishFields,
@@ -246,38 +244,43 @@ export function PublishGalleryDialog({
   );
   const [includeSources, setIncludeSources] = useState(true);
   const [authorized, setAuthorized] = useState(true);
-  const [latestId, setLatestId] = useState<string>();
-  const [reportId, setReportId] = useState<string>();
-  const shareReport = !!reportId && reportId === latestId;
+  const [checkedReport, setCheckedReport] = useState<{
+    project: typeof reviewProject;
+    session: typeof reportSession;
+    folderId: string | undefined;
+  }>();
   useEffect(() => {
     let active = true;
-    void reportSession?.latestAuthorReport().then(
-      (report) => {
-        if (active) setLatestId(report?.folderId);
-      },
-      () => {
-        if (active) setLatestId(undefined);
-      },
-    );
+    void reportSession
+      ?.latestAuthorReport()
+      .catch(() => undefined)
+      .then((report) => {
+        if (active)
+          setCheckedReport({
+            project: reviewProject,
+            session: reportSession,
+            folderId: report?.folderId,
+          });
+      });
     return () => {
       active = false;
     };
   }, [reportSession, reviewProject]);
+  const checked =
+    checkedReport?.session === reportSession &&
+    checkedReport?.project === reviewProject;
+  const latestId = checked ? checkedReport?.folderId : undefined;
   const latest = reviewProject?.simulationFolders.find(
     (f) => f.id === latestId,
   );
+  const count = reviewProject?.simulationFolders.length ?? 0;
   const publicSimulation =
-    !fixing && ((simulationChoice ?? false) || shareReport);
-  const [manualIds, setManualIds] = useState<string[]>([]);
-  const selectedIds =
-    shareReport && latest && !manualIds.includes(latest.id)
-      ? [...manualIds, latest.id]
-      : manualIds;
-  const { selected, valid, partial } = selectPublicTests(
-    reviewProject,
-    selectedIds,
-  );
-  const selectionMissing = publicSimulation && !valid;
+    !fixing &&
+    !dataset &&
+    count > 0 &&
+    (simulationChoice ??
+      (updating ? updateDefaults?.publicSimulation === true : true));
+  const checkingReport = publicSimulation && !!reportSession && !checked;
   const blocked = !!(
     reviewProject?.modelSources?.length ||
     reviewProject?.componentAuthoringDrafts?.length
@@ -406,12 +409,7 @@ export function PublishGalleryDialog({
   }
 
   async function submit(): Promise<void> {
-    if (
-      (!dataset && !authorized) ||
-      selectionMissing ||
-      blocked ||
-      !session?.id
-    )
+    if ((!dataset && !authorized) || checkingReport || blocked || !session?.id)
       return;
     if (publicationLinkLoading || publicationLinkError || linkBusy) return;
     const pendingTag = tagDraft.replace(/\s+/gu, " ").trim().toLowerCase();
@@ -427,16 +425,18 @@ export function PublishGalleryDialog({
     const send = updating ? (publishUpdate ?? publish) : publish;
     const marked = aiAccount || aiGenerated;
     const authorReport =
-      publicSimulation && shareReport
-        ? await reportSession?.latestAuthorReport()
+      publicSimulation && latest
+        ? await reportSession?.latestAuthorReport().catch(() => undefined)
         : undefined;
     if (
       publicSimulation &&
-      shareReport &&
+      latest &&
       (!authorReport || authorReport.folderId !== latestId)
     ) {
       setBusy(false);
-      setError("Run a saved Testbench in Simulation before sharing a result.");
+      setError(
+        "The report changed. Reopen Publish to review the current result.",
+      );
       return;
     }
     const outcome = await send({
@@ -448,9 +448,6 @@ export function PublishGalleryDialog({
       ...(!includeSources ? { omitSourceReceipts: true } : {}),
       aiGenerated: marked,
       ...(!fixing ? { publicSimulation } : {}),
-      ...(publicSimulation
-        ? { simulationFolderIds: selected.map((f) => f.id) }
-        : {}),
     });
     if (outcome.status === "published") {
       const referenceFailed =
@@ -464,7 +461,6 @@ export function PublishGalleryDialog({
         tags: submittedTags,
         aiGenerated: marked,
         publicSimulation,
-        ...(publicSimulation && partial ? { partialTests: true } : {}),
         updated: updating,
         ...(outcome.previewRevision === undefined
           ? {}
@@ -598,8 +594,6 @@ export function PublishGalleryDialog({
                     onChange={() => {
                       if (mode !== "update") {
                         setSimulationChoice(undefined);
-                        setManualIds([]);
-                        setReportId(undefined);
                       }
                       setMode("update");
                       setModeTouched(true);
@@ -618,8 +612,6 @@ export function PublishGalleryDialog({
                     onChange={() => {
                       if (mode !== "new") {
                         setSimulationChoice(undefined);
-                        setManualIds([]);
-                        setReportId(undefined);
                       }
                       setMode("new");
                       setModeTouched(true);
@@ -799,11 +791,7 @@ export function PublishGalleryDialog({
                   </summary>
                   <p className="publish-gallery-note">
                     {reviewProject
-                      ? preview(
-                          { ...reviewProject, simulationFolders: selected },
-                          publicSimulation,
-                          fixing,
-                        )
+                      ? preview(reviewProject, publicSimulation, fixing)
                       : fixing
                         ? "Only your drawing changes are dedicated."
                         : "All sheets and public details"}
@@ -842,74 +830,26 @@ export function PublishGalleryDialog({
 
               {!fixing && (
                 <>
-                  {latest && (
+                  {!dataset && count > 0 && (
                     <PublishOption
-                      title="Latest run details"
-                      id="publish-report-note"
-                      note="Shares the selected folder files, measurements, Specs and runtime digests as an author report. Raw waveforms stay local."
+                      title="Testbench details"
+                      id="publish-simulation-note"
+                      note="All saved Testbench files and Specs will be public. A matching report includes measurements and runtime details. Raw waveforms stay local. Drawn stimuli are always visible."
                     >
                       <input
                         type="checkbox"
-                        checked={shareReport}
-                        onChange={(event) => {
-                          const checked = event.currentTarget.checked;
-                          setReportId(checked ? latest.id : undefined);
-                        }}
-                      />{" "}
-                      Share {latest.name} files and latest report
-                    </PublishOption>
-                  )}
-                  <PublishOption
-                    title="Testbench details"
-                    id="publish-simulation-note"
-                    note="Drawn stimuli remain visible on all sheets. Review all sheets and rights before publishing."
-                  >
-                    <input
-                      type="checkbox"
-                      data-testid="publish-simulation"
-                      aria-describedby="publish-simulation-note"
-                      checked={publicSimulation}
-                      onChange={(event) => {
-                        setSimulationChoice(event.currentTarget.checked);
-                        if (!event.currentTarget.checked) {
-                          setManualIds([]);
-                          setReportId(undefined);
+                        data-testid="publish-simulation"
+                        aria-describedby="publish-simulation-note"
+                        checked={publicSimulation}
+                        onChange={(event) =>
+                          setSimulationChoice(event.currentTarget.checked)
                         }
-                      }}
-                    />{" "}
-                    Select Testbenches to share
-                  </PublishOption>
-                  {publicSimulation && (
-                    <fieldset>
-                      <legend>Share selected folders only</legend>
-                      {reviewProject?.simulationFolders.map((folder) => (
-                        <label key={folder.id} style={{ display: "block" }}>
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(folder.id)}
-                            onChange={(event) => {
-                              if (folder.id === latestId)
-                                setReportId(undefined);
-                              const checked = event.currentTarget.checked;
-                              if (checked) setSimulationChoice(true);
-                              setManualIds((prev) =>
-                                !checked
-                                  ? prev.filter((id) => id !== folder.id)
-                                  : [...prev, folder.id],
-                              );
-                            }}
-                          />{" "}
-                          {folder.name} -{" "}
-                          {testRelationship(reviewProject, folder)}{" "}
-                          <small>{testCredit(folder)}</small>
-                        </label>
-                      ))}
-                      <p className="publish-gallery-note">
-                        All files in selected folders will be public. Remove
-                        restricted files first. Save your full Project privately
-                        before publishing a subset.
-                      </p>
-                    </fieldset>
+                      />{" "}
+                      {count === 1
+                        ? "Share Testbench"
+                        : `Share all ${count} Testbenches`}
+                      {latest ? ` and the ${latest.name} report` : null}
+                    </PublishOption>
                   )}
                   <PublishOption
                     title="AI label details"
@@ -1115,7 +1055,7 @@ export function PublishGalleryDialog({
               className="publish-gallery-primary"
               disabled={
                 (!dataset && !authorized) ||
-                selectionMissing ||
+                checkingReport ||
                 blocked ||
                 busy ||
                 linkBusy ||

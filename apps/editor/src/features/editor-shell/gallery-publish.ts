@@ -234,13 +234,13 @@ export type GalleryPublishOutcome =
 
 export function selectPublicTests(
   project?: CircuitProject,
-  ids: readonly string[] = [],
+  ids?: readonly string[],
 ) {
-  const selected =
-    project?.simulationFolders.filter((f) => ids.includes(f.id)) ?? [];
+  const folders = project?.simulationFolders ?? [];
+  const selected = ids ? folders.filter((f) => ids.includes(f.id)) : folders;
   return {
     selected,
-    valid: selected.length > 0 && selected.length === ids.length,
+    valid: selected.length > 0 && (!ids || selected.length === ids.length),
     partial: selected.length !== project?.simulationFolders.length,
   };
 }
