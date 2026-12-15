@@ -6,7 +6,7 @@ import {
   newFolderProfile,
   type AdvertisedSimulationProfile,
 } from "@icm/netlist";
-import { parseProject } from "@icm/project-protocol";
+import { newLocalTest, parseProject } from "@icm/project-protocol";
 import { AGENT_API_VERSION } from "@icm/agent-adapter";
 import { lazyContract } from "./input-contract.js";
 import {
@@ -518,6 +518,7 @@ export const simulationAuthoringTools: readonly Entry[] = [
           ...(parsed.input ? { input: parsed.input } : {}),
         };
       }
+      if (parsed.action === "create") next = newLocalTest(next);
       const result = await save(
         session,
         next,

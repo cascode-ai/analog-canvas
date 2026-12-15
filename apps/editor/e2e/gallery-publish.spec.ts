@@ -54,6 +54,70 @@ async function openPublishDialog(page: Page): Promise<Locator> {
   return dialog;
 }
 
+test("a shared OTA branch exposes inherited AC in Simulation and publishes TT alone", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser({ displayName: "Reader" }));
+  const project = exampleProject("five-transistor-ota-sky130.icproj.json");
+  await mockGallery(
+    page,
+    [{ ...ENTRY, name: project.name, publicSimulation: true }],
+    project,
+  );
+  await page.route(`**/api/gallery/${ENTRY.id}`, (route) =>
+    route.fulfill({
+      json: {
+        entry: { publicSimulation: true, revisionId: "ota-rev" },
+        projectText: serializeProject(project),
+      },
+    }),
+  );
+  await page.route(`**/api/gallery/${ENTRY.id}/copy`, (route) =>
+    route.fulfill({
+      json: {
+        receipt: "ota-copy",
+        entry: { publicSimulation: true, revisionId: "ota-rev" },
+        projectText: serializeProject(project),
+      },
+    }),
+  );
+  let receipts: unknown;
+  let published: string[] = [];
+  await page.route("**/api/gallery/submissions/commit", (route) => {
+    receipts = route.request().postDataJSON().sourceReceipts;
+    published = parseProject(
+      route.request().postDataJSON().projectText,
+    ).simulationFolders.map((f) => f.name);
+    return route.fulfill({ status: 201, json: { id: "derivative" } });
+  });
+  await page.goto("/");
+  await page.getByTestId(`gallery-tile-${ENTRY.id}`).click();
+  await page.getByRole("link", { name: "Branch with Testbenches" }).click();
+  await expect(page.getByText(/Independent copy opened/).first()).toBeVisible();
+  await page.getByTestId("open-analog-simulation").click();
+  const tt = page
+    .locator(".simulation-file-name")
+    .filter({ hasText: "AC response (TT)" });
+  await tt.click();
+  await expect(
+    page.getByText("Inherited", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByTitle("Run AC response (TT) / run.cir")).toBeEnabled();
+  await page.getByRole("button", { name: "Exit Simulation" }).click();
+  await page
+    .getByRole("dialog", { name: "Exit Simulation?" })
+    .getByRole("button", { name: "Exit Simulation" })
+    .click();
+  const dialog = await openPublishDialog(page);
+  await dialog.getByTestId("publish-simulation").check();
+  await dialog.getByRole("checkbox", { name: /AC response \(TT\)/ }).check();
+  await dialog
+    .getByRole("button", { name: "Publish as Open Circuit", exact: true })
+    .click();
+  await expect.poll(() => published).toEqual(["AC response (TT)"]);
+  expect(receipts).toEqual(["ota-copy"]);
+});
+
 function hierarchicalPublishProject() {
   const project = createEmptyProject("hierarchical-publish", "Hierarchical");
   const top = project.documents[0]!;

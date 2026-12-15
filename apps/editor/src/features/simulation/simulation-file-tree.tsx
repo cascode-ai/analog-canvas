@@ -17,6 +17,9 @@ import {
   type WorkspaceMenuItem,
 } from "./workspace-interactions";
 export interface SimulationFolderNode {
+  relationship?: ReturnType<
+    typeof import("@icm/project-protocol").testRelationship
+  >;
   id: string;
   name: string;
   files?: readonly {
@@ -41,6 +44,9 @@ export interface SimulationFolderTreeProps {
 }
 
 interface TreeNode {
+  relationship?: ReturnType<
+    typeof import("@icm/project-protocol").testRelationship
+  >;
   id: string;
   name: string;
   folderId: string;
@@ -176,6 +182,7 @@ export function SimulationFileTree(props: SimulationCodeWorkspaceProps) {
     return {
       id: folder.id,
       name: folder.name,
+      ...(folder.relationship ? { relationship: folder.relationship } : {}),
       ...(folder.cellLabel ? { cellLabel: folder.cellLabel } : {}),
       folderId: folder.id,
       kind: "folder",
@@ -494,6 +501,7 @@ export function SimulationFileTree(props: SimulationCodeWorkspaceProps) {
                 </svg>
               </span>
               <span className="simulation-file-name">{node.name}</span>
+              {node.relationship && <small>{node.relationship}</small>}
               {node.tmp ? <small>tmp</small> : null}
               {node.file?.dirty ? (
                 <span className="simulation-file-state" title="Unsaved">

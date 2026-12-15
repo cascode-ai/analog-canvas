@@ -52,6 +52,7 @@ const GalleryEntryStatusSchema = z.enum(["public", "rejected", "recycled"]);
 export const AgentGalleryEntryFields = z.strictObject({
   shareLatestRun: z.boolean().optional(),
   publicSimulation: z.boolean().optional(),
+  simulationFolderIds: z.array(StableIdSchema).min(1).max(64).optional(),
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().max(1000).optional(),
   tags: z.array(z.string().min(1).max(32)).max(12).optional(),

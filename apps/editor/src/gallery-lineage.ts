@@ -1,5 +1,5 @@
 import { createId, type CircuitProject } from "@icm/model";
-import { parseProject } from "@icm/project-protocol";
+import { branchPublicProject, parseProject } from "@icm/project-protocol";
 
 // Keep credentials out of Project Code, exports, the clipboard and public responses.
 // Imported Projects cannot recover a receipt by reusing an editable Project id.
@@ -46,6 +46,7 @@ export async function copyGalleryEntry(
         : "Source revision unavailable",
     );
   const result = (await response.json()) as {
+    entry?: Parameters<typeof branchPublicProject>[3];
     receipt: string;
     projectText: string;
   };
@@ -79,14 +80,20 @@ export async function loadBranch(
   revisionId: string,
   fetchLike: typeof fetch = fetch,
 ) {
-  const { receipt, projectText } = await copyGalleryEntry(
+  const { receipt, projectText, entry } = await copyGalleryEntry(
     entryId,
     revisionId,
     "branch",
     fetchLike,
   );
   const project = parseProject(projectText);
-  const branch = independentBranch(project);
+  const branch = branchPublicProject(
+    project,
+    createId("project"),
+    entryId,
+    entry,
+  );
+  branch.name += " · branch";
   rememberCopy(branch, receipt, "branch");
   return branch;
 }

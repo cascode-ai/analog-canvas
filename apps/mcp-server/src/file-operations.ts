@@ -1,3 +1,10 @@
+import {
+  branchPublicProject,
+  parseProject,
+  serializeCompactProject,
+  testRelationship,
+  testCredit,
+} from "@icm/project-protocol";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
@@ -173,28 +180,43 @@ export async function openGalleryEntry(
   galleryEntryId: string,
   background: boolean,
 ): Promise<Record<string, unknown>> {
-  const readEntry = (includeLineage: boolean) =>
+  const readEntry = (mode: "lineage" | "tests" | "legacy") =>
     client.projectResource({
       apiVersion: AGENT_API_VERSION,
       requestId: requestId(),
       operation: "read-gallery-entry",
       galleryEntryId,
-      ...(includeLineage ? { includeLineage: true } : {}),
+      ...(mode === "lineage" ? { includeLineage: true } : {}),
+      ...(mode !== "legacy"
+        ? { includeSimulation: true, includeRights: true }
+        : {}),
       netlistFormat: null,
     });
-  const read = await readEntry(true).catch((error) => {
+  const requireInvalidRequest = (error: unknown) => {
     if (
       !(error instanceof AgentSessionError) ||
       error.code !== "INVALID_REQUEST"
     )
       throw error;
-    return readEntry(false);
+  };
+  const read = await readEntry("lineage").catch((error) => {
+    requireInvalidRequest(error);
+    return readEntry("tests").catch((error) => {
+      requireInvalidRequest(error);
+      return readEntry("legacy");
+    });
   });
   if (!read.ok || read.operation !== "read-gallery-entry")
     throw requestFailure(
       read.ok ? "INVALID_RESPONSE" : read.error.code,
       read.ok ? "unexpected Gallery response" : read.error.message,
     );
+  const copy = branchPublicProject(
+    parseProject(read.projectCode),
+    randomUUID(),
+    galleryEntryId,
+    read.entry,
+  );
   const staged = await client.fileResource({
     apiVersion: AGENT_API_VERSION,
     requestId: requestId(),
@@ -204,7 +226,7 @@ export async function openGalleryEntry(
       fileBlob(
         `${galleryEntryId}.icproj.json`,
         "application/json",
-        Buffer.from(read.projectCode, "utf8"),
+        Buffer.from(serializeCompactProject(copy), "utf8"),
       ),
     ],
   });
@@ -245,6 +267,12 @@ export async function openGalleryEntry(
     ok: true,
     galleryEntryId,
     name: read.entry.name,
+    testbenches: copy.simulationFolders.map((folder) => ({
+      id: folder.id,
+      name: folder.name,
+      relationship: testRelationship(copy, folder),
+      credit: testCredit(folder),
+    })),
     workspaceId: workspace?.workspaceId ?? null,
     activeWorkspaceId: after?.activeWorkspaceId ?? null,
     background,

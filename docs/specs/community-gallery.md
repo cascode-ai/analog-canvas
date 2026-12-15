@@ -629,7 +629,7 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   kind and `unavailable: true`. Hidden derivatives are omitted.
 - Signed-in `POST /api/gallery/<id>/copy` takes `kind` (`branch` or `cell`),
   `revisionId` and optional retained `versionId`. It returns public
-  `projectText` and a private account-bound receipt valid for 30 days in
+  `projectText`, public `entry` metadata for shared test credit, and a private account-bound receipt valid for 30 days in
   the issuing region. The editor keeps receipts in memory for the open
   working copy. A successful placement attaches Cell credit. Retained
   version copies exclude Testbench folders. Publish shows when confirmation

@@ -62,6 +62,12 @@ export function copyEntry(sql: SqlStorage, body: Record<string, unknown>) {
   return Response.json(
     {
       receipt,
+      entry: {
+        revisionId,
+        rights,
+        publicSimulation:
+          body.versionId === undefined && current?.public_simulation === 1,
+      },
       projectText:
         body.versionId === undefined && current?.public_simulation === 1
           ? withTestbench(row.project_text, row.testbench_text)

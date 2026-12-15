@@ -1,4 +1,5 @@
 import { sourceReceipts } from "../../gallery-lineage";
+import { testRelationship, testCredit } from "@icm/project-protocol";
 import {
   action,
   cc0,
@@ -17,6 +18,7 @@ import { requestSignIn } from "../../components/sign-in-request";
 
 import {
   describePublishOutcome,
+  selectPublicTests,
   GALLERY_DESCRIPTION_LIMIT,
   type GalleryPublicationRecord,
   type GalleryPublishFields,
@@ -243,6 +245,12 @@ export function PublishGalleryDialog({
   const [authorized, setAuthorized] = useState(true);
   const [shareReport, setShareReport] = useState(false);
   const publicSimulation = !fixing && (simulationChoice ?? false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const { selected, valid, partial } = selectPublicTests(
+    reviewProject,
+    selectedIds,
+  );
+  const selectionMissing = publicSimulation && !valid;
   const blocked = !!(
     reviewProject?.modelSources?.length ||
     reviewProject?.componentAuthoringDrafts?.length
@@ -371,7 +379,13 @@ export function PublishGalleryDialog({
   }
 
   async function submit(): Promise<void> {
-    if ((!dataset && !authorized) || blocked || !session?.id) return;
+    if (
+      (!dataset && !authorized) ||
+      selectionMissing ||
+      blocked ||
+      !session?.id
+    )
+      return;
     if (publicationLinkLoading || publicationLinkError || linkBusy) return;
     const pendingTag = tagDraft.replace(/\s+/gu, " ").trim().toLowerCase();
     const submittedTags =
@@ -403,6 +417,9 @@ export function PublishGalleryDialog({
       ...(!includeSources ? { omitSourceReceipts: true } : {}),
       aiGenerated: marked,
       ...(!fixing ? { publicSimulation } : {}),
+      ...(publicSimulation
+        ? { simulationFolderIds: selected.map((f) => f.id) }
+        : {}),
     });
     if (outcome.status === "published") {
       const referenceFailed =
@@ -416,6 +433,7 @@ export function PublishGalleryDialog({
         tags: submittedTags,
         aiGenerated: marked,
         publicSimulation,
+        ...(publicSimulation && partial ? { partialTests: true } : {}),
         updated: updating,
         ...(outcome.previewRevision === undefined
           ? {}
@@ -742,7 +760,11 @@ export function PublishGalleryDialog({
                   </summary>
                   <p className="publish-gallery-note">
                     {reviewProject
-                      ? preview(reviewProject, publicSimulation, fixing)
+                      ? preview(
+                          { ...reviewProject, simulationFolders: selected },
+                          publicSimulation,
+                          fixing,
+                        )
                       : fixing
                         ? "Only your drawing changes are dedicated."
                         : "All sheets and public details"}
@@ -795,7 +817,7 @@ export function PublishGalleryDialog({
                         setSimulationChoice(event.currentTarget.checked)
                       }
                     />{" "}
-                    Include testbenches &amp; simulation results
+                    Select Testbenches to share
                   </PublishOption>
                   {publicSimulation && reportSession && (
                     <label>
@@ -811,10 +833,32 @@ export function PublishGalleryDialog({
                     </label>
                   )}
                   {publicSimulation && (
-                    <p className="publish-gallery-note">
-                      All files in selected Testbench folders will be public.
-                      Remove restricted files first.
-                    </p>
+                    <fieldset>
+                      <legend>Share selected folders only</legend>
+                      {reviewProject?.simulationFolders.map((folder) => (
+                        <label key={folder.id} style={{ display: "block" }}>
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(folder.id)}
+                            onChange={() =>
+                              setSelectedIds((prev) =>
+                                prev.includes(folder.id)
+                                  ? prev.filter((id) => id !== folder.id)
+                                  : [...prev, folder.id],
+                              )
+                            }
+                          />{" "}
+                          {folder.name} -{" "}
+                          {testRelationship(reviewProject, folder)}{" "}
+                          <small>{testCredit(folder)}</small>
+                        </label>
+                      ))}
+                      <p className="publish-gallery-note">
+                        All files in selected folders will be public. Remove
+                        restricted files first. Save your full Project privately
+                        before publishing a subset.
+                      </p>
+                    </fieldset>
                   )}
                   <PublishOption
                     title="AI label details"
@@ -1020,6 +1064,7 @@ export function PublishGalleryDialog({
               className="publish-gallery-primary"
               disabled={
                 (!dataset && !authorized) ||
+                selectionMissing ||
                 blocked ||
                 busy ||
                 linkBusy ||

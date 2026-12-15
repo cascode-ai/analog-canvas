@@ -735,6 +735,14 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             >
               Open in editor
             </a>
+            {entry.publicSimulation && (
+              <a
+                className="gallery-reading-open"
+                href={"/editor?branchTests=" + encodeURIComponent(entry.id)}
+              >
+                Branch with Testbenches
+              </a>
+            )}
           </span>
         ) : null}
       </span>

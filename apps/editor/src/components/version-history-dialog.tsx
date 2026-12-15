@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { dateTimeLabel } from "../date-label";
 import type { CircuitProject } from "@icm/model";
 import {
-  historicalBranch,
+  branchGalleryVersion,
   galleryVersionBranchUrl,
   loadGalleryVersionProject,
 } from "./gallery-version-project";
@@ -166,10 +166,15 @@ export function VersionHistoryDialog({
     const request = generation.current;
     const project = await (source
       ? source.loadProject(version.versionId)
-      : loadGalleryVersionProject(entryId, version.versionId));
+      : loadGalleryVersionProject(
+          entryId,
+          version.versionId,
+          fetch,
+          version.versionNo,
+        ));
     if (request !== generation.current) return;
     await (source?.branch ?? onBranch)?.(
-      await historicalBranch(project, version.versionNo),
+      source ? branchGalleryVersion(project, version.versionNo) : project,
     );
   }
   async function restore(versionId: string) {

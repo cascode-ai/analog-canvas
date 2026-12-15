@@ -32595,14 +32595,17 @@
               "publicSimulation": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema79"
               },
-              "name": {
+              "simulationFolderIds": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema80"
               },
-              "description": {
+              "name": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema81"
               },
-              "tags": {
+              "description": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema82"
+              },
+              "tags": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema83"
               }
             },
             "required": [
@@ -32634,14 +32637,17 @@
               "publicSimulation": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema79"
               },
-              "name": {
+              "simulationFolderIds": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema80"
               },
-              "description": {
+              "name": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema81"
               },
-              "tags": {
+              "description": {
                 "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema82"
+              },
+              "tags": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema83"
               },
               "takeOver": {
                 "type": "boolean"
@@ -32711,7 +32717,7 @@
                 "maxItems": 10,
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema84"
+                  "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema85"
                 }
               },
               "device": {
@@ -32772,7 +32778,7 @@
                 "const": "replace-project-code"
               },
               "projectCode": {
-                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema85"
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema86"
               },
               "expectedProjectDigest": {
                 "type": "string",
@@ -32857,7 +32863,7 @@
                 "const": "replace-netlist"
               },
               "netlist": {
-                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema85"
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema86"
               },
               "expectedStructureRevision": {
                 "type": "integer",
@@ -34645,27 +34651,35 @@
             "type": "boolean"
           },
           "__schema80": {
+            "minItems": 1,
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema1"
+            }
+          },
+          "__schema81": {
             "type": "string",
             "minLength": 1,
             "maxLength": 120
           },
-          "__schema81": {
+          "__schema82": {
             "type": "string",
             "maxLength": 1000
           },
-          "__schema82": {
+          "__schema83": {
             "maxItems": 12,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema83"
+              "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema84"
             }
           },
-          "__schema83": {
+          "__schema84": {
             "type": "string",
             "minLength": 1,
             "maxLength": 32
           },
-          "__schema84": {
+          "__schema85": {
             "type": "string",
             "enum": [
               "wrong",
@@ -34680,7 +34694,7 @@
               "duplicate"
             ]
           },
-          "__schema85": {
+          "__schema86": {
             "type": "string",
             "maxLength": 2200000
           }

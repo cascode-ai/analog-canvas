@@ -169,15 +169,31 @@ export function useBootLink({
     const branchParams = new URLSearchParams(window.location.search);
     const branchId = branchParams.get("branch");
     const revision = branchParams.get("revision");
-    if (branchId && revision) {
-      void loadBranch(branchId, revision)
+    const sharedId = branchParams.get("branchTests");
+    if ((branchId && revision) || sharedId) {
+      const opening =
+        branchId && revision
+          ? loadBranch(branchId, revision)
+          : import("../components/gallery-version-project").then(
+              ({ branchSharedProject }) => branchSharedProject(sharedId!),
+            );
+      void opening
         .then(async (branch) => {
-          await openProjectInTabRef.current(branch, DEFAULT_VIEWBOX, {
-            source: "opened-file",
-            persistenceState: "dirty",
-          });
+          const opened = await openProjectInTabRef.current(
+            branch,
+            DEFAULT_VIEWBOX,
+            {
+              source: "opened-file",
+              persistenceState: "dirty",
+            },
+          );
+          if (!opened) return;
           window.history.replaceState(null, "", "/editor");
-          setStatus("Opened independent Branch");
+          setStatus(
+            sharedId
+              ? "Independent copy opened - Open Simulation to run shared Testbenches"
+              : "Opened independent Branch",
+          );
         })
         .catch((error: unknown) =>
           setStatus(error instanceof Error ? error.message : String(error)),
@@ -208,16 +224,17 @@ export function useBootLink({
       }
       setStatus("Opening historical version as a new branch…");
       void import("../components/gallery-version-project")
-        .then(async ({ loadGalleryVersionProject, historicalBranch }) => {
+        .then(async ({ loadGalleryVersionProject }) => {
           const snapshot = await loadGalleryVersionProject(
             historyEntryId,
             versionId,
+            fetch,
+            versionNo,
           );
-          await openProjectInTabRef.current(
-            await historicalBranch(snapshot, versionNo),
-            DEFAULT_VIEWBOX,
-            { source: "opened-file", persistenceState: "dirty" },
-          );
+          await openProjectInTabRef.current(snapshot, DEFAULT_VIEWBOX, {
+            source: "opened-file",
+            persistenceState: "dirty",
+          });
         })
         .catch((error: unknown) =>
           setStatus(error instanceof Error ? error.message : String(error)),
