@@ -237,10 +237,10 @@ restrictive CSP.
 - A dataset tile titled `<Dataset> #<n> · <name>` shows `<name>`; its byline
   carries the number (`Image2Net #746 (redrawn) · Nov 11`). A like count of 0
   shows only the hollow ♡; a counted ♡ is pink, and a signed-in like pops
-  it. A 24 px feedback bubble straddles the preview's bottom border,
+  it. A 20 px feedback bubble with a 24 px minimum target straddles the preview's bottom border,
   12 px from the right. An empty bubble has a translucent outline and no
-  number. It appears on tile hover or keyboard focus and stays visible on
-  touch screens. Counts stay visible, red for open issues or grey for
+  number. It appears on tile hover or keyboard focus, including with a mouse
+  on a touchscreen. It stays visible on touch-only devices. Counts stay visible, red for open issues or grey for
   comments alone. Tapping it opens Feedback on the card or at
   `/g/<id>#feedback` on a phone. Where a pointer hovers, a tile's ⋯ (and the
   Owner's reject ×) shows while the pointer or keyboard focus is on the tile;
@@ -257,7 +257,8 @@ restrictive CSP.
   circuit's page ([On a phone](#on-a-phone)).
 - A tile opened from its bubble or with feedback shows **Feedback**
   at its right (below it at 900 px or narrower); a bubble beside ♡ shows or
-  hides it. It lists the [current version's](#reviews) open issues first,
+  hides it. An empty thread starts as **Add feedback** in the footer on
+  desktop and phone. Opening from a bubble skips this step. Feedback lists the [current version's](#reviews) open issues first,
   then by number, each with its reasons, replies and the device it points
   at (a link into Review), and links earlier versions' feedback and
   **Open in Review**. A signed-in reader comments, raises an issue (not on

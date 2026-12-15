@@ -107,6 +107,9 @@ function PhoneFeedback({ entry }: { entry: PhoneEntry }) {
         viewerId={viewerId}
         own={viewerId === entry.ownerUserId}
         startWriting={false}
+        compactWhenEmpty={
+          typeof window === "undefined" || window.location.hash !== "#feedback"
+        }
         onSignIn={requestSignIn}
       />
     </section>
@@ -173,7 +176,6 @@ export function PhoneCircuitView({
           alt={`Schematic of ${entry.name}`}
         />
       </div>
-      <PhoneFeedback key={entry.id} entry={entry} />
       {entry.description ? (
         <p className="phone-circuit-description">{entry.description}</p>
       ) : null}
@@ -211,6 +213,7 @@ export function PhoneCircuitView({
           </ul>
         </section>
       ) : null}
+      <PhoneFeedback key={entry.id} entry={entry} />
       <div className="phone-circuit-actions">
         <a href="/">Back to the Gallery</a>
         <button type="button" onClick={onCopyLink}>

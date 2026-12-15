@@ -1420,7 +1420,8 @@
   display: flex;
 }
 
-@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+/* A touchscreen alongside a mouse must not keep every empty pin visible. */
+@media (any-hover: hover), (pointer: fine) {
   .gallery-tile:not(:hover, :focus-within)
     .gallery-tile-talk-pin
     .gallery-tile-talk[data-empty] {
@@ -1431,25 +1432,50 @@
 
 .gallery-tile-talk-pin .gallery-tile-talk {
   justify-content: center;
-  height: 24px;
-  min-width: 24px;
+  position: relative;
+  height: 20px;
+  min-width: 20px;
   margin: 0;
-  padding: 0 7px;
-  border-radius: 12px 12px 12px 4px;
+  padding: 0 5px;
+  border-radius: 10px 10px 10px 3px;
   background: #4b4a46;
   color: #fff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   box-shadow:
-    0 0 0 2px #fff,
-    0 2px 6px rgb(15 15 15 / 14%);
+    0 0 0 1px #fff,
+    0 1px 4px rgb(15 15 15 / 12%);
   transition: opacity 120ms ease;
 }
 
+/* Preserve a 24 px target around the smaller visible mark. */
+.gallery-tile-talk-pin .gallery-tile-talk::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+
 .gallery-tile-talk-pin .gallery-tile-talk[data-empty] {
-  background: rgb(255 255 255 / 56%);
-  border: 1.5px solid rgb(55 53 47 / 48%);
-  box-shadow: 0 1px 4px rgb(15 15 15 / 10%);
+  background: rgb(255 255 255 / 60%);
+  border: 1px solid rgb(55 53 47 / 38%);
+  box-shadow: none;
+}
+
+.gallery-add-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--icm-text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.gallery-add-feedback:is(:hover, :focus-visible) {
+  color: var(--icm-accent);
 }
 
 .gallery-tile-talk-pin

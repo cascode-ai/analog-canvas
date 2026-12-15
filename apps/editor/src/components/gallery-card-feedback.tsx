@@ -22,6 +22,7 @@ import {
   setFeedbackCounts,
   type FeedbackEntry,
 } from "./gallery-card-feedback-counts";
+import { AddFeedback } from "./gallery-feedback-button";
 import { useFeedback } from "./review-feedback";
 import {
   readReviewDraft,
@@ -192,6 +193,7 @@ export default function GalleryCardFeedback({
   viewerId,
   own,
   startWriting,
+  compactWhenEmpty = false,
   onSignIn,
 }: {
   entry: FeedbackEntry;
@@ -200,9 +202,11 @@ export default function GalleryCardFeedback({
   own: boolean;
   /** Opened from the bubble: the reader came to write. */
   startWriting: boolean;
+  compactWhenEmpty?: boolean;
   /** Close the card and offer the header's sign-in choices. */
   onSignIn: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const viewer = viewerId ?? undefined;
   // A server mid-rollout may list no version, and a newer one may have been
   // published since the wall was read; a refused post learns the current one.
@@ -441,6 +445,14 @@ export default function GalleryCardFeedback({
     </article>
   );
 
+  if (
+    compactWhenEmpty &&
+    !expanded &&
+    !current.length &&
+    readStatus !== "failed"
+  ) {
+    return <AddFeedback onClick={() => setExpanded(true)} />;
+  }
   return (
     <aside
       className="gallery-card-feedback"

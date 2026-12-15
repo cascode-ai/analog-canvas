@@ -28,6 +28,7 @@ import { galleryTagLabel } from "../gallery-tag-label";
 import { dateLabel } from "../date-label";
 import { galleryCardReadingValue } from "../gallery-card-reading";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
+import { AddFeedback, TalkIcon } from "./gallery-feedback-button";
 import { useFeedbackCounts } from "./gallery-card-feedback-counts";
 
 import { requestSignIn } from "./sign-in-request";
@@ -137,26 +138,6 @@ export function HeartIcon({ filled }: { filled: boolean }) {
       strokeLinejoin="round"
     >
       <path d="M12 20.5 4.2 13a4.8 4.8 0 0 1 6.8-6.8l1 1 1-1A4.8 4.8 0 0 1 19.8 13Z" />
-    </svg>
-  );
-}
-
-/** The feedback mark: a speech bubble in the like's ink. */
-function TalkIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="14"
-      height="14"
-      aria-hidden="true"
-      focusable="false"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 4a8 8 0 0 0-6.9 12.1L4 20l4-1.1A8 8 0 1 0 12 4Z" />
     </svg>
   );
 }
@@ -735,21 +716,26 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           </span>
         ) : null}
         {enlarged ? (
-          <a
-            className="gallery-reading-open"
-            href={`/g/${entry.id}`}
-            data-testid={`gallery-reading-open-${entry.id}`}
-            onClick={(event) => {
-              if (!plainClick(event)) return;
-              // Its history entry goes first, so Back from the editor
-              // returns to the wall.
-              event.preventDefault();
-              const editor = event.currentTarget.href;
-              afterClosing(() => window.location.assign(editor));
-            }}
-          >
-            Open in editor
-          </a>
+          <span className="gallery-reading-actions">
+            {!feedbackShown && !said ? (
+              <AddFeedback onClick={() => setFeedbackShown(true)} />
+            ) : null}
+            <a
+              className="gallery-reading-open"
+              href={`/g/${entry.id}`}
+              data-testid={`gallery-reading-open-${entry.id}`}
+              onClick={(event) => {
+                if (!plainClick(event)) return;
+                // Its history entry goes first, so Back from the editor
+                // returns to the wall.
+                event.preventDefault();
+                const editor = event.currentTarget.href;
+                afterClosing(() => window.location.assign(editor));
+              }}
+            >
+              Open in editor
+            </a>
+          </span>
         ) : null}
       </span>
     </>

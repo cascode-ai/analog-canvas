@@ -129,9 +129,16 @@ dialog.gallery-reading::backdrop {
   margin-top: 8px;
 }
 
-.gallery-reading-open {
-  align-self: flex-end;
+.gallery-reading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin-top: 12px;
+}
+
+.gallery-reading-open {
+  margin-left: auto;
   padding: 7px 14px;
   border-radius: 8px;
   color: #fff;
