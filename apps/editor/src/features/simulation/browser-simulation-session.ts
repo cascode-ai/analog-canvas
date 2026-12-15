@@ -88,6 +88,9 @@ export class BrowserSimulationSession {
       ? this.options.getProject()
       : undefined;
   }
+  async captureAuthorReport() {
+    return (await this.service)?.captureAuthorReport();
+  }
   async latestAuthorReport() {
     return (await this.service)?.latestAuthorReport();
   }

@@ -618,8 +618,10 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 
 ## Direct sources
 
-- File → Project Info → Branch opens a public Open Circuit revision under a
-  new Project identity. Project Info and Agent Gallery reads show direct
+- On an expanded Gallery card, **Branch a copy** or **Branch with Testbenches**
+  opens an independent Project with the available shared folders. Sign in
+  before copying for confirmed source credit. File → Project Info → Branch
+  opens a public Open Circuit revision. Project Info and Agent Gallery reads show direct
   sources and public derivatives. Links open current entries. A revision
   identifies the copy even after version pruning. It promises no download.
 - `GET /api/gallery/<id>` returns `entry.revisionId` (the active grant UUID for a dedicated drawing,
@@ -630,8 +632,11 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 - Signed-in `POST /api/gallery/<id>/copy` takes `kind` (`branch` or `cell`),
   `revisionId` and optional retained `versionId`. It returns public
   `projectText`, public `entry` metadata for shared test credit, and a private account-bound receipt valid for 30 days in
-  the issuing region. The editor keeps receipts in memory for the open
-  working copy. A successful placement attaches Cell credit. Retained
+  the issuing region. Saving a Cloud Project also caches its receipts in
+  this browser for the matching Cloud save. Reopening that save can restore
+  credit within the original lifetime. Clearing site data, changing browsers
+  or importing Project Code cannot restore receipts. The server rechecks
+  each receipt at publication. A successful placement attaches Cell credit. Retained
   version copies exclude Testbench folders. Publish shows when confirmation
   is absent and lets the publisher omit new links.
 - Submit up to 64 `sourceReceipts` with a new publication or add Cell
@@ -672,8 +677,10 @@ applied, moved, remaining, legacy, failures}`; the scheduled pass moves 25 rows
 ## Simulation checks
 
 Publication may include one compact `authorReport` for a shared saved
-Testbench. In Publish, opt in to sharing the latest local result. The
-writer matches the folder and compiled input revision and stores its
+Testbench. After a run, **Publish → Share [folder] files and latest report**
+selects that folder and the compact result together. Sharing starts off.
+Exit Simulation keeps the latest matching human report available for this
+Project session. Raw waveforms stay local. The writer matches the folder and compiled input revision and stores its
 measurements under rule zero (`origin: "author"`). A report cannot replace
 a current Owner check. Neither kind of evidence transfers on Branch or
 confers human Verified or independent reproduction. Raw results stay local.

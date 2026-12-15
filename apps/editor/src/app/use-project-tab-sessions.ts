@@ -1,6 +1,6 @@
 // Project tabs and their sessions: what a tab captures and restores, how the
 // window's tabs are saved and reopened, and what holds the editor on a tab.
-import { inheritCopies } from "../gallery-lineage";
+import { inheritCopies, restoreCopyCredit } from "../gallery-lineage";
 import { parseProject, serializeCompactProject } from "@icm/project-protocol";
 import type { RnlAppearance } from "@icm/rnl";
 import type {
@@ -413,6 +413,7 @@ export function useProjectTabSessions({
     const prepared =
       materializeRazaviProjectBulkConnections(nextProject).project;
     inheritCopies(nextProject, prepared);
+    restoreCopyCredit(prepared, options.cloudBinding);
     const controller = new EditorDocumentController(prepared);
     if (options.agentEdited) controller.noteAgentEdit();
     // Identity is allocated without changing the outgoing recovery coordinator.
@@ -485,6 +486,7 @@ export function useProjectTabSessions({
       !saved.selection
     )
       throw new Error("Incomplete tab session");
+    restoreCopyCredit(controller.project, saved.file.cloudBinding);
     if (saved.file.savedBaseline)
       saved.file.savedBaseline.project = parseProject(
         serializeCompactProject(saved.file.savedBaseline.project),
@@ -1094,6 +1096,7 @@ export function useProjectTabSessions({
       };
       const renamed = executeProjectTransaction(original, transaction);
       if (!renamed.ok) throw new Error(renamed.error.message);
+      restoreCopyCredit(renamed.project, opened.project);
       const saved = await store.save(renamed.project, opened.project);
       if (saved.status !== "saved")
         throw new Error(

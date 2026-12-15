@@ -1,3 +1,8 @@
+import {
+  saveCopyCredit,
+  forgetCopyCredit,
+  restoreCopyCredit,
+} from "../../gallery-lineage";
 import { ACCOUNT_CHANGED_EVENT } from "../../components/account";
 import {
   PROJECT_NAME_REQUIREMENT,
@@ -202,6 +207,7 @@ export async function saveCloudProject(
       );
     }
     pendingCreates.get(fetchLike)?.delete(project.id);
+    saveCopyCredit(project, returnedProject);
     return { status: "saved", project: returnedProject };
   }
   if (creation && creation.state !== "ambiguous") {
@@ -377,6 +383,7 @@ export async function deleteCloudProject(
         message: `Delete failed (${response.status})`,
       };
     }
+    forgetCopyCredit(projectId);
     // An unreadable reply must not read as an empty shelf.
     if (!Array.isArray(payload?.projects))
       return { status: "deleted", projects: null };
@@ -422,6 +429,7 @@ export async function editShelfProject(
         status: "rejected",
         message: PROJECT_NAME_REQUIREMENT,
       };
+    restoreCopyCredit(project, loaded.project);
     project.name = name.data;
     return saveCloudProject(project, loaded.project, fetchLike);
   } catch (error) {

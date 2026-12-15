@@ -1316,6 +1316,7 @@ function WorkspaceEditor({
     analogSimulationOpen,
     analogSimulationMaximized,
     humanSimulationSession,
+    reportSession,
     openAnalogSimulation,
     minimizeAnalogSimulation,
     toggleAnalogSimulationMaximized,
@@ -6490,7 +6491,7 @@ function WorkspaceEditor({
         setNetlistPreflightOpen={setNetlistPreflightOpen}
         netlistPreferences={netlistPreferences}
         netlistRootDocumentId={netlistRootDocumentId}
-        reportSession={humanSimulationSession}
+        reportSession={reportSession}
         publishGalleryOpen={publishGalleryOpen}
         setPublishGalleryOpen={setPublishGalleryOpen}
         openedFromCheckNotice={openedFromCheckNotice}

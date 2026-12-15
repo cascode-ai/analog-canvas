@@ -104,7 +104,10 @@ export interface PublishGalleryDialogProps {
    */
   onArrangeLabels?: (() => SubmissionGateReport | null) | undefined;
   /** Current Cell projected as the duplicate-comparison root. */
-  reportSession?: import("../simulation/browser-simulation-session").BrowserSimulationSession;
+  reportSession?: Pick<
+    import("../simulation/browser-simulation-session").BrowserSimulationSession,
+    "latestAuthorReport"
+  >;
   reviewProject?: CircuitProject;
   topologyProject?: CircuitProject | null;
   /** Bound Cloud Project ID, excluded from personal duplicate checks. */
@@ -243,9 +246,33 @@ export function PublishGalleryDialog({
   );
   const [includeSources, setIncludeSources] = useState(true);
   const [authorized, setAuthorized] = useState(true);
-  const [shareReport, setShareReport] = useState(false);
-  const publicSimulation = !fixing && (simulationChoice ?? false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [latestId, setLatestId] = useState<string>();
+  const [reportId, setReportId] = useState<string>();
+  const shareReport = !!reportId && reportId === latestId;
+  useEffect(() => {
+    let active = true;
+    void reportSession?.latestAuthorReport().then(
+      (report) => {
+        if (active) setLatestId(report?.folderId);
+      },
+      () => {
+        if (active) setLatestId(undefined);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [reportSession, reviewProject]);
+  const latest = reviewProject?.simulationFolders.find(
+    (f) => f.id === latestId,
+  );
+  const publicSimulation =
+    !fixing && ((simulationChoice ?? false) || shareReport);
+  const [manualIds, setManualIds] = useState<string[]>([]);
+  const selectedIds =
+    shareReport && latest && !manualIds.includes(latest.id)
+      ? [...manualIds, latest.id]
+      : manualIds;
   const { selected, valid, partial } = selectPublicTests(
     reviewProject,
     selectedIds,
@@ -403,7 +430,11 @@ export function PublishGalleryDialog({
       publicSimulation && shareReport
         ? await reportSession?.latestAuthorReport()
         : undefined;
-    if (publicSimulation && shareReport && !authorReport) {
+    if (
+      publicSimulation &&
+      shareReport &&
+      (!authorReport || authorReport.folderId !== latestId)
+    ) {
       setBusy(false);
       setError("Run a saved Testbench in Simulation before sharing a result.");
       return;
@@ -565,7 +596,11 @@ export function PublishGalleryDialog({
                     name="publish-mode"
                     checked={mode === "update"}
                     onChange={() => {
-                      if (mode !== "update") setSimulationChoice(undefined);
+                      if (mode !== "update") {
+                        setSimulationChoice(undefined);
+                        setManualIds([]);
+                        setReportId(undefined);
+                      }
                       setMode("update");
                       setModeTouched(true);
                     }}
@@ -581,7 +616,11 @@ export function PublishGalleryDialog({
                     name="publish-mode"
                     checked={mode === "new"}
                     onChange={() => {
-                      if (mode !== "new") setSimulationChoice(undefined);
+                      if (mode !== "new") {
+                        setSimulationChoice(undefined);
+                        setManualIds([]);
+                        setReportId(undefined);
+                      }
                       setMode("new");
                       setModeTouched(true);
                     }}
@@ -777,7 +816,7 @@ export function PublishGalleryDialog({
                   <PublishOption
                     title="Public sources"
                     id="publish-copy-note"
-                    note="Use this session’s Gallery copies. Clear to publish without new links if the account changed or a receipt expired."
+                    note="Credit this Branch or inserted Cells. Save to Cloud to keep credit in this browser for up to 30 days. Use the same account and region."
                   >
                     <input
                       type="checkbox"
@@ -786,12 +825,12 @@ export function PublishGalleryDialog({
                       onChange={(event) =>
                         setIncludeSources(event.currentTarget.checked)
                       }
-                    />
+                    />{" "}
+                    Credit Gallery sources
                   </PublishOption>
                 ) : (
-                  <p>
-                    No new Gallery copy is confirmed in this session. This does
-                    not establish originality.
+                  <p className="publish-gallery-note">
+                    No confirmed Gallery source.
                   </p>
                 ))}
               {blocked ? (
@@ -803,6 +842,23 @@ export function PublishGalleryDialog({
 
               {!fixing && (
                 <>
+                  {latest && (
+                    <PublishOption
+                      title="Latest run details"
+                      id="publish-report-note"
+                      note="Shares the selected folder files, measurements, Specs and runtime digests as an author report. Raw waveforms stay local."
+                    >
+                      <input
+                        type="checkbox"
+                        checked={shareReport}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setReportId(checked ? latest.id : undefined);
+                        }}
+                      />{" "}
+                      Share {latest.name} files and latest report
+                    </PublishOption>
+                  )}
                   <PublishOption
                     title="Testbench details"
                     id="publish-simulation-note"
@@ -813,25 +869,16 @@ export function PublishGalleryDialog({
                       data-testid="publish-simulation"
                       aria-describedby="publish-simulation-note"
                       checked={publicSimulation}
-                      onChange={(event) =>
-                        setSimulationChoice(event.currentTarget.checked)
-                      }
+                      onChange={(event) => {
+                        setSimulationChoice(event.currentTarget.checked);
+                        if (!event.currentTarget.checked) {
+                          setManualIds([]);
+                          setReportId(undefined);
+                        }
+                      }}
                     />{" "}
                     Select Testbenches to share
                   </PublishOption>
-                  {publicSimulation && reportSession && (
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={shareReport}
-                        onChange={(e) =>
-                          setShareReport(e.currentTarget.checked)
-                        }
-                      />{" "}
-                      Share latest local run as an author report (measurements,
-                      Specs and runtime digests only)
-                    </label>
-                  )}
                   {publicSimulation && (
                     <fieldset>
                       <legend>Share selected folders only</legend>
@@ -840,13 +887,17 @@ export function PublishGalleryDialog({
                           <input
                             type="checkbox"
                             checked={selectedIds.includes(folder.id)}
-                            onChange={() =>
-                              setSelectedIds((prev) =>
-                                prev.includes(folder.id)
+                            onChange={(event) => {
+                              if (folder.id === latestId)
+                                setReportId(undefined);
+                              const checked = event.currentTarget.checked;
+                              if (checked) setSimulationChoice(true);
+                              setManualIds((prev) =>
+                                !checked
                                   ? prev.filter((id) => id !== folder.id)
                                   : [...prev, folder.id],
-                              )
-                            }
+                              );
+                            }}
                           />{" "}
                           {folder.name} -{" "}
                           {testRelationship(reviewProject, folder)}{" "}

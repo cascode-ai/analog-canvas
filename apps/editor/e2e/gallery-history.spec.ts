@@ -330,10 +330,36 @@ test("Project Info branches a public revision into an independent editable publi
   await page.getByTestId("hit-R1").click();
   await page.keyboard.press("Delete");
   await expect(page.getByTestId("active-instance-count")).toHaveText("2");
+  let saved: Record<string, unknown> | undefined;
+  await page.route("**/api/projects", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { projects: saved ? [saved] : [] } });
+    const body = route.request().postDataJSON();
+    expect(JSON.stringify(body)).not.toContain("branch-copy");
+    saved = {
+      id: "saved-branch",
+      name: body.name,
+      projectText: body.projectText,
+      revision: 1,
+      schemaVersion: CURRENT_PROJECT_FILE_VERSION,
+      updatedAt: "2026-12-15T00:00:00Z",
+    };
+    return route.fulfill({ status: 201, json: { project: saved } });
+  });
+  await page.route("**/api/projects/saved-branch", (route) =>
+    route.fulfill({ json: { project: saved } }),
+  );
+  await page.keyboard.press("Control+s");
+  await expectStatus(page, "Saved ");
+  await page.goto("/editor?project=saved-branch");
+  await expect(page.getByTestId("active-instance-count")).toHaveText("2");
   await page.getByTestId("publish-gallery-button").click();
   const dialog = page.getByTestId("publish-gallery-dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("radio", { name: /^Update / })).toHaveCount(0);
+  await expect(
+    dialog.getByRole("checkbox", { name: "Credit Gallery sources" }),
+  ).toBeChecked();
   const posted = page.waitForRequest("**/api/gallery/submissions/commit");
   await dialog.getByRole("button", { name: "Publish as Open Circuit" }).click();
   const body = (await posted).postDataJSON();

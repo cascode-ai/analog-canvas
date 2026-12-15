@@ -3,6 +3,10 @@
 // publication journeys and its cards. Quality gates, the sign-in prompt and a
 // reopened draft are the publish-gallery-dialog module tests.
 
+import {
+  ngspiceCapabilities,
+  completedNgspiceRun,
+} from "./simulation-e2e-fixtures.js";
 import { expect, test } from "./gallery-test.js";
 import { test as localTest } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
@@ -59,6 +63,27 @@ test("a shared OTA branch exposes inherited AC in Simulation and publishes TT al
 }) => {
   await signIn(page, sessionUser({ displayName: "Reader" }));
   const project = exampleProject("five-transistor-ota-sky130.icproj.json");
+  const ac = project.simulationFolders.find(
+    (f) => f.name === "AC response (TT)",
+  )!;
+  const deck = ac.input.files.find((file) => file.path === ac.input.entry)!;
+  deck.text = deck.text.replace(
+    ".control",
+    "* @spec measure_ac_gain_1k > 0 unit=dB\n.control",
+  );
+  let reportFolder: string | undefined;
+  await page.route("**/api/simulate", async (route) => {
+    const input = route.request().postDataJSON();
+    if (input.operation === "capabilities")
+      return route.fulfill({ json: ngspiceCapabilities(["ac"]) });
+    const run = await completedNgspiceRun(input);
+    return route.fulfill({
+      json: {
+        ...run,
+        log: "measure_ac_gain_1k = 41.5925\nmeasure_ac_ugf = 36420900\n",
+      },
+    });
+  });
   await mockGallery(
     page,
     [{ ...ENTRY, name: project.name, publicSimulation: true }],
@@ -85,6 +110,7 @@ test("a shared OTA branch exposes inherited AC in Simulation and publishes TT al
   let published: string[] = [];
   await page.route("**/api/gallery/submissions/commit", (route) => {
     receipts = route.request().postDataJSON().sourceReceipts;
+    reportFolder = route.request().postDataJSON().authorReport?.folderId;
     published = parseProject(
       route.request().postDataJSON().projectText,
     ).simulationFolders.map((f) => f.name);
@@ -102,20 +128,47 @@ test("a shared OTA branch exposes inherited AC in Simulation and publishes TT al
   await expect(
     page.getByText("Inherited", { exact: true }).first(),
   ).toBeVisible();
-  await expect(page.getByTitle("Run AC response (TT) / run.cir")).toBeEnabled();
-  await page.getByRole("button", { name: "Exit Simulation" }).click();
-  await page
-    .getByRole("dialog", { name: "Exit Simulation?" })
-    .getByRole("button", { name: "Exit Simulation" })
-    .click();
+  await page.getByTitle("Run AC response (TT) / run.cir").click();
+  await expect(
+    page
+      .getByRole("region", { name: "Analog simulation" })
+      .getByRole("status")
+      .filter({ hasText: /completed/i })
+      .first(),
+  ).toBeVisible({ timeout: 45000 });
+  const exitSimulation = async () => {
+    await page.getByRole("button", { name: "Exit Simulation" }).click();
+    await page
+      .getByRole("dialog", { name: "Exit Simulation?" })
+      .getByRole("button", { name: "Exit Simulation" })
+      .click();
+  };
+  await exitSimulation();
+  await page.getByTestId("open-analog-simulation").click();
+  await exitSimulation();
   const dialog = await openPublishDialog(page);
-  await dialog.getByTestId("publish-simulation").check();
-  await dialog.getByRole("checkbox", { name: /AC response \(TT\)/ }).check();
+  const latest = dialog.getByRole("checkbox", {
+    name: /Share AC response \(TT\) files and latest report/,
+  });
+  await expect(latest).not.toBeChecked();
+  await latest.check();
+  await expect(dialog.getByTestId("publish-simulation")).toBeChecked();
+  await latest.uncheck();
+  await expect(dialog.getByTestId("publish-simulation")).not.toBeChecked();
+  await latest.check();
+  const other = dialog.getByRole("checkbox", { name: /^AC response \(FF\)/ });
+  await other.check();
+  await latest.uncheck();
+  await expect(other).toBeChecked();
+  await dialog.getByTestId("publish-simulation").uncheck();
+  await latest.check();
+  await expect(other).not.toBeChecked();
   await dialog
     .getByRole("button", { name: "Publish as Open Circuit", exact: true })
     .click();
   await expect.poll(() => published).toEqual(["AC response (TT)"]);
   expect(receipts).toEqual(["ota-copy"]);
+  expect(reportFolder).toBe(ac.id);
 });
 
 function hierarchicalPublishProject() {

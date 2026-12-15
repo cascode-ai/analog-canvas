@@ -875,6 +875,8 @@ describe("The Sim mark", () => {
     );
     const opened = tile(shown, () => {});
     expect(opened).not.toContain("Branch with Testbenches");
+    expect(opened).toContain('href="/editor?branchTests=divider01"');
+    expect(opened).toContain("Branch a copy");
     expect(opened).toContain('<article class="gallery-tile is-reading"');
     expect(opened).not.toContain('<a class="gallery-tile"');
     expect(opened).toContain("Halves its input.");

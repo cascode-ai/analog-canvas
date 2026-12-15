@@ -93,6 +93,15 @@ export function useActiveSimulationFolder({
   };
 }
 
+// An imported Project can have the same ID and inputs in another tab.
+const savedReports = new WeakMap<
+  EditorDocumentController,
+  {
+    sessionId: string;
+    report: ReturnType<BrowserSimulationSession["captureAuthorReport"]>;
+  }
+>();
+
 /** The Simulation workspace: open, minimized or maximized, and its session. */
 export function useSimulationSurface({
   publicSimulationUiEnabled,
@@ -152,12 +161,40 @@ export function useSimulationSurface({
       projectSessionId,
     ],
   );
-  useEffect(
-    () => () => {
-      void humanSimulationSession?.clear();
-    },
-    [humanSimulationSession],
-  );
+  const reportSession = useMemo(() => {
+    const previous = () => {
+      const saved = savedReports.get(editorDocumentController);
+      return saved?.sessionId === projectSessionId ? saved.report : undefined;
+    };
+    async function capture() {
+      const current = await humanSimulationSession?.captureAuthorReport();
+      return current === undefined ? previous() : current;
+    }
+    return {
+      async latestAuthorReport() {
+        const read = await capture();
+        if (
+          read &&
+          editorDocumentController.projectSessionId === projectSessionId
+        )
+          return read(editorDocumentController.project);
+      },
+      close() {
+        if (!humanSimulationSession) return;
+        const old = previous();
+        const report = humanSimulationSession
+          .captureAuthorReport()
+          .then((current) => (current === undefined ? old : current))
+          .catch(() => null);
+        savedReports.set(editorDocumentController, {
+          sessionId: projectSessionId,
+          report,
+        });
+        void humanSimulationSession.clear();
+      },
+    };
+  }, [editorDocumentController, humanSimulationSession, projectSessionId]);
+  useEffect(() => reportSession.close, [reportSession]);
   const openAnalogSimulation = (): void => {
     if (!publicSimulationUiEnabled) return;
     setProjectPanel(null);
@@ -174,7 +211,6 @@ export function useSimulationSurface({
   };
   const exitAnalogSimulation = (): void => {
     setSimulationPickModeState(null);
-    void humanSimulationSession?.clear();
     setAnalogSimulationState("closed");
   };
   return {
@@ -187,6 +223,7 @@ export function useSimulationSurface({
     analogSimulationOpen,
     analogSimulationMaximized,
     humanSimulationSession,
+    reportSession,
     openAnalogSimulation,
     minimizeAnalogSimulation,
     toggleAnalogSimulationMaximized,

@@ -191,7 +191,9 @@ export function useBootLink({
           window.history.replaceState(null, "", "/editor");
           setStatus(
             sharedId
-              ? "Independent copy opened - Open Simulation to run shared Testbenches"
+              ? branch.simulationFolders.length
+                ? "Independent copy opened - Open Simulation to run shared Testbenches"
+                : "Independent copy opened"
               : "Opened independent Branch",
           );
         })
