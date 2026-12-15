@@ -17,7 +17,7 @@ it("counts masters once per library, retaining legacy drawings and classifying e
       p.masters.filter((m) => m.bindings.length && m.references.length).length,
     ]),
   ).toEqual([
-    ["sky130", "1.0.1", 61, 31, 34, 17],
+    ["sky130", "1.0.2", 61, 31, 34, 28],
     ["sg13g2", "1.0.0", 38, 16, 16, 15],
     ["gf180mcu", "1.0.0", 82, 78, 78, 78],
   ]);
@@ -54,16 +54,16 @@ it("separates structural calls from missing wrappers, OSDI, Profile exclusions a
       }),
       expect.objectContaining({ drawing: "selectable" }),
     ]),
-    execution: "unavailable",
-    reason: "Missing wrapper.",
+    execution: "observed",
+    agreement: "qualified",
   });
   expect(device("sg13_hv_svaricap")).toMatchObject({
     missingOsdi: ["osdi/mosvar.osdi"],
     execution: "unavailable",
   });
   expect(device("sky130_fd_pr__nfet_20v0")).toMatchObject({
-    execution: "unavailable",
-    reason: "Outside the Profile device list.",
+    execution: "observed",
+    agreement: "qualified",
   });
   expect(device("ptap1")).toMatchObject({
     execution: "observed",
@@ -164,20 +164,37 @@ it("publishes prepared host comparisons separately from raw Worker runs and circ
   const bound = matrix.processes
     .flatMap((p) => p.masters)
     .filter((m) => m.bindings.length);
-  expect(bound.filter((m) => m.agreement === "qualified")).toHaveLength(110);
+  expect(bound.filter((m) => m.agreement === "qualified")).toHaveLength(121);
   expect(
     bound.flatMap((m) => m.replays).filter((r) => r.path === "prepared"),
-  ).toHaveLength(122);
+  ).toHaveLength(176);
   expect(
     bound.flatMap((m) => m.replays).filter((r) => r.path === "export-only"),
-  ).toHaveLength(24);
+  ).toHaveLength(0);
   expect(device("sky130_fd_pr__res_generic_po").replays[0]).toMatchObject({
     section: "tt",
     unit: "A",
     native: [-0.00019585062240663902],
   });
-  expect(device("sky130_fd_pr__nfet_20v0").agreement).toBe("unverified");
+  expect(device("sky130_fd_pr__nfet_20v0").replays).toHaveLength(6);
+  expect(
+    device("sky130_fd_pr__ind_03_90").replays.map((r) => r.analysis),
+  ).toEqual(["ac lin 1 1000000 1000000", "ac lin 1 100000000 100000000"]);
 });
+
+it("rejects an inductor comparison outside the reviewed frequencies", async () => {
+  const { default: records } = await import("../config/pdk-replays.json", {
+    with: { type: "json" },
+  });
+  const bad = structuredClone(records);
+  const row = bad.sky130.samples.find(
+    (s) => s.master === "sky130_fd_pr__ind_03_90",
+  );
+  const altered = "ac lin 1 50000000 50000000";
+  row.deck = row.deck.replace(row.analysis, altered);
+  row.analysis = altered;
+  expect(() => deviceMatrix(undefined, bad)).toThrow(/measurement/);
+}, 30000);
 
 it.each([
   [

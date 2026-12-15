@@ -696,8 +696,10 @@ it("reads identical device evidence from MCP and CLI without pairing", async () 
   });
   const base = "analog-canvas://catalog/devices?master=";
   for (const [master, execution, version = "1.0.0"] of [
-    ["sky130_fd_pr__res_generic_po", "observed", "1.0.1"],
-    ["sky130_fd_pr__nfet_20v0", "unavailable", "1.0.1"],
+    ["sky130_fd_pr__res_generic_po", "observed", "1.0.2"],
+    ["sky130_fd_pr__nfet_20v0", "observed", "1.0.2"],
+    ["sky130_fd_pr__ind_03_90", "observed", "1.0.2"],
+    ["sky130_fd_pr__cap_var_lvt", "unavailable", "1.0.2"],
     ["NTAP1", "observed"],
     ["sg13_hv_svaricap", "unavailable"],
     ["nplus_u_m1", "unavailable"],
