@@ -200,7 +200,17 @@ export function restricted(project: CircuitProject, sharing: boolean) {
           input.files.some(
             (file) =>
               /\.(?:lib|model|osdi|va|vams)$/iu.test(file.path) ||
-              /^\s*\.(?:model|lib)\s/imu.test(file.text),
+              file.text.split(/[\r\n\u2028\u2029]/u).some((line) => {
+                if (!/^\s*\.(?:model|lib)(?:\s|$)/iu.test(line)) return false;
+                // A mounted dependency is supplied by the execution Profile. No model bytes travel.
+                const mount = /^\s*\.lib\s+"([^"]+)"\s+[\w.-]+\s*$/iu.exec(
+                  line,
+                )?.[1];
+                return (
+                  !mount ||
+                  !input.dependencies.some((dep) => dep.mountPath === mount)
+                );
+              }),
           ),
       ))
   );

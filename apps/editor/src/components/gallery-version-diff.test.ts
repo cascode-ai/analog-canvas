@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  createSimulationFolder,
   createEmptyProject,
   createEmptyDocument,
   createRoutePath,
@@ -19,8 +20,14 @@ import {
   type SchematicEdit,
 } from "@icm/edit-engine";
 import { createDesignNetlistExport } from "@icm/netlist";
+import {
+  testRelationship,
+  testCredit,
+  newLocalTest,
+} from "@icm/project-protocol";
 import { compareGalleryVersions } from "./gallery-version-diff";
 import {
+  branchSharedProject,
   branchGalleryVersion,
   loadGalleryVersionProject,
   galleryVersionBranchUrl,
@@ -430,6 +437,99 @@ describe("Gallery component history", () => {
       compareGalleryVersions(before, after).map((item) => item.status),
     ).toEqual(["modified", "modified"]);
   });
+  it("branches only public Testbenches and keeps new and edited folders independent", async () => {
+    const project = fixture();
+    const folder = createSimulationFolder({ id: "legacy", name: "OP" });
+    project.simulationFolders = [folder];
+    const load = (publicSimulation?: boolean) =>
+      branchSharedProject("shared", async () =>
+        Response.json({
+          entry: { publicSimulation },
+          projectText: serializeProject(project),
+        }),
+      );
+    expect((await load(false)).simulationFolders).toEqual([]);
+    expect((await load()).simulationFolders).toEqual([]);
+    expect(testRelationship(project, folder)).toBe("Unconfirmed");
+    const branch = await load(true);
+    const rebased = branchGalleryVersion(branch, 4, "derivative", "revision");
+    expect(testCredit(rebased.simulationFolders[0]!)).toContain("shared");
+    const recreated = apply(branch, [
+      { kind: "remove_simulation_folder", folderId: "legacy" },
+      {
+        kind: "upsert_simulation_folder",
+        folder: newLocalTest(
+          createSimulationFolder({ id: "fresh", name: "New" }),
+        ),
+      },
+    ]);
+    expect(testRelationship(recreated, recreated.simulationFolders[0]!)).toBe(
+      "New",
+    );
+    const edited = structuredClone(branch.simulationFolders[0]!);
+    edited.input.files[0]!.text += "* changed";
+    const saved = reopen(
+      apply(branch, [
+        { kind: "upsert_simulation_folder", folder: edited },
+        {
+          kind: "upsert_simulation_folder",
+          folder: newLocalTest(
+            createSimulationFolder({ id: "new", name: "AC" }),
+          ),
+        },
+      ]),
+    );
+    expect(
+      saved.simulationFolders.map((f) => testRelationship(saved, f)),
+    ).toEqual(["Modified", "New"]);
+    const after = reopen(
+      apply(saved, [{ kind: "remove_simulation_folder", folderId: "legacy" }]),
+    );
+    expect(after.simulationFolders.map((f) => f.name)).toEqual(["AC"]);
+    expect(project.simulationFolders[0]?.input.files[0]?.text).not.toContain(
+      "* changed",
+    );
+  });
+  it("keeps a shared AC test across DUT sizing but detects a changed drawn load after reopening", () => {
+    const original = parseProject(
+      readFileSync(
+        "apps/editor/src/examples/five-transistor-ota-sky130.icproj.json",
+        "utf8",
+      ),
+    );
+    const mixed = structuredClone(original);
+    const ac = mixed.simulationFolders.find(
+      (f) => f.name === "AC response (TT)",
+    )!;
+    ac.input.circuitBindings[0]!.emission = "subcircuit";
+    const ambiguous = branchGalleryVersion(mixed, 3, "entry", "v3");
+    ambiguous.documents[0]!.instances.find(
+      (i) => i.id === "CL",
+    )!.netlist!.parameters.value = "2p";
+    expect(
+      testRelationship(
+        ambiguous,
+        ambiguous.simulationFolders.find((f) => f.id === ac.id)!,
+      ),
+    ).toBe("Unconfirmed");
+    const copy = parseProject(
+      serializeProject(branchGalleryVersion(original, 3, "entry", "v3")),
+    );
+    const tt = copy.simulationFolders.find(
+      (f) => f.name === "AC response (TT)",
+    )!;
+    expect(testRelationship(copy, tt)).toBe("Inherited");
+    const dut = copy.documents.find((d) => d.id === "document-ota-5t")!;
+    dut.instances[0]!.netlist!.parameters.w = "4u";
+    expect(testRelationship(copy, tt)).toBe("Inherited");
+    const load = copy.documents[0]!.instances.find((i) => i.id === "CL")!;
+    load.netlist!.parameters.value = "2p";
+    expect(testRelationship(copy, tt)).toBe("Modified");
+    expect(
+      original.documents[0]!.instances.find((i) => i.id === "CL")!.netlist!
+        .parameters.value,
+    ).toBe("1p");
+  });
   it("branches the full parsed Project with independent identity, keeping definitions, sources and all Cells", () => {
     const original = parseProject(
       readFileSync(
@@ -466,6 +566,26 @@ describe("Gallery component history", () => {
       project.id,
     );
     expect(called).toBe("/api/gallery/entry/versions/v1/project");
+    project.simulationFolders = [
+      createSimulationFolder({ id: "ac", name: "AC" }),
+    ];
+    const saved = await loadGalleryVersionProject(
+      "entry",
+      "v1",
+      async () =>
+        Response.json({
+          projectText: serializeProject(project),
+          rights: {
+            author: "Drawer",
+            testbenches: { author: "Tester", revision: "test-r" },
+          },
+        }),
+      3,
+    );
+    const note = testCredit(saved.simulationFolders[0]!);
+    expect(note).toContain("Tester");
+    expect(note).toContain("v1");
+    expect(note).not.toContain("Drawer");
     await expect(
       loadGalleryVersionProject(
         "entry",

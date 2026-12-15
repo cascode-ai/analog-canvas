@@ -1,4 +1,9 @@
 import {
+  newLocalTest,
+  testRelationship,
+  testCredit,
+} from "@icm/project-protocol";
+import {
   SimulationAgentGuidance,
   SimulationAgentStart,
 } from "./simulation-agent-guidance";
@@ -1490,7 +1495,7 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
         setProblem(uiProblem("SIMULATION_STARTER_INVALID", result.message));
         return;
       }
-      created = result.folder;
+      created = newLocalTest(result.folder);
     }
     const result = props.onSaveFolder(created, namingProject.structureRevision);
     if (result.status === "rejected") setProblem(result.problem);
@@ -2016,20 +2021,24 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
           folders={{
             folders: project.simulationFolders.map((folder) => ({
               ...folder,
+              relationship: testRelationship(project, folder),
               configPath: folder.input.configPath,
-              cellLabel: folder.input.circuitBindings.length
-                ? "Cell: " +
-                  [
-                    ...new Set(
-                      folder.input.circuitBindings.map(
-                        (binding) =>
-                          project.documents.find(
-                            (cell) => cell.id === binding.documentId,
-                          )?.name ?? `Missing (${binding.documentId})`,
+              cellLabel:
+                testCredit(folder) +
+                " " +
+                (folder.input.circuitBindings.length
+                  ? "Cell: " +
+                    [
+                      ...new Set(
+                        folder.input.circuitBindings.map(
+                          (binding) =>
+                            project.documents.find(
+                              (cell) => cell.id === binding.documentId,
+                            )?.name ?? `Missing (${binding.documentId})`,
+                        ),
                       ),
-                    ),
-                  ].join(", ")
-                : "No Canvas Cell",
+                    ].join(", ")
+                  : "No Canvas Cell"),
               files: [
                 ...folder.input.files.map((file) => ({
                   path: file.path,

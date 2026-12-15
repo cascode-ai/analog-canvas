@@ -34,6 +34,19 @@ same way for Gallery [simulation checks](community-gallery.md#simulation-checks)
   diagnostics; unsafe paths, duplicate ownership and invalid Project structure
   are rejected.
 
+### Gallery copies
+
+- Branch with Testbenches and Agent Gallery open copy public folders into an
+  independent Project. They carry no prior run, verification or update binding.
+- `canvas-test-origin.json` is a removable local comparison record in each
+  new or copied folder. It identifies the source entry, available revision and input
+  hashes. It cannot verify an author or confer rights. Missing or invalid
+  records leave the relationship unconfirmed.
+- Compare saved files, bindings, dependency references and drawn conditions.
+  A distinct DUT Cell can change sizing without changing the surrounding
+  Testbench. Report uncertain drawing edits as unconfirmed. A new folder is
+  local. Publication follows [Testbench privacy](community-gallery.md#testbench-privacy).
+
 ### Engine selection
 
 - The executor Profile selects the `ngspice` engine. All folders share the

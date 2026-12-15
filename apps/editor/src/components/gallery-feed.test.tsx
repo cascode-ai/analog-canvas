@@ -870,7 +870,11 @@ describe("The Sim mark", () => {
     const wall = tile(shown);
     expect(wall).toContain('<a class="gallery-tile" href="/g/divider01"');
     expect(wall).not.toContain("Halves its input.");
+    expect(tile({ ...shown, publicSimulation: true }, () => {})).toContain(
+      "Branch with Testbenches",
+    );
     const opened = tile(shown, () => {});
+    expect(opened).not.toContain("Branch with Testbenches");
     expect(opened).toContain('<article class="gallery-tile is-reading"');
     expect(opened).not.toContain('<a class="gallery-tile"');
     expect(opened).toContain("Halves its input.");

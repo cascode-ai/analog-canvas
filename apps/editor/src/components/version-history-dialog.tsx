@@ -166,10 +166,15 @@ export function VersionHistoryDialog({
     const request = generation.current;
     const project = await (source
       ? source.loadProject(version.versionId)
-      : loadGalleryVersionProject(entryId, version.versionId));
+      : loadGalleryVersionProject(
+          entryId,
+          version.versionId,
+          fetch,
+          version.versionNo,
+        ));
     if (request !== generation.current) return;
     await (source?.branch ?? onBranch)?.(
-      branchGalleryVersion(project, version.versionNo),
+      source ? branchGalleryVersion(project, version.versionNo) : project,
     );
   }
   async function restore(versionId: string) {

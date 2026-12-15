@@ -11,7 +11,7 @@ import {
 } from "react";
 import type { CircuitProject, GridRect } from "@icm/model";
 import {
-  branchGalleryVersion,
+  branchSharedProject,
   loadGalleryVersionProject,
 } from "../components/gallery-version-project";
 import type { ProjectWorkspace } from "../document/project-workspace";
@@ -169,6 +169,27 @@ export function useBootLink({
       });
       return;
     }
+    const testBranch = new URLSearchParams(window.location.search).get(
+      "branchTests",
+    );
+    if (testBranch) {
+      void branchSharedProject(testBranch)
+        .then(async (copy) => {
+          if (
+            await openProjectInTabRef.current(copy, DEFAULT_VIEWBOX, {
+              source: "opened-file",
+              persistenceState: "dirty",
+            })
+          ) {
+            window.history.replaceState(null, "", "/editor");
+            setStatus(
+              "Independent copy opened - Open Simulation to run shared Testbenches",
+            );
+          }
+        })
+        .catch(() => setStatus("Could not branch this Gallery circuit"));
+      return;
+    }
     if (restoredWorkspace) return;
     const exampleId = new URLSearchParams(window.location.search).get(
       "example",
@@ -192,13 +213,17 @@ export function useBootLink({
         return;
       }
       setStatus("Opening historical version as a new branch…");
-      void loadGalleryVersionProject(historyEntryId, versionId)
+      void loadGalleryVersionProject(
+        historyEntryId,
+        versionId,
+        fetch,
+        versionNo,
+      )
         .then(async (snapshot) => {
-          await openProjectInTabRef.current(
-            branchGalleryVersion(snapshot, versionNo),
-            DEFAULT_VIEWBOX,
-            { source: "opened-file", persistenceState: "dirty" },
-          );
+          await openProjectInTabRef.current(snapshot, DEFAULT_VIEWBOX, {
+            source: "opened-file",
+            persistenceState: "dirty",
+          });
         })
         .catch((error: unknown) =>
           setStatus(error instanceof Error ? error.message : String(error)),

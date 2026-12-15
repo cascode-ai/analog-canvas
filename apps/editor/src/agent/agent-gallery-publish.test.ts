@@ -2,6 +2,8 @@ import {
   dividerFolder,
   HostedSimulationService,
 } from "./live-simulation.test-support";
+import { copySharedTests, parseProject } from "@icm/project-protocol";
+import ota from "../examples/five-transistor-ota-sky130.icproj.json";
 import { callTool } from "../../../mcp-server/src/tools";
 import { describe, expect, it, vi } from "vitest";
 
@@ -68,10 +70,11 @@ function editorWith(
   shown = true,
   advice?: AgentGalleryPublisherOptions<AgentGalleryPublication>["advice"],
   confirmEffect: (message: string) => boolean = () => true,
+  project = emptyAgentProject("Folded cascode"),
 ) {
   const recorded: GalleryPublicationRecord[] = [];
   const editor = liveAgentEditor({
-    project: emptyAgentProject("Folded cascode"),
+    project,
     projectHost: {
       publishToGallery: createAgentGalleryPublisher({
         confirmEffect,
@@ -95,6 +98,39 @@ function editorWith(
 const envelope = { apiVersion: "3.0" as const, requestId: "publish-1" };
 
 describe("an Agent publishes to the Gallery (#1415)", () => {
+  it("requires a current folder choice and publishes only the selected shared test via MCP", async () => {
+    const server = galleryServer();
+    const project = copySharedTests(
+      parseProject(JSON.stringify(ota)),
+      "shared",
+      "revision",
+    );
+    const { client } = editorWith(server, true, undefined, undefined, project);
+    await client.connect("session-1.code");
+    await client.projectResource({
+      ...envelope,
+      operation: "publish-gallery-entry",
+      publicSimulation: true,
+    });
+    expect(server.sent).toHaveLength(0);
+    const tt = project.simulationFolders.find(
+      (f) => f.name === "AC response (TT)",
+    )!;
+    await callTool(
+      "gallery_circuits",
+      {
+        action: "publish",
+        publicSimulation: true,
+        simulationFolderIds: [tt.id],
+      },
+      { client },
+    );
+    expect(
+      parseProject(
+        String(server.sent[0]?.body.projectText),
+      ).simulationFolders.map((f) => f.name),
+    ).toEqual(["AC response (TT)"]);
+  });
   it("confirms a dataset correction without making a community dedication", async () => {
     const server = galleryServer();
     const original = server.fetch;
@@ -130,7 +166,10 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
     const server = galleryServer();
     const service = new HostedSimulationService();
     const project = emptyAgentProject("Divider");
-    project.simulationFolders = [dividerFolder("op", "OP")];
+    project.simulationFolders = [
+      dividerFolder("op", "OP"),
+      dividerFolder("other", "Other"),
+    ];
     const prompts: string[] = [];
     const editor = liveAgentEditor({
       project,
@@ -180,6 +219,22 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
           await simulate({ operation: "read", runId: run.id }),
         ).toMatchObject({ run: { state: "finished" } }),
       );
+      const omitted = await callTool(
+        "gallery_circuits",
+        {
+          action: "publish",
+          name: "Divider",
+          publicSimulation: true,
+          shareLatestRun: true,
+          simulationFolderIds: ["other"],
+        },
+        { client },
+      );
+      expect(JSON.parse(omitted.content[0]!.text!)).toMatchObject({
+        ok: false,
+        error: { code: "INVALID_SELECTION" },
+      });
+      expect(server.sent).toHaveLength(0);
       const reply = await callTool(
         "gallery_circuits",
         {
@@ -187,6 +242,7 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
           name: "Divider",
           publicSimulation: true,
           shareLatestRun: true,
+          simulationFolderIds: ["op"],
         },
         { client },
       );
@@ -208,7 +264,15 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
   });
   it("refuses sharing a run outside the Agent session", async () => {
     const server = galleryServer();
-    const { client } = editorWith(server, true);
+    const testProject = emptyAgentProject("No run");
+    testProject.simulationFolders = [dividerFolder("op", "OP")];
+    const { client } = editorWith(
+      server,
+      true,
+      undefined,
+      undefined,
+      testProject,
+    );
     await client.connect("session-1.code");
     const result = await callTool(
       "gallery_circuits",
@@ -217,6 +281,7 @@ describe("an Agent publishes to the Gallery (#1415)", () => {
         name: "Test",
         publicSimulation: true,
         shareLatestRun: true,
+        simulationFolderIds: ["op"],
       },
       { client },
     );

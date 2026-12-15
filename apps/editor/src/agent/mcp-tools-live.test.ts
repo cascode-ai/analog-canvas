@@ -1753,7 +1753,13 @@ describe("MCP tools on the live editor", () => {
     )!;
     expect(testbench.input.files.map((file) => file.path)).toEqual([
       "testbench.spice",
+      "canvas-test-origin.json",
     ]);
+    expect(
+      testbench.input.files.some(
+        (file) => file.path === testbench.input.configPath,
+      ),
+    ).toBe(false);
     // A hosted-run template still needs its Profile and changes nothing.
     const before = structuredClone(controller.project);
     expect(

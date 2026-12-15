@@ -10,10 +10,34 @@ import {
 import { sessionUserOf } from "./auth";
 import { routeGalleryRequest } from "./gallery";
 import { dedicationFor } from "../apps/editor/src/open-circuit";
-import { confirmed, recordGrant, rightsOf } from "./open-circuit";
+import ota from "../apps/editor/src/examples/five-transistor-ota-sky130.icproj.json";
+import { restricted, confirmed, recordGrant, rightsOf } from "./open-circuit";
 import type { EntryRow } from "./gallery-store";
 import { schemaRestore } from "./gallery-store-backup";
 import { parseProject, serializeProject } from "@icm/project-protocol";
+it("accepts the shared OTA AC dependency reference but rejects model payloads and undeclared libraries", () => {
+  const project = parseProject(JSON.stringify(ota));
+  const tt = project.simulationFolders.find(
+    (f) => f.name === "AC response (TT)",
+  )!;
+  project.simulationFolders = [tt];
+  expect(restricted(project, true)).toBe(false);
+  const deck = tt.input.files[0]!;
+  const text = deck.text;
+  for (const addition of [
+    ".model private nmos",
+    "* comment\u2028.model private nmos",
+    "* comment\u2029.lib secret",
+    ".lib secret",
+    '.lib "secret.lib" tt',
+  ]) {
+    deck.text = text + "\n" + addition;
+    expect(restricted(project, true)).toBe(true);
+  }
+  deck.text = text;
+  tt.input.dependencies = [];
+  expect(restricted(project, true)).toBe(true);
+});
 it("retains the public Testbench receipt only when preserving the original files", () => {
   const row = { author: "Author", public_simulation: 1 } as EntryRow;
   const previous = recordGrant(row, {
