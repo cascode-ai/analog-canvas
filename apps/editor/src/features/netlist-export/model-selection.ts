@@ -299,7 +299,7 @@ export function planInstanceModelSelection(
   profile: NetlistExportProfile,
   supplied: Parameters = {},
   operation:
-    | { kind: "single" | "placement" | "agent" }
+    | { kind: "single" | "placement" | "agent" | "conversion" }
     | {
         kind: "global";
         batch: ReturnType<typeof netlistBatch>;
@@ -505,7 +505,7 @@ export function planInstanceModelSelection(
     });
   }
   const family = netlistDeviceFamily(symbolId);
-  if (family && reviewed)
+  if (family && reviewed && operation.kind !== "conversion")
     projection.bindTerminals(
       document.id,
       bound,

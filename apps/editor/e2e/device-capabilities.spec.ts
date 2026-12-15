@@ -65,3 +65,24 @@ test("shows prepared poly, restricted MOS and both center-tap frequencies", asyn
   await expect(page.getByText(/ac lin 1 1000000 1000000 ·/)).toBeVisible();
   await expect(page.getByText(/ac lin 1 100000000 100000000 ·/)).toBeVisible();
 });
+test("device action opens an explicit placement preview in a separate editor", async ({
+  page,
+}) => {
+  const master = "sky130_fd_pr__ind_03_90";
+  await page.goto("/devices?master=" + master);
+  await page.getByText(master, { exact: true }).click();
+  const [editor] = await Promise.all([
+    page.waitForEvent("popup"),
+    page.getByRole("link", { name: "Place in new circuit" }).click(),
+  ]);
+  await awaitEditorReady(editor);
+  await expect(
+    editor
+      .getByRole("dialog", { name: "Insert Component" })
+      .getByRole("option", { selected: true }),
+  ).toContainText(master);
+  await editor.keyboard.press("Escape");
+  await expect(editor.locator('[data-canvas-hit-kind="instance"]')).toHaveCount(
+    0,
+  );
+});
