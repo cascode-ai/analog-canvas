@@ -1,3 +1,4 @@
+import { inheritCopies } from "../gallery-lineage";
 import type { ComponentDefinition } from "@icm/model";
 import { useRef, useState } from "react";
 
@@ -194,6 +195,7 @@ export class EditorDocumentController {
     this.projectValue = parseProjectSnapshot(
       withProjectComponentDefinitions(parseProjectSnapshot(initialProject)),
     );
+    inheritCopies(initialProject, this.projectValue);
     this.activeDocumentIdValue = this.projectValue.topDocumentId;
     this.resolverValue = this.projectResolver(this.projectValue);
     this.rememberRevisions();
@@ -292,6 +294,7 @@ export class EditorDocumentController {
     this.agentEditedValue = false;
     this.availableComponents.clear();
     this.availableCatalog = createSymbolCatalog(builtInSymbols);
+    inheritCopies(nextProject, parsed);
     this.projectValue = parsed;
     this.activeDocumentIdValue = parsed.topDocumentId;
     this.resolverValue = this.projectResolver(parsed);
@@ -411,6 +414,7 @@ export class EditorDocumentController {
         `Structural commit must advance Project revision ${before.structureRevision} to ${before.structureRevision + 1}`,
       );
     const resolver = this.projectResolver(parsed);
+    inheritCopies(before, parsed);
     this.projectValue = parsed;
     this.activeDocumentIdValue = activeDocumentId;
     this.resolverValue = resolver;
@@ -649,6 +653,7 @@ export class EditorDocumentController {
         !installed && this.needsResolver(before, next)
           ? this.projectResolver(next)
           : this.resolverValue;
+      inheritCopies(before, next);
       this.projectValue = next;
       this.resolverValue = resolver;
       this.record(before, request.documentId, false);
@@ -822,6 +827,7 @@ export class EditorDocumentController {
           ? this.projectResolver(restored)
           : this.resolverValue;
       // All potentially throwing preparation precedes the history cursor change.
+      inheritCopies(entry.project, restored);
       this.projectValue = restored;
       this.resolverValue = resolver;
       if (

@@ -1,3 +1,4 @@
+import { independentBranch, loadBranch } from "../gallery-lineage";
 import { omittedGlyphsRefusal } from "@icm/exporters";
 import {
   AGENT_API_VERSION,
@@ -321,11 +322,16 @@ export class BrowserAgentFileHost {
             "FILE_OPEN_UNAVAILABLE",
             "Opening a new Project tab is unavailable in this editor",
           );
+        const branch = request.galleryBranch;
+        const opening = branch
+          ? await loadBranch(
+              branch.entryId,
+              branch.revisionId,
+              this.options.fetch,
+            ).catch(() => independentBranch(candidate.project))
+          : candidate.project;
         if (
-          !(await this.options.openProjectInNewTab(
-            candidate.project,
-            request.background,
-          ))
+          !(await this.options.openProjectInNewTab(opening, request.background))
         )
           return this.openBlocked(request);
         this.candidates.delete(request.candidateId);

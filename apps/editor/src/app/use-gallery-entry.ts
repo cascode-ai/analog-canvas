@@ -1,6 +1,7 @@
 // How the editor is entered and left: the link a window opens with, links
 // opened into restored tabs, a Gallery entry opening in a tab, and leaving
 // for the Gallery.
+import { loadBranch } from "../gallery-lineage";
 import {
   useEffect,
   useRef,
@@ -10,10 +11,6 @@ import {
   type SetStateAction,
 } from "react";
 import type { CircuitProject, GridRect } from "@icm/model";
-import {
-  branchSharedProject,
-  loadGalleryVersionProject,
-} from "../components/gallery-version-project";
 import type { ProjectWorkspace } from "../document/project-workspace";
 import type { UseRecoveryCoordinatorResult } from "../document/recovery-coordinator";
 import type { useProjectFileLifecycle } from "../document/use-project-file-lifecycle";
@@ -169,25 +166,38 @@ export function useBootLink({
       });
       return;
     }
-    const testBranch = new URLSearchParams(window.location.search).get(
-      "branchTests",
-    );
-    if (testBranch) {
-      void branchSharedProject(testBranch)
-        .then(async (copy) => {
-          if (
-            await openProjectInTabRef.current(copy, DEFAULT_VIEWBOX, {
+    const branchParams = new URLSearchParams(window.location.search);
+    const branchId = branchParams.get("branch");
+    const revision = branchParams.get("revision");
+    const sharedId = branchParams.get("branchTests");
+    if ((branchId && revision) || sharedId) {
+      const opening =
+        branchId && revision
+          ? loadBranch(branchId, revision)
+          : import("../components/gallery-version-project").then(
+              ({ branchSharedProject }) => branchSharedProject(sharedId!),
+            );
+      void opening
+        .then(async (branch) => {
+          const opened = await openProjectInTabRef.current(
+            branch,
+            DEFAULT_VIEWBOX,
+            {
               source: "opened-file",
               persistenceState: "dirty",
-            })
-          ) {
-            window.history.replaceState(null, "", "/editor");
-            setStatus(
-              "Independent copy opened - Open Simulation to run shared Testbenches",
-            );
-          }
+            },
+          );
+          if (!opened) return;
+          window.history.replaceState(null, "", "/editor");
+          setStatus(
+            sharedId
+              ? "Independent copy opened - Open Simulation to run shared Testbenches"
+              : "Opened independent Branch",
+          );
         })
-        .catch(() => setStatus("Could not branch this Gallery circuit"));
+        .catch((error: unknown) =>
+          setStatus(error instanceof Error ? error.message : String(error)),
+        );
       return;
     }
     if (restoredWorkspace) return;
@@ -213,13 +223,14 @@ export function useBootLink({
         return;
       }
       setStatus("Opening historical version as a new branch…");
-      void loadGalleryVersionProject(
-        historyEntryId,
-        versionId,
-        fetch,
-        versionNo,
-      )
-        .then(async (snapshot) => {
+      void import("../components/gallery-version-project")
+        .then(async ({ loadGalleryVersionProject }) => {
+          const snapshot = await loadGalleryVersionProject(
+            historyEntryId,
+            versionId,
+            fetch,
+            versionNo,
+          );
           await openProjectInTabRef.current(snapshot, DEFAULT_VIEWBOX, {
             source: "opened-file",
             persistenceState: "dirty",

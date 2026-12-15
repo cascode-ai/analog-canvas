@@ -185,6 +185,7 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
     }),
     ProjectRequestBaseSchema.extend({
       operation: z.literal("read-gallery-entry"),
+      includeLineage: z.boolean().optional(),
       includeSimulation: z.boolean().optional(),
       includeRights: z.boolean().optional(),
       galleryEntryId: StableIdSchema,
@@ -196,6 +197,7 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
     }),
     ProjectRequestBaseSchema.extend({
       operation: z.literal("read-gallery-entries"),
+      includeLineage: z.boolean().optional(),
       includeSimulation: z.boolean().optional(),
       includeRights: z.boolean().optional(),
       galleryEntryIds: z.array(StableIdSchema).min(1).max(12),
@@ -339,7 +341,25 @@ const publicRights = contribution.partial().extend({
   source: z.string().optional(),
   credit: z.string().optional(),
 });
+const directLink = z.strictObject({
+  entryId: StableIdSchema,
+  kind: z.enum(["branch", "cell"]),
+  revisionId: z.string(),
+});
 export const AgentGalleryEntrySummarySchema = z.strictObject({
+  revisionId: z.string().optional(),
+  sources: z
+    .array(
+      z.union([
+        directLink.extend({ contributor: z.string() }),
+        z.strictObject({
+          kind: directLink.shape.kind,
+          unavailable: z.literal(true),
+        }),
+      ]),
+    )
+    .optional(),
+  derivatives: z.array(directLink).optional(),
   rights: publicRights.optional(),
   id: StableIdSchema,
   name: z.string().min(1),

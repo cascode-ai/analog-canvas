@@ -616,6 +616,30 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   independent Project with no binding. Private history:
   [save history](persistence-and-recovery.md#private-save-history).
 
+## Direct sources
+
+- File → Project Info → Branch opens a public Open Circuit revision under a
+  new Project identity. Project Info and Agent Gallery reads show direct
+  sources and public derivatives. Links open current entries. A revision
+  identifies the copy even after version pruning. It promises no download.
+- `GET /api/gallery/<id>` returns `entry.revisionId` (the active grant UUID for a dedicated drawing,
+  independent of regional change sequences), `sources` and `derivatives`.
+  Each edge names its kind, linked entry and source revision. Source credit
+  uses the recorded contributor. A hidden or deleted source returns only
+  kind and `unavailable: true`. Hidden derivatives are omitted.
+- Signed-in `POST /api/gallery/<id>/copy` takes `kind` (`branch` or `cell`),
+  `revisionId` and optional retained `versionId`. It returns public
+  `projectText`, public `entry` metadata for shared test credit, and a private account-bound receipt valid for 30 days in
+  the issuing region. The editor keeps receipts in memory for the open
+  working copy. A successful placement attaches Cell credit. Retained
+  version copies exclude Testbench folders. Publish shows when confirmation
+  is absent and lets the publisher omit new links.
+- Submit up to 64 `sourceReceipts` with a new publication or add Cell
+  receipts on update. Invalid receipts return 403. Copying records no public
+  relationship until publication. A link confirms a copy operation only.
+  Missing links establish no originality. Imported claims, legacy content
+  and dataset terms confer no confirmed source. CC0 citation stays voluntary.
+
 ## Testbench privacy
 
 - `publicSimulation` on a public Gallery entry shares its current TB, Specs

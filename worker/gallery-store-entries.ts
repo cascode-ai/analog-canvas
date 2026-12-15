@@ -1,3 +1,4 @@
+import { confirmedSources, lineage } from "./gallery-lineage";
 import { recordGrant, repeated } from "./open-circuit";
 import {
   aiSeatCursor,
@@ -210,6 +211,9 @@ export function submit(
   const sql = state.storage.sql;
   const bindingError = publicationBindingError(sql, body);
   if (bindingError) return bindingError;
+  const sources = confirmedSources(sql, body);
+  if (!sources)
+    return Response.json({ error: "unconfirmed-source" }, { status: 403 });
   const entry = body.entry as EntryRow;
   if (
     body.grant &&
@@ -297,7 +301,7 @@ export function submit(
       entry.testbench_text ?? null,
       entry.parent_entry_id ?? null,
       entry.public_simulation === 0 ? 0 : 1,
-      recordGrant(entry, body.grant),
+      recordGrant(entry, body.grant, entry, false, sources),
     );
     saveReport(sql, entry.id, body.report);
     bindPublication(sql, body, entry.id);
@@ -427,6 +431,7 @@ export function entry(
   return Response.json({
     entry: {
       ...summaryOf(row, true),
+      ...lineage(sql, row),
       publicationFingerprint: publicationFingerprint(sql, id),
       publicationRevision: sql
         .exec<{ seq: number }>(
@@ -594,6 +599,12 @@ export function replaceEntry(
     return Response.json({ error: "dedication-replayed" }, { status: 409 });
   if (publicationChanged(sql, row.id, body))
     return Response.json({ error: "publication-changed" }, { status: 409 });
+  const sources = confirmedSources(sql, body);
+  if (
+    !sources ||
+    sources.some((s) => s.entryId === row.id || s.kind === "branch")
+  )
+    return Response.json({ error: "unconfirmed-source" }, { status: 403 });
   const svgText = String(body.svgText);
   const previewRevision = sha256Hex(svgText);
   const previewDimensions = svgPreviewDimensions(svgText);
@@ -696,6 +707,7 @@ export function replaceEntry(
             typeof body.testbench === "string" ? body.testbench : null,
         },
         body.preserveTestbench === true,
+        sources,
       ),
       row.id,
     );

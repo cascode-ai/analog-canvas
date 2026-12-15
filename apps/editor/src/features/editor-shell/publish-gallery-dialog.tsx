@@ -1,3 +1,4 @@
+import { sourceReceipts } from "../../gallery-lineage";
 import { testRelationship, testCredit } from "@icm/project-protocol";
 import {
   action,
@@ -240,6 +241,7 @@ export function PublishGalleryDialog({
   const [simulationChoice, setSimulationChoice] = useState(
     draft?.simulationChoice,
   );
+  const [includeSources, setIncludeSources] = useState(true);
   const [authorized, setAuthorized] = useState(true);
   const [shareReport, setShareReport] = useState(false);
   const publicSimulation = !fixing && (simulationChoice ?? false);
@@ -412,6 +414,7 @@ export function PublishGalleryDialog({
       name,
       description,
       tags: submittedTags,
+      ...(!includeSources ? { omitSourceReceipts: true } : {}),
       aiGenerated: marked,
       ...(!fixing ? { publicSimulation } : {}),
       ...(publicSimulation
@@ -768,6 +771,29 @@ export function PublishGalleryDialog({
                   </p>
                 </details>
               )}
+              {reviewProject &&
+                !dataset &&
+                (sourceReceipts(reviewProject, updating)?.length ? (
+                  <PublishOption
+                    title="Public sources"
+                    id="publish-copy-note"
+                    note="Use this session’s Gallery copies. Clear to publish without new links if the account changed or a receipt expired."
+                  >
+                    <input
+                      type="checkbox"
+                      aria-describedby="publish-copy-note"
+                      checked={includeSources}
+                      onChange={(event) =>
+                        setIncludeSources(event.currentTarget.checked)
+                      }
+                    />
+                  </PublishOption>
+                ) : (
+                  <p>
+                    No new Gallery copy is confirmed in this session. This does
+                    not establish originality.
+                  </p>
+                ))}
               {blocked ? (
                 <p role="alert">
                   Remove embedded model sources and private component drafts

@@ -1,3 +1,4 @@
+import { copyEntry } from "./gallery-lineage";
 import { installShelf, shelfLayout } from "./shelf-layout";
 import {
   publicationStoreOperation,
@@ -256,7 +257,8 @@ export class GalleryDO {
   ) {
     this.sql = state.storage.sql;
     this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS gallery_entries (
+      CREATE TABLE IF NOT EXISTS gallery_copies(receipt TEXT PRIMARY KEY,user_id TEXT NOT NULL,source TEXT NOT NULL,expires INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS gallery_entries (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         author TEXT NOT NULL,
@@ -770,6 +772,7 @@ export class GalleryDO {
       }
       return this.state.storage.transactionSync(() => {
         retireAccount(this.sql, userId);
+        this.sql.exec("DELETE FROM gallery_copies WHERE user_id=?", userId);
         forgetBoardAccount(this.sql, userId);
         this.sql.exec("DELETE FROM entry_reviews WHERE reviewer_id=?", userId);
         this.sql.exec(
@@ -988,6 +991,8 @@ export class GalleryDO {
         return managedPresentationInStore(this.sql);
       case "catalog":
         return catalog(this.sql);
+      case "copy-entry":
+        return copyEntry(this.sql, body);
       case "entry":
         return entry(this.sql, String(body.id), "public");
       case "any-entry":

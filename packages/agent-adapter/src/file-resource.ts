@@ -421,6 +421,12 @@ export const AgentFileResourceRequestSchema = z.discriminatedUnion(
     FileRequestBaseSchema.extend({
       operation: z.literal("open"),
       candidateId: StableIdSchema,
+      galleryBranch: z
+        .strictObject({
+          entryId: StableIdSchema,
+          revisionId: z.string().min(1),
+        })
+        .optional(),
       background: z.boolean().optional(),
       taskRef: z.uuid().optional(),
     }),

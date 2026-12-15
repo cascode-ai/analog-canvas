@@ -1,3 +1,4 @@
+import { sourceReceipts } from "../../gallery-lineage";
 import { publicationBody } from "../../open-circuit";
 import type { SubmissionGateFailure } from "@icm/derived";
 import type { GalleryRelatedEntry } from "../../gallery-client";
@@ -23,6 +24,7 @@ import { galleryPublicationRequest } from "../../gallery-publication-request";
 export interface GalleryPublishFields {
   authorReport?: import("@icm/simulation-service").AuthorReport;
   dedicateAs?: string;
+  omitSourceReceipts?: boolean;
   expectedAccountId?: string;
   expectedPublicationFingerprint?: string;
   name: string;
@@ -250,6 +252,9 @@ async function sendGalleryProject(
   fetchLike: typeof fetch,
   binding: CloudProjectBinding | null,
 ): Promise<GalleryPublishOutcome> {
+  const receipts = fields.omitSourceReceipts
+    ? undefined
+    : sourceReceipts(project, method === "PUT");
   if (fields.publicSimulation) {
     const { selected, valid } = selectPublicTests(
       project,
@@ -281,6 +286,7 @@ async function sendGalleryProject(
       headers: { "content-type": "application/json" },
       body: publicationBody(
         {
+          sourceReceipts: receipts,
           expectedAccountId: fields.expectedAccountId,
           expectedPublicationFingerprint: fields.expectedPublicationFingerprint,
           name: fields.name.trim(),

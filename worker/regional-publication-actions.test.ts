@@ -28,6 +28,28 @@ it("checks the approved publication across regions with independent feed sequenc
   const local = await read(cn);
   const writer = await read(overseas);
   expect(local.publicationRevision).not.toBe(writer.publicationRevision);
+  expect(local.revisionId).toEqual(expect.any(String));
+  expect(local.revisionId).toBe(writer.revisionId);
+  const copy = await cn.call(path + "/copy", "POST", undefined, {
+    kind: "branch",
+    revisionId: writer.revisionId,
+  });
+  expect(copy.status).toBe(200);
+  const { receipt, projectText } = await copy.json();
+  const publishBranch = () =>
+    cn.call(
+      "/api/gallery/submissions",
+      "POST",
+      "cn_11111111-1111-4111-8111-111111111111",
+      { name: "Regional Branch", projectText, sourceReceipts: [receipt] },
+    );
+  const branch = await publishBranch();
+  expect(branch.status).toBe(201);
+  const derivative = (await branch.json()).id;
+  expect((await (await publishBranch()).json()).id).toBe(derivative);
+  expect((await read(cn)).derivatives).toEqual([
+    { entryId: derivative, kind: "branch", revisionId: writer.revisionId },
+  ]);
   expect(local.publicationFingerprint).toMatch(/^[a-f0-9]{64}$/);
   expect(local.publicationFingerprint).toBe(writer.publicationFingerprint);
   const update = (key: string, name: string) =>

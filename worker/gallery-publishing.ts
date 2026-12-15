@@ -321,6 +321,7 @@ export async function handleSubmission(
     publicSimulation?: unknown;
     parentEntryId?: unknown;
     expectedAccountId?: unknown;
+    sourceReceipts?: unknown;
   } | null;
   if (proposesGalleryTerms(body))
     return Response.json(
@@ -407,6 +408,7 @@ export async function handleSubmission(
   }>(env, "submit", {
     ...binding,
     grant,
+    sourceReceipts: body.sourceReceipts,
     userId: user.id,
     report,
     day: now.toISOString().slice(0, 10),
@@ -573,6 +575,7 @@ export async function handleEntryUpdate(
     takeOver?: unknown;
     parentEntryId?: unknown;
     expectedAccountId?: unknown;
+    sourceReceipts?: unknown;
     expectedPublicationFingerprint?: unknown;
   } | null;
   if (proposesGalleryTerms(body))
@@ -739,6 +742,7 @@ export async function handleEntryUpdate(
         }
       : {}),
     expectedPublicationFingerprint: body.expectedPublicationFingerprint,
+    sourceReceipts: body.sourceReceipts,
     userId: user.id,
     editorName: user.displayName,
     // Anyone but the owner changing the drawing is its fixer.
@@ -783,6 +787,34 @@ export async function routeGalleryPublishing(
   env: GalleryEnv,
   segments: readonly string[],
 ): Promise<Response | null> {
+  if (
+    segments.length === 2 &&
+    segments[1] === "copy" &&
+    request.method === "POST"
+  ) {
+    if (!hasBearer(request) && !sameOrigin(request))
+      return Response.json({ error: "forbidden" }, { status: 403 });
+    const user = hasBearer(request)
+      ? await ownerTokenUserOf(request, env)
+      : await sessionUserOf(request, env);
+    if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+    const input = (await request.json().catch(() => null)) as {
+      kind?: unknown;
+      revisionId?: unknown;
+      versionId?: unknown;
+    } | null;
+    const { status, payload } = await callGallery(env, "copy-entry", {
+      userId: user.id,
+      id: segments[0],
+      kind: input?.kind,
+      revisionId: input?.revisionId,
+      versionId: input?.versionId,
+    });
+    return Response.json(payload, {
+      status,
+      headers: { "cache-control": "no-store" },
+    });
+  }
   // Anyone reads the version history of a public circuit.
   const publicHistory = (access: { status: string | null }) =>
     access.status === "public";

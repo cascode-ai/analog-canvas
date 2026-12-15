@@ -197,6 +197,42 @@ it("binds affirmative publication to account, revision, material and a fresh act
     mode: "legacy",
     license: null,
   });
+  const unavailable = await route(
+    env,
+    new Request(ORIGIN + "/api/gallery/" + id + "/copy", {
+      method: "POST",
+      headers: { Cookie: cookie, Origin: ORIGIN },
+      body: JSON.stringify({ kind: "cell", revisionId: latest.revision }),
+    }),
+  );
+  expect(unavailable.status).toBe(404);
+  const partial = await route(
+    env,
+    new Request(ORIGIN + "/api/gallery/" + id, {
+      method: "PATCH",
+      headers: { Cookie: cookie, Origin: ORIGIN },
+      body: JSON.stringify({
+        name: "Legacy edit",
+        description: "Only details",
+      }),
+    }),
+  );
+  expect(partial.status).toBe(200);
+  const legacy = await read("/" + id);
+  expect(legacy.rights.scope).toEqual(["details"]);
+  const copy = await route(
+    env,
+    new Request(ORIGIN + "/api/gallery/" + id + "/copy", {
+      method: "POST",
+      headers: { Cookie: cookie, Origin: ORIGIN },
+      body: JSON.stringify({
+        kind: "branch",
+        revisionId: legacy.rights.revision,
+      }),
+    }),
+  );
+  expect(copy.status).toBe(404);
+  expect(legacy.entry.revisionId).toBeUndefined();
   const restored = schemaRestore(env.galleryStoreStates.get("gallery")!, {
     format: "analog-canvas-gallery-schema-backup-v1",
     tables: { galleryEntries, galleryEntryVersions, cloudProjects: [] },

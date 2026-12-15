@@ -67,13 +67,24 @@ test("a shared OTA branch exposes inherited AC in Simulation and publishes TT al
   await page.route(`**/api/gallery/${ENTRY.id}`, (route) =>
     route.fulfill({
       json: {
-        entry: { publicSimulation: true },
+        entry: { publicSimulation: true, revisionId: "ota-rev" },
         projectText: serializeProject(project),
       },
     }),
   );
+  await page.route(`**/api/gallery/${ENTRY.id}/copy`, (route) =>
+    route.fulfill({
+      json: {
+        receipt: "ota-copy",
+        entry: { publicSimulation: true, revisionId: "ota-rev" },
+        projectText: serializeProject(project),
+      },
+    }),
+  );
+  let receipts: unknown;
   let published: string[] = [];
   await page.route("**/api/gallery/submissions/commit", (route) => {
+    receipts = route.request().postDataJSON().sourceReceipts;
     published = parseProject(
       route.request().postDataJSON().projectText,
     ).simulationFolders.map((f) => f.name);
@@ -104,6 +115,7 @@ test("a shared OTA branch exposes inherited AC in Simulation and publishes TT al
     .getByRole("button", { name: "Publish as Open Circuit", exact: true })
     .click();
   await expect.poll(() => published).toEqual(["AC response (TT)"]);
+  expect(receipts).toEqual(["ota-copy"]);
 });
 
 function hierarchicalPublishProject() {

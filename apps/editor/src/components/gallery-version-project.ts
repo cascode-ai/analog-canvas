@@ -5,6 +5,7 @@ import {
   parseProject,
 } from "@icm/project-protocol";
 
+import { copyGalleryEntry, loadBranch, rememberCopy } from "../gallery-lineage";
 export async function loadGalleryVersionProject(
   entryId: string,
   versionId?: string,
@@ -23,6 +24,7 @@ export async function loadGalleryVersionProject(
   const payload = (await response.json()) as {
     projectText?: unknown;
     rights?: {
+      revision?: string;
       author?: string;
       scope?: string[];
       testbenches?: { author: string };
@@ -36,13 +38,24 @@ export async function loadGalleryVersionProject(
   const author =
     rights?.testbenches?.author ??
     (rights?.scope?.includes("testbenches") ? rights.author : undefined);
-  return branchGalleryVersion(
+  const branch = branchGalleryVersion(
     project,
     branchVersionNo,
     entryId,
     versionId,
     author,
   );
+  if (rights?.revision) {
+    const copy = await copyGalleryEntry(
+      entryId,
+      rights.revision,
+      "branch",
+      fetchLike,
+      versionId,
+    ).catch(() => null);
+    if (copy) rememberCopy(branch, copy.receipt, "branch");
+  }
+  return branch;
 }
 
 export async function branchSharedProject(
@@ -55,6 +68,12 @@ export async function branchSharedProject(
   );
   if (!response.ok) throw new Error("Gallery source unavailable");
   const { projectText, entry } = await response.json();
+  if (entry?.revisionId) {
+    const branch = await loadBranch(entryId, entry.revisionId, fetchLike).catch(
+      () => null,
+    );
+    if (branch) return branch;
+  }
   return branchPublicProject(
     parseProject(projectText),
     createId("project"),

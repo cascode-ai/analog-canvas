@@ -180,14 +180,31 @@ export async function openGalleryEntry(
   galleryEntryId: string,
   background: boolean,
 ): Promise<Record<string, unknown>> {
-  const read = await client.projectResource({
-    apiVersion: AGENT_API_VERSION,
-    requestId: requestId(),
-    operation: "read-gallery-entry",
-    includeSimulation: true,
-    includeRights: true,
-    galleryEntryId,
-    netlistFormat: null,
+  const readEntry = (mode: "lineage" | "tests" | "legacy") =>
+    client.projectResource({
+      apiVersion: AGENT_API_VERSION,
+      requestId: requestId(),
+      operation: "read-gallery-entry",
+      galleryEntryId,
+      ...(mode === "lineage" ? { includeLineage: true } : {}),
+      ...(mode !== "legacy"
+        ? { includeSimulation: true, includeRights: true }
+        : {}),
+      netlistFormat: null,
+    });
+  const requireInvalidRequest = (error: unknown) => {
+    if (
+      !(error instanceof AgentSessionError) ||
+      error.code !== "INVALID_REQUEST"
+    )
+      throw error;
+  };
+  const read = await readEntry("lineage").catch((error) => {
+    requireInvalidRequest(error);
+    return readEntry("tests").catch((error) => {
+      requireInvalidRequest(error);
+      return readEntry("legacy");
+    });
   });
   if (!read.ok || read.operation !== "read-gallery-entry")
     throw requestFailure(
@@ -224,6 +241,14 @@ export async function openGalleryEntry(
     requestId: requestId(),
     operation: "open",
     candidateId: staged.candidate.candidateId,
+    ...(read.entry.revisionId
+      ? {
+          galleryBranch: {
+            entryId: galleryEntryId,
+            revisionId: read.entry.revisionId,
+          },
+        }
+      : {}),
     ...(background ? { background: true } : {}),
   });
   if (!opened.ok || opened.operation !== "open")
