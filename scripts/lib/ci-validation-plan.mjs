@@ -7,7 +7,7 @@ function unique(values) {
 
 const TEST_FILE = /\.test\.(?:[cm]?[jt]sx?)$/u;
 const CI_INFRA_PATH =
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vitest\.config\.ts|tsconfig[^/]*\.json|\.github\/workflows\/.+|config\/validation-gates\.json|scripts\/(?:ci-plan|check-core-results|ci-package-build|test-standalone-setup)\.mjs|scripts\/lib\/(?:ci-validation-plan|ci-package-build|validation-gates|verify-pr-selection)\.mjs)$/u;
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vitest\.config\.ts|tsconfig[^/]*\.json|\.github\/workflows\/.+|config\/validation-gates\.json|scripts\/(?:ci-plan|ci-static|run-e2e-shard|check-core-results|ci-package-build|test-standalone-setup)\.mjs|scripts\/lib\/(?:ci-validation-plan|ci-package-build|validation-gates|verify-pr-selection)\.mjs)$/u;
 
 const STANDALONE_SCRIPT_PATH = /^scripts\/resource-seed-runtime/u;
 
@@ -370,6 +370,7 @@ function canAffectBrowser(path) {
   if (
     /^playwright\.config\.[^/]+$/u.test(path) ||
     path === "scripts/build-e2e-editor.mjs" ||
+    path === "scripts/run-e2e-shard.mjs" ||
     path === "pdk-lock.json"
   )
     return true;
