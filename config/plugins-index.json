@@ -9,13 +9,14 @@
       "runsIn": "Python 3.9+, Node.js 24 for Project export, and licensed PyAether for native import",
       "worksWith": {
         "agent-api": "3.0",
-        "eda-source": "2"
+        "eda-source": "3",
+        "project-file": "93"
       },
       "maintainers": [
         "chenzc24"
       ],
       "hosting": "hosted",
-      "version": "0.2.0-rc.1",
+      "version": "0.2.0-rc.2",
       "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/canvas-to-aether",
       "latest": null
     },
@@ -26,14 +27,15 @@
       "kind": "tool",
       "runsIn": "Linux command line with Python 3.9–3.13 and a configured Virtuoso Bridge session",
       "worksWith": {
-        "eda-source": "2"
+        "eda-source": "3",
+        "project-file": "93"
       },
       "maintainers": [
         "chenzc24",
         "Arcadia-1"
       ],
       "hosting": "hosted",
-      "version": "0.2.0-rc.2",
+      "version": "0.2.0-rc.3",
       "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/canvas-to-virtuoso",
       "latest": null
     },
@@ -59,37 +61,37 @@
       "runsIn": "Cadence Virtuoso, with Node.js 24 and Python 3.9 on the host or on your own machine",
       "worksWith": {
         "agent-api": "3.0",
-        "eda-source": "2",
-        "project-file": "89"
+        "eda-source": "3",
+        "project-file": "93"
       },
       "maintainers": [
         "chenzc24"
       ],
       "hosting": "hosted",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/virtuoso-to-canvas",
       "latest": {
-        "version": "0.2.2",
-        "download": "https://github.com/cascode-ai/analog-canvas-plugins/releases/download/virtuoso-to-canvas-v0.2.2/virtuoso-to-canvas-0.2.2.zip",
-        "sha256": "7544a666e079590f0df5d76c392ea49234f44127427d39df6fa051779978d635"
+        "version": "0.3.0",
+        "download": "https://github.com/cascode-ai/analog-canvas-plugins/releases/download/virtuoso-to-canvas-v0.3.0/virtuoso-to-canvas-0.3.0.zip",
+        "sha256": "877ebd9fd5e3422ff42fff62c8eff57e3f56e2d760ad615c016d4e7475e623b6"
       }
     },
     {
       "id": "xschem-bridge",
       "name": "xschem bridge",
-      "description": "Converts wired scalar xschem Cells and native SPICE to editable Canvas Projects and exports schematics through EDA Source.",
+      "description": "Converts wired scalar xschem Cells and native SPICE to editable Canvas Projects and exports Project files as schematics.",
       "kind": "tool",
       "runsIn": "Node.js 24, local Canvas MCP and xschem 3.4.4 on Linux",
       "worksWith": {
         "agent-api": "3.0",
-        "eda-source": "2",
-        "project-file": "89"
+        "eda-source": "3",
+        "project-file": "93"
       },
       "maintainers": [
         "chenzc24"
       ],
       "hosting": "hosted",
-      "version": "0.1.0-rc.1",
+      "version": "0.1.0-rc.2",
       "source": "https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/xschem-bridge",
       "latest": null
     }
