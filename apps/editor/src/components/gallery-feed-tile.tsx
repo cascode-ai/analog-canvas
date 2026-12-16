@@ -20,6 +20,7 @@ import {
   useOpenedMeasurement,
 } from "./gallery-measurement";
 import { TilePreview } from "./tile-preview";
+import { GalleryDownload } from "./gallery-download";
 import { GalleryVerifiedBadge } from "./gallery-verified-badge";
 import { pushReadingEntry, type CloseReading } from "./gallery-reading-entry";
 import type { GalleryReadingCard as ReadingCard } from "./gallery-reading-card";
@@ -733,6 +734,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
               <AddFeedback onClick={() => setFeedbackShown(true)} />
             ) : null}
             <CiteLink entry={entry} />
+            <GalleryDownload entry={entry} />
             <a
               className="gallery-reading-open"
               href={`/g/${entry.id}`}

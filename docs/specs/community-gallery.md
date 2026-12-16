@@ -642,6 +642,24 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   confirmed drawing. Missing proof gives `unconfirmed`. Hidden, withdrawn
   and missing entries all give `restricted` without confirming a revision.
 
+## Public downloads
+
+- On the expanded card choose Download → Project (.json) or Reproduction package (.zip).
+  Agents use the same anonymous GET at `/api/gallery/<entryId>?artifact=project&revisionId=<revisionId>`
+  or `artifact=zip`. Use the complete identifiers from a Gallery read.
+  MCP gallery_circuits read exposes relative downloads paths for confirmed revisions.
+  Clients without those paths can construct them from the same read.
+- Only current public inputs qualify, even for owners. Hidden or changed revisions fail.
+  When MCP omits paths, anonymously read `GET /api/gallery/<entryId>?summary=1`.
+  Check public status and the requested ID. For an unconfirmed revision only, use
+  `revisionId=unknown&publication=<entry.publicationRevision>` on the same origin.
+  Reject a mismatch or missing sequence. The sequence confers no credit.
+- Keep the ZIP for offline use. Verify SHA-256 for each file listed in manifest.json.
+  It separates revision rights, saved Testbench sources and Specs, applicable public
+  evidence and exported bytes. Review untrusted inputs before running them.
+  README.md documents the SKY130 OTA TT AC experiment. Other tests may have
+  source only. Supply ngspice and licensed models locally. No archive is retained.
+
 ## Direct sources
 
 - On an expanded Gallery card, **Branch a copy** or **Branch with Testbenches**

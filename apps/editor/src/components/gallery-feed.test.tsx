@@ -889,6 +889,9 @@ describe("The Sim mark", () => {
       /<button type="button" class="gallery-tile-mark gallery-tile-reference"[^>]*aria-pressed="false"/u,
     );
     expect(opened).toContain('data-testid="gallery-like-divider01"');
+    expect(opened).toMatch(
+      /Download.*Project \(\.json\).*Reproduction package \(\.zip\).*Open in editor/u,
+    );
     expect(opened).toContain(
       '<a class="gallery-reading-open" href="/g/divider01" data-testid="gallery-reading-open-divider01">Open in editor</a>',
     );

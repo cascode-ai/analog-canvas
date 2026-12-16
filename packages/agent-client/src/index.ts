@@ -24,3 +24,14 @@ export { type ApplyActionsReport } from "./session-receipts.js";
 export type { PlacedPart } from "./session-receipts.js";
 export { AuthoringActionSchema } from "@icm/agent-adapter/authoring";
 export { WorkspaceBindingStore } from "./workspace-binding-store.js";
+
+/** Public paths on the connected Canvas origin. Always request the revision read. */
+export function galleryDownloads(entry: {
+  id: string;
+  revisionId?: string | undefined;
+}) {
+  if (!entry.revisionId) return undefined;
+  const path = "/api/gallery/" + encodeURIComponent(entry.id) + "?artifact=";
+  const revision = "&revisionId=" + encodeURIComponent(entry.revisionId);
+  return { project: path + "project" + revision, zip: path + "zip" + revision };
+}

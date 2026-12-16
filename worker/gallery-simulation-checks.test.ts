@@ -1,4 +1,5 @@
 import { publicMeasurement } from "./gallery-measurement";
+import { unzipSync, strFromU8 } from "fflate";
 import { ProjectInputIdentity } from "@icm/simulation-service";
 import ota from "../apps/editor/src/examples/five-transistor-ota-sky130.icproj.json";
 import { serializeProject, parseProject } from "@icm/project-protocol";
@@ -1170,6 +1171,23 @@ describe("local simulation checks", () => {
       },
     });
     expect(await marked(env, maker, [id])).toEqual({ wall: [], detail: [] });
+    const url = ORIGIN + "/api/gallery/" + id;
+    const { entry } = (await (
+      await call(env, new Request(url + "?summary=1"))
+    ).json()) as { entry: { revisionId: string } };
+    const archive = await call(
+      env,
+      new Request(url + "?artifact=zip&revisionId=" + entry.revisionId),
+    );
+    const files = unzipSync(new Uint8Array(await archive.arrayBuffer()));
+    expect(
+      JSON.parse(strFromU8(files["manifest.json"]!)).evidence,
+    ).toMatchObject({
+      folderId,
+      inputRevision,
+      origin: "author",
+      status: "pass",
+    });
     const rename = await call(
       env,
       new Request(ORIGIN + "/api/gallery/" + id, {
@@ -1249,11 +1267,39 @@ describe("local simulation checks", () => {
         ],
       },
     });
+    const latestPackage = async () => {
+      const summary = (await (
+        await call(env, new Request(url + "?summary=1"))
+      ).json()) as { entry: { revisionId: string } };
+      const result = await call(
+        env,
+        new Request(
+          url + "?artifact=zip&revisionId=" + summary.entry.revisionId,
+        ),
+      );
+      const bytes = unzipSync(new Uint8Array(await result.arrayBuffer()));
+      return JSON.parse(strFromU8(bytes["manifest.json"]!));
+    };
+    expect((await latestPackage()).evidence).toMatchObject({
+      applicability: "reassessed",
+      folders: [
+        { specs: [{ judgment: "pass", revised: { judgment: "failed" } }] },
+      ],
+    });
     expect((await revise(false)).status).toBe(200);
     const privateCard = await card();
     expect(privateCard).not.toHaveProperty("measurement");
     expect(privateCard).not.toHaveProperty("simulationCheck");
     expect(JSON.stringify(privateCard)).not.toContain("vmid");
+    expect(
+      (
+        await call(
+          env,
+          new Request(url + "?artifact=zip&revisionId=" + entry.revisionId),
+        )
+      ).status,
+    ).toBe(409);
+    expect(await latestPackage()).toMatchObject({ tests: [], evidence: null });
     expect((await checkOf(env, id)).status).toBe(404);
   });
   it("record the Owner's verdict, by token or same-origin session, with the publication choice", async () => {

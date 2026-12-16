@@ -60,6 +60,7 @@ import {
   AgentSnapshotRequestSchema,
 } from "@icm/agent-adapter";
 import {
+  galleryDownloads,
   AgentSessionError,
   AuthoringActionSchema,
   changedObjectIds,
@@ -129,11 +130,16 @@ async function readGallery(
   >,
 ) {
   try {
-    return await session.client.projectResource({
+    const response = await session.client.projectResource({
       ...request,
       includeRights: true,
       ...(request.operation === "list-gallery" ? {} : { includeLineage: true }),
     });
+    return response.ok &&
+      response.operation === "read-gallery-entry" &&
+      response.entry.revisionId
+      ? { ...response, downloads: galleryDownloads(response.entry) }
+      : response;
   } catch (error) {
     if (
       !(error instanceof AgentSessionError) ||
