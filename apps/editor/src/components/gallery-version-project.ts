@@ -58,6 +58,50 @@ export async function loadGalleryVersionProject(
   return branch;
 }
 
+export async function branchPublicTest(
+  entryId: string,
+  params: URLSearchParams,
+  fetchLike: typeof fetch = fetch,
+) {
+  const revision = params.get("revision"),
+    folderId = params.get("folderId"),
+    binding = params.get("binding");
+  const response = await fetchLike(
+    "/api/gallery/" + encodeURIComponent(entryId) + "?publicCard=1",
+    { credentials: "omit", cache: "no-store" },
+  );
+  const result = response.ok ? await response.json() : null;
+  if (
+    !revision ||
+    !folderId ||
+    !binding ||
+    result?.status !== "public" ||
+    result.entry?.id !== entryId ||
+    result.entry.revisionId !== revision ||
+    !result.entry.publicSimulation ||
+    result.measurement?.folderId !== folderId ||
+    result.measurement.binding !== binding
+  )
+    throw new Error("This exact public test is unavailable or has changed.");
+  const branch = branchPublicProject(
+    parseProject(result.projectText),
+    createId("project"),
+    entryId,
+    result.entry,
+  );
+  if (!branch.simulationFolders.some((f) => f.id === folderId))
+    throw new Error("The saved test is missing.");
+  const copy = await copyGalleryEntry(
+    entryId,
+    revision,
+    "branch",
+    fetchLike,
+  ).catch(() => null);
+  if (copy && copy.projectText === result.projectText)
+    rememberCopy(branch, copy.receipt, "branch");
+  return branch;
+}
+
 export async function branchSharedProject(
   entryId: string,
   fetchLike: typeof fetch = fetch,

@@ -7,6 +7,7 @@
 import { expect, test } from "./gallery-test.js";
 import { test as localTest } from "@playwright/test";
 import type { Locator, Page, Route } from "@playwright/test";
+import { publicMeasurement } from "../../../worker/gallery-measurement";
 import { serializeProject } from "@icm/project-protocol";
 import {
   awaitEditorReady,
@@ -1803,7 +1804,7 @@ test("the Ahuja card shows two whole tags on one line and still matches a hidden
     await page.setViewportSize({ width, height: 850 });
     await expect(chips).toHaveText(["Op Amp", "Ahuja Compensation"]);
     await expect(card.getByText("Gain 75.3 dB")).toBeVisible();
-    await expect(card.getByText("Author-reported")).toBeVisible();
+    await expect(card.getByText("From description")).toBeVisible();
     await expect(card.getByText("5 pF · tt · 27 °C")).toBeVisible();
     await expect(
       card.getByText("No RHP zero or nulling resistor."),
@@ -1836,6 +1837,111 @@ test("the Ahuja card shows two whole tags on one line and still matches a hidden
   await expect(page).toHaveURL(/tags=op(?:\+|%20)amp/);
 });
 
+test("opens the exact saved OTA test from the inline measurement by keyboard", async ({
+  page,
+}) => {
+  const project = exampleProject("five-transistor-ota-sky130.icproj.json");
+  const folder = project.simulationFolders.find(
+    (f) => f.name === "AC response (TT)",
+  )!;
+  const entry = tile("ota", {
+    publicSimulation: true,
+    revisionId: crypto.randomUUID(),
+  });
+  // An out-of-date wall mark must disappear when the current report is reassessed.
+  await serveWall(page, () => ({
+    entries: [{ ...entry, simVerified: true }],
+    nextCursor: null,
+  }));
+  const deck = folder.input.files.find(
+    (file) => file.path === folder.input.entry,
+  )!;
+  deck.text = deck.text.replace(
+    ".control",
+    [
+      '* @spec measure_ac_gain_1k > 35 unit=dB label="Gain"',
+      '* @spec measure_ac_ugf > 10000000 unit=Hz label="UGF"',
+      ".control",
+    ].join("\n"),
+  );
+  // Illustrative captured values exercise the production projection and actual saved OTA.
+  const measurement = publicMeasurement(
+    { publicSimulation: true },
+    serializeProject(project),
+    {
+      origin: "author",
+      rule: 0,
+      applicability: "reassessed",
+      folderId: folder.id,
+      inputRevision: "fixture",
+      status: "fail",
+      simulator: null,
+      checkedAt: "2026-12-01T00:00:00Z",
+      folders: [
+        {
+          name: folder.name,
+          status: "fail",
+          specs: [
+            {
+              name: "measure_ac_gain_1k",
+              value: 39.12345,
+              unit: "dB",
+              expected: "> 40",
+              judgment: "failed",
+              revised: { expected: "> 35", judgment: "pass" },
+            },
+            {
+              name: "measure_ac_ugf",
+              value: 12345000,
+              unit: "Hz",
+              expected: "> 10000000",
+              judgment: "pass",
+            },
+          ],
+        },
+      ],
+    },
+  );
+  await page.route("**/api/gallery/ota?publicCard=1", (route) =>
+    route.fulfill({
+      json: {
+        entry,
+        status: "public",
+        measurement,
+        projectText: serializeProject(project),
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByTestId("gallery-tile-ota").press("Enter");
+  const card = page.getByTestId("gallery-reading-ota");
+  const summary = card.getByRole("button", { name: /Author report/ });
+  await expect(summary).toContainText("39.1 dB");
+  await expect(summary).toContainText("12.3 MHz");
+  await expect(card.getByTestId("gallery-sim-ota")).toHaveCount(0);
+  await summary.press("Space");
+  await expect(card).toContainText("39.12345 dB");
+  await expect(card).toContainText("failed");
+  await expect(card).toContainText("Revised");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(
+      card.getByRole("link", { name: "Open this test" }),
+    ).toBeVisible();
+    expect(
+      await card
+        .locator(".gallery-tile-copy")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await test.info().attach("OTA-" + width, {
+      body: await card.screenshot(),
+      contentType: "image/png",
+    });
+  }
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await card.getByRole("link", { name: "Open this test" }).press("Enter");
+  await expect(page.getByTitle("Run AC response (TT) / run.cir")).toBeVisible();
+});
 test.describe("simulation card copy", () => {
   test.use({ locale: "zh-CN", timezoneId: "Asia/Shanghai" });
 

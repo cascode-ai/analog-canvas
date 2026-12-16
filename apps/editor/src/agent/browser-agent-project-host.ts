@@ -703,11 +703,13 @@ export class BrowserAgentProjectHost {
       { operation: "read-gallery-entry" | "insert-gallery-entry" }
     >,
   ): Promise<AgentProjectResourceResponse> {
+    const publicCard =
+      request.operation === "read-gallery-entry" && request.publicCard;
     let response: Response;
     try {
       response = await (this.options.fetch ?? fetch)(
-        `/api/gallery/${encodeURIComponent(request.galleryEntryId)}`,
-        { credentials: "same-origin" },
+        `/api/gallery/${encodeURIComponent(request.galleryEntryId)}${publicCard ? "?publicCard=1" : ""}`,
+        { credentials: publicCard ? "omit" : "same-origin" },
       );
     } catch {
       return this.error(
@@ -734,6 +736,8 @@ export class BrowserAgentProjectHost {
     }
     let payload: {
       entry?: Partial<AgentGalleryEntrySummary>;
+      publicCard?: boolean;
+      measurement?: AgentGalleryEntryRead["measurement"];
       simulationCheck?: AgentGalleryEntryRead["simulationCheck"];
       projectText?: unknown;
     };
@@ -747,7 +751,10 @@ export class BrowserAgentProjectHost {
         "fix-input",
       );
     }
-    if (typeof payload.projectText !== "string") {
+    if (
+      (publicCard && payload.publicCard !== true) ||
+      typeof payload.projectText !== "string"
+    ) {
       return this.error(
         request,
         "GALLERY_ENTRY_INVALID",
@@ -819,7 +826,7 @@ export class BrowserAgentProjectHost {
       ok: true,
       entry: {
         ...entry,
-        ...(request.includeLineage && payload.entry?.revisionId
+        ...((publicCard || request.includeLineage) && payload.entry?.revisionId
           ? {
               revisionId: payload.entry.revisionId,
               sources: payload.entry.sources,
@@ -828,6 +835,9 @@ export class BrowserAgentProjectHost {
           : {}),
       },
       ...(figure ? { figure } : {}),
+      ...(publicCard && payload.measurement
+        ? { measurement: payload.measurement }
+        : {}),
       ...(!request.includeSimulation || payload.simulationCheck === undefined
         ? {}
         : { simulationCheck: payload.simulationCheck }),
