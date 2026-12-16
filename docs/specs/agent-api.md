@@ -209,6 +209,12 @@ sequence numbers are local to each reader.
     `includeSimulation: true` also requests the visibility, card and mark
     fields and the saved check on full reads. Gallery reads request direct source and derivative fields with `includeLineage: true`. Older strict adapters receive
     the original response shape.
+    On `read-gallery-entry`, `publicCard: true` requests the
+    [opened Gallery card](community-gallery.md) with public permissions.
+    MCP `gallery_circuits` accepts this option on `read`. Pass
+    `test: {revisionId, folderId, binding}` on `open` using `entry.revisionId`
+    and the two fields from `measurement`. A mismatch refuses the copy.
+    Address the copied folder by ID in Simulation.
   - `publish-gallery-entry` / `update-gallery-entry` publish the tab's working
     copy via the Editor's Publish client (`name`, `description`, `tags`, `publicSimulation`),
     always AI-marked (only the author unmarks, in the Editor); update defaults

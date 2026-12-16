@@ -27,6 +27,7 @@ import {
 } from "@icm/project-protocol";
 import { compareGalleryVersions } from "./gallery-version-diff";
 import {
+  branchPublicTest,
   branchSharedProject,
   branchGalleryVersion,
   loadGalleryVersionProject,
@@ -529,6 +530,46 @@ describe("Gallery component history", () => {
       original.documents[0]!.instances.find((i) => i.id === "CL")!.netlist!
         .parameters.value,
     ).toBe("1p");
+  });
+  it("refuses a changed or missing test without opening the latest folder", async () => {
+    const params = new URLSearchParams({
+      revision: "revision",
+      folderId: "ac",
+      binding: "digest",
+    });
+    const entry = { id: "ota", publicSimulation: true, revisionId: "revision" };
+    const measurement = { folderId: "ac", binding: "digest" };
+    const project = createEmptyProject("ota", "OTA");
+    project.simulationFolders = [
+      createSimulationFolder({ id: "ac", name: "AC" }),
+    ];
+    const base = {
+      status: "public",
+      entry,
+      measurement,
+      projectText: serializeProject(project),
+    };
+    for (const change of [
+      { entry: { ...entry, revisionId: "new" } },
+      { entry: { ...entry, publicSimulation: false } },
+      { measurement: { ...measurement, binding: "changed" } },
+      { measurement: { ...measurement, folderId: "dc" } },
+      { status: "recycled" },
+    ]) {
+      await expect(
+        branchPublicTest("ota", params, async () =>
+          Response.json({ ...base, ...change }),
+        ),
+      ).rejects.toThrow(/unavailable/);
+    }
+    await expect(
+      branchPublicTest("ota", params, async () =>
+        Response.json({
+          ...base,
+          projectText: serializeProject(createEmptyProject("empty", "Empty")),
+        }),
+      ),
+    ).rejects.toThrow(/missing/);
   });
   it("branches the full parsed Project with independent identity, keeping definitions, sources and all Cells", () => {
     const original = parseProject(

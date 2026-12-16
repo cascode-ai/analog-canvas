@@ -22,6 +22,7 @@ import {
   readGalleryPresentation,
 } from "./gallery-presentation";
 import { createDesignNetlistExport } from "@icm/netlist";
+import { publicMeasurement } from "./gallery-measurement";
 import { parseProject } from "@icm/project-protocol";
 import { type CircuitProject } from "@icm/model";
 import {
@@ -952,8 +953,11 @@ export async function routeGalleryRequest(
     if (status !== 200) {
       return Response.json({ error: "not-found" }, { status: 404 });
     }
-    const curator = await canReview(request, env, readSession);
-    const viewer = await readSession();
+    const publicCard = url.searchParams.get("publicCard") === "1";
+    if (publicCard && payload.status !== "public")
+      return Response.json({ error: "not-found" }, { status: 404 });
+    const curator = !publicCard && (await canReview(request, env, readSession));
+    const viewer = publicCard ? null : await readSession();
     const held = {
       ownerUserId: payload.ownerUserId,
       author: payload.entry?.author,
@@ -987,6 +991,7 @@ export async function routeGalleryRequest(
     // opens for the day (never who), except for its author and a bulk
     // download (`download=1`), which reads every circuit once.
     if (
+      !publicCard &&
       !summary &&
       !download &&
       payload.status === "public" &&
@@ -1000,7 +1005,22 @@ export async function routeGalleryRequest(
       readsPublishedSimulation(payload.status, payload.entry) ||
       readsTestbench(viewer, held);
     const includeTestbench = !summary && readsSimulation;
+    const projectText = summary
+      ? ""
+      : includeTestbench
+        ? withTestbench(payload.projectText ?? "", payload.testbench)
+        : withoutTestbench(payload.projectText ?? "");
     const detail = {
+      ...(publicCard ? { publicCard: true } : {}),
+      ...(publicCard && payload.entry && !summary
+        ? {
+            measurement: publicMeasurement(
+              payload.entry,
+              projectText,
+              payload.simulationCheck ?? null,
+            ),
+          }
+        : {}),
       rights: payload.entry?.rights ?? galleryRights(segments[0] ?? ""),
       entry: payload.entry && {
         ...payload.entry,
@@ -1028,9 +1048,7 @@ export async function routeGalleryRequest(
             ...(includeTestbench
               ? { simulationCheck: payload.simulationCheck ?? null }
               : {}),
-            projectText: includeTestbench
-              ? withTestbench(payload.projectText ?? "", payload.testbench)
-              : withoutTestbench(payload.projectText ?? ""),
+            projectText,
             // Its SPICE netlist on request, for a reader without the
             // editor: the phone's circuit page (2026-10-14).
             ...(wantsSpice

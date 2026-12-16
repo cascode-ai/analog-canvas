@@ -60,6 +60,35 @@ function spiceQuantity(raw: string, unit: string): string {
   return signed(match[1]!) + " " + suffix + unit;
 }
 
+/** Only literal component settings on the bound top-level AC drawing. */
+export function drawnSettings(
+  project: import("@icm/model").CircuitProject,
+  reachable: import("@icm/model").ProjectSimulationFolder["input"]["circuitBindings"],
+) {
+  const bindings = reachable.filter((b) => b.emission === "top-level");
+  if (bindings.length !== 1) return [];
+  const top = project.documents.find((d) => d.id === bindings[0]?.documentId);
+  return (
+    top?.instances.flatMap(({ reference, netlist }) => {
+      if (!reference || netlist?.binding?.kind !== "primitive") return [];
+      const kind = netlist.binding.deviceClass;
+      const setting =
+        kind === "capacitor" && /^c(l|load)$/iu.test(reference)
+          ? [netlist.parameters.value, "F"]
+          : kind === "current-source" && /^ibias$/iu.test(reference)
+            ? [netlist.parameters.dc, "A"]
+            : kind === "voltage-source" && /^v(dd|cc)$/iu.test(reference)
+              ? [netlist.parameters.dc, "V"]
+              : undefined;
+      if (!setting) return [];
+      const [raw, unit] = setting;
+      return unit && typeof raw === "string" && number.test(raw)
+        ? [reference + " " + spiceQuantity(raw, unit)]
+        : [];
+    }) ?? []
+  );
+}
+
 function distinct(values: (string | undefined)[]): string | undefined {
   const available = [...new Set(values.filter((value) => value !== undefined))];
   return available.length === 1 ? available[0] : undefined;

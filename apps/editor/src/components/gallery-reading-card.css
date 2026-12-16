@@ -192,3 +192,55 @@ button.gallery-tile-reference[aria-pressed="true"] {
   padding: 7px;
   text-underline-offset: 3px;
 }
+
+.gallery-measurement {
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+}
+.gallery-measurement button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  background: transparent;
+  border: 0;
+  padding: 4px 0;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.gallery-measurement button > span:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.gallery-measurement button > span:last-child {
+  flex-basis: 100%;
+  color: var(--icm-text-muted);
+}
+.gallery-measurement-detail,
+.gallery-measurement-detail > span,
+.gallery-measurement-detail code {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.gallery-measurement-detail {
+  gap: 8px;
+  border-left: 2px solid currentColor;
+  padding: 4px 12px;
+  margin: 4px 0;
+}
+.gallery-measurement-detail code {
+  color: var(--icm-text-muted);
+  font-size: 12px;
+}
+.gallery-measurement-detail a {
+  color: inherit;
+  justify-self: start;
+  font-weight: 600;
+}

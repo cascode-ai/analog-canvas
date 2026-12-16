@@ -15,6 +15,10 @@ import {
   type MouseEvent,
 } from "react";
 import { flushSync } from "react-dom";
+import {
+  GalleryMeasurement,
+  useOpenedMeasurement,
+} from "./gallery-measurement";
 import { TilePreview } from "./tile-preview";
 import { GalleryVerifiedBadge } from "./gallery-verified-badge";
 import { pushReadingEntry, type CloseReading } from "./gallery-reading-entry";
@@ -185,7 +189,7 @@ function cardTags(name: string, tags: string[]): string[] {
 const sourceLabels = {
   target: "Design target",
   measured: "Simulated",
-  author: "Author-reported",
+  author: "From description",
 } as const;
 
 interface GalleryWallTileProps {
@@ -263,6 +267,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   } = props;
   // This is the card opened over the wall, not the wall's own.
   const enlarged = closeReading !== undefined;
+  const openedMeasurement = useOpenedMeasurement(enlarged ? entry : undefined);
   const pinned = pendingPresentation?.pinned ?? !!entry.pinnedAt;
   const highlighted = pendingPresentation?.highlighted ?? !!entry.highlighted;
   const verified = pendingPresentation?.verified ?? !!entry.verified;
@@ -491,7 +496,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
               AI
             </span>
           ) : null}
-          {entry.simVerified ? (
+          {(enlarged ? openedMeasurement?.simVerified : entry.simVerified) ? (
             <span
               className="gallery-tile-mark gallery-tile-sim"
               data-testid={`gallery-sim-${entry.id}`}
@@ -636,7 +641,13 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             </>
           ) : null}
         </span>
-        {entry.card && (
+        {openedMeasurement ? (
+          <GalleryMeasurement data={openedMeasurement} />
+        ) : null}
+        {enlarged && entry.card?.feature && (
+          <span className="gallery-tile-facts">{entry.card.feature}</span>
+        )}
+        {!enlarged && entry.card && (
           <span className="gallery-tile-facts">
             {entry.card.metrics.length > 0 && (
               <span className="gallery-tile-metrics">

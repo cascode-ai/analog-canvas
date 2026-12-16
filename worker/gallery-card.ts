@@ -19,6 +19,7 @@ import {
 } from "@icm/simulation-service";
 
 import {
+  drawnSettings,
   measurementDirectives,
   measurementPoints,
 } from "./gallery-card-conditions";
@@ -103,17 +104,18 @@ function testbenchReadings(
     "name" | "value" | "unit" | "provenance"
   >[],
   profile?: string,
+  includeSettings = false,
 ): GallerySimulationReading[] {
   if (!specs.length) return [];
   const config = readSimulationExperimentConfig(folder);
   const environment = config.ok ? config.config.environment : undefined;
-  const boundRoots = folder.input.circuitBindings
-    .filter(
-      (binding) =>
-        graph.paths.includes(binding.path) ||
-        graph.includes.some((edge) => edge.target === binding.path),
-    )
-    .map((binding) => binding.documentId);
+  const reachable = folder.input.circuitBindings.filter(
+    (binding) =>
+      graph.paths.includes(binding.path) ||
+      graph.includes.some((edge) => edge.target === binding.path),
+  );
+  const settings = includeSettings ? drawnSettings(project, reachable) : [];
+  const boundRoots = reachable.map((binding) => binding.documentId);
   const roots = [...new Set(boundRoots)];
   const top = project.topDocumentId;
   const promptRoots = roots.includes(top)
@@ -144,7 +146,11 @@ function testbenchReadings(
       analysis: point ? analyses.indexOf(point.analysis) : undefined,
       measurement: directives.get(key),
       sample: point?.sample,
-      conditions: [...(pdk ? [pdk] : []), ...(point?.conditions ?? [])],
+      conditions: [
+        ...(pdk ? [pdk] : []),
+        ...(point?.conditions ?? []),
+        ...(point?.analysis.kind === "ac" ? settings : []),
+      ],
       provenance,
     };
   });
@@ -186,6 +192,7 @@ export function simulationCardFromReadings(
 export function simulationCardEvidence(
   project: CircuitProject,
   check: SimulationCheck | null,
+  includeReports = false,
 ): GallerySimulationReading[] {
   const readings: GallerySimulationReading[] = [];
   for (const [index, folder] of project.simulationFolders.entries()) {
@@ -209,9 +216,14 @@ export function simulationCardEvidence(
       ),
     );
     const run =
-      check?.rule === SIMULATION_CHECK_RULE_VERSION
-        ? check.folders?.[index]
-        : undefined;
+      includeReports && check?.origin === "author"
+        ? check.folderId === folder.id && check.inputRevision
+          ? check.folders[0]
+          : undefined
+        : check?.rule === SIMULATION_CHECK_RULE_VERSION ||
+            (includeReports && check?.applicability === "reassessed")
+          ? check.folders?.[index]
+          : undefined;
     if (
       run &&
       run.name === simulationCheckFolderName(folder.name) &&
@@ -240,6 +252,7 @@ export function simulationCardEvidence(
               : [],
           ),
           run.profileId,
+          includeReports,
         ),
       );
     }
@@ -269,6 +282,8 @@ export function simulationCardEvidence(
               ]
             : [],
         ),
+        undefined,
+        includeReports,
       ),
     );
   }

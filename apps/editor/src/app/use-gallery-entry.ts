@@ -70,6 +70,8 @@ function forgetNewProjectRequest(): void {
 
 /** Opens what the window's link asks for, once, as the editor boots. */
 export function useBootLink({
+  project,
+  showTest,
   initialGalleryEntryId,
   restoredWorkspace,
   capabilities,
@@ -83,6 +85,8 @@ export function useBootLink({
   openCloudProjectById,
   openGalleryEntryById,
 }: {
+  project: CircuitProject;
+  showTest: (folderId: string) => void;
   initialGalleryEntryId: string | null;
   restoredWorkspace: ProjectWorkspace | null;
   capabilities: EditorServices["capabilities"];
@@ -127,6 +131,18 @@ export function useBootLink({
   );
 
   // boot Project only; ordinary sessions never re-run these.
+  const [pendingTest, setPendingTest] = useState<{
+    projectId: string;
+    folderId: string;
+  }>();
+  useEffect(() => {
+    if (pendingTest && project.id === pendingTest.projectId) {
+      setPendingTest(undefined);
+      if (project.simulationFolders.some((f) => f.id === pendingTest.folderId))
+        showTest(pendingTest.folderId);
+      else setStatus("The saved test is missing.");
+    }
+  }, [pendingTest, project, showTest, setStatus]);
   const bootTargetHandled = useRef(false);
   useEffect(() => {
     if (
@@ -170,9 +186,15 @@ export function useBootLink({
     const branchId = branchParams.get("branch");
     const revision = branchParams.get("revision");
     const sharedId = branchParams.get("branchTests");
+    const test =
+      sharedId &&
+      (branchParams.has("folderId") || branchParams.has("binding") || revision);
     if ((branchId && revision) || sharedId) {
-      const opening =
-        branchId && revision
+      const opening = test
+        ? import("../components/gallery-version-project").then(
+            ({ branchPublicTest }) => branchPublicTest(sharedId!, branchParams),
+          )
+        : branchId && revision
           ? loadBranch(branchId, revision)
           : import("../components/gallery-version-project").then(
               ({ branchSharedProject }) => branchSharedProject(sharedId!),
@@ -189,6 +211,14 @@ export function useBootLink({
           );
           if (!opened) return;
           window.history.replaceState(null, "", "/editor");
+          if (test) {
+            setPendingTest({
+              projectId: branch.id,
+              folderId: branchParams.get("folderId")!,
+            });
+            setStatus("Independent copy opened");
+            return;
+          }
           setStatus(
             sharedId
               ? branch.simulationFolders.length

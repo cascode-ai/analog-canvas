@@ -1,5 +1,7 @@
+import { publicMeasurement } from "./gallery-measurement";
 import { ProjectInputIdentity } from "@icm/simulation-service";
-import { parseProject } from "@icm/project-protocol";
+import ota from "../apps/editor/src/examples/five-transistor-ota-sky130.icproj.json";
+import { serializeProject, parseProject } from "@icm/project-protocol";
 import { withTestDedication } from "./gallery.test-support";
 // The Owner records Sim runs. The current publication controls who reads them.
 
@@ -532,6 +534,17 @@ describe("simulation checks", () => {
       { label: "Gain", value: "55 dB", conditions: ["VDD 1.0 V"] },
       { label: "PM", value: "80°", conditions: ["VDD 1.8 V"] },
     ]);
+    const prose = await (
+      await call(
+        env,
+        new Request(ORIGIN + "/api/gallery/" + id + "?publicCard=1"),
+      )
+    ).json();
+    expect(prose.measurement.readings).toEqual([
+      { label: "Gain", value: "55 dB", conditions: ["VDD 1.0 V"] },
+    ]);
+    expect(prose.measurement.source).toBe("From description");
+    expect(prose.measurement).not.toHaveProperty("status");
     const bound = "With 10 pF of load, gain ≥ 91 dB.";
     expect(
       await publish(bound, {
@@ -673,6 +686,20 @@ describe("simulation checks", () => {
       metrics: ["Midpoint @ 1 V 0.61 V"],
       conditions: expect.arrayContaining(["SKY130", "V1 sweep 0–1 V"]),
     });
+    const detail = await (
+      await call(
+        env,
+        new Request(ORIGIN + "/api/gallery/" + id + "?publicCard=1"),
+      )
+    ).json();
+    expect(detail).toMatchObject({
+      measurement: {
+        source: "Simulated",
+        status: "fail",
+        readings: [{ actual: 0.61, judgment: "failed" }],
+      },
+    });
+    expect(detail.entry).not.toHaveProperty("simVerified");
     const save = async (spec: string, publicSimulation = true) =>
       expect(
         (
@@ -792,6 +819,115 @@ function localPass(digests: {
   };
 }
 
+it("prefers a failed OTA corner to the same passing metric", () => {
+  const project = parseProject(JSON.stringify(ota));
+  project.simulationFolders = project.simulationFolders.filter((f) =>
+    ["AC response (TT)", "AC response (FF)"].includes(f.name),
+  );
+  const folders = project.simulationFolders.map((f, index) => {
+    const deck = f.input.files.find((file) => file.path === f.input.entry)!;
+    deck.text = deck.text.replace(
+      ".control",
+      '* @spec measure_ac_gain_1k > 40 unit=dB label="Gain"\n.control',
+    );
+    return {
+      name: f.name,
+      status: index ? ("fail" as const) : ("pass" as const),
+      specs: [
+        {
+          name: "measure_ac_gain_1k",
+          expected: "> 40",
+          value: index ? 37 : 42,
+          unit: "dB",
+          judgment: index ? "failed" : "pass",
+        },
+      ],
+    };
+  });
+  const measurement = publicMeasurement(
+    { publicSimulation: true },
+    serializeProject(project),
+    {
+      folders,
+      status: "fail",
+      rule: 1,
+      origin: "local",
+      simulator: null,
+      checkedAt: "2026-12-01T00:00:00Z",
+    },
+  );
+  expect(measurement).toMatchObject({
+    folderName: "AC response (FF)",
+    conditions: expect.arrayContaining(["FF"]),
+    readings: [{ actual: 37, judgment: "failed" }],
+  });
+});
+it("reports only the selected OTA experiment and its drawn load", async () => {
+  const env = environment();
+  const project = parseProject(JSON.stringify(ota));
+  for (const load of ["1p", "2p"]) {
+    const cl = project.documents
+      .find((d) => d.id === project.topDocumentId)!
+      .instances.find((i) => i.reference === "CL")!;
+    cl.netlist!.parameters.value = load;
+    const folder = project.simulationFolders.find(
+      (f) => f.name === "AC response (TT)",
+    )!;
+    const deck = folder.input.files.find(
+      (file) => file.path === folder.input.entry,
+    )!;
+    if (load === "1p")
+      deck.text = deck.text.replace(
+        ".control",
+        [
+          '* @spec measure_ac_gain_1k > 40 unit=dB label="Gain"',
+          '* @spec measure_ac_ugf > 1e6 unit=Hz label="UGF"',
+          ".control",
+        ].join("\n"),
+      );
+    const id = await submitOne(env, "OTA " + load, {
+      text: serializeProject(project),
+      publicSimulation: true,
+    });
+    const result = await call(
+      env,
+      new Request(ORIGIN + "/api/gallery/" + id + "?publicCard=1"),
+    );
+    expect(await result.json()).toMatchObject({
+      measurement: {
+        source: "Design target",
+        folderId: folder.id,
+        conditions: expect.arrayContaining([
+          "CL " + load[0] + " pF",
+          "VDD 1.8 V",
+          "IBIAS 15 µA",
+          "27 °C",
+        ]),
+        readings: [{ name: "measure_ac_gain_1k" }, { name: "measure_ac_ugf" }],
+      },
+    });
+  }
+  const folder = project.simulationFolders.find(
+    (f) => f.name === "AC response (TT)",
+  )!;
+  const bound = folder.input.circuitBindings[0]!;
+  folder.input.circuitBindings.push({
+    ...bound,
+    id: "unused",
+    path: "unused.spice",
+  });
+  bound.emission = "subcircuit";
+  const id = await submitOne(env, "Only definitions", {
+    text: serializeProject(project),
+    publicSimulation: true,
+  });
+  const response = await call(
+    env,
+    new Request(ORIGIN + "/api/gallery/" + id + "?publicCard=1"),
+  );
+  const detail = await response.json();
+  expect(detail.measurement.conditions).not.toContain("CL 2 pF");
+});
 describe("local simulation checks", () => {
   /** An entry with a testbench, and the Owner's token for a script. */
   async function setUp() {
@@ -1090,7 +1226,34 @@ describe("local simulation checks", () => {
         ],
       },
     });
+    const card = async () =>
+      (
+        await call(
+          env,
+          new Request(ORIGIN + "/api/gallery/" + id + "?publicCard=1", {
+            headers: { Cookie: maker },
+          }),
+        )
+      ).json();
+    expect(await card()).toMatchObject({
+      measurement: {
+        source: "Author report",
+        folderId,
+        readings: [
+          {
+            name: "vmid",
+            actual: 0.5,
+            judgment: "pass",
+            revised: { judgment: "failed" },
+          },
+        ],
+      },
+    });
     expect((await revise(false)).status).toBe(200);
+    const privateCard = await card();
+    expect(privateCard).not.toHaveProperty("measurement");
+    expect(privateCard).not.toHaveProperty("simulationCheck");
+    expect(JSON.stringify(privateCard)).not.toContain("vmid");
     expect((await checkOf(env, id)).status).toBe(404);
   });
   it("record the Owner's verdict, by token or same-origin session, with the publication choice", async () => {

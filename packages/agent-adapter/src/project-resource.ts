@@ -185,6 +185,7 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
     }),
     ProjectRequestBaseSchema.extend({
       operation: z.literal("read-gallery-entry"),
+      publicCard: z.boolean().optional(),
       includeLineage: z.boolean().optional(),
       includeSimulation: z.boolean().optional(),
       includeRights: z.boolean().optional(),
@@ -448,6 +449,41 @@ export type AgentGalleryRevision = z.infer<typeof AgentGalleryRevisionSchema>;
 export type AgentGalleryFigure = z.infer<typeof AgentGalleryFigureSchema>;
 
 export const AgentGalleryEntryReadSchema = z.strictObject({
+  measurement: z
+    .object({
+      source: z.enum([
+        "From description",
+        "Design target",
+        "Author report",
+        "Simulated",
+      ]),
+      folderId: z.string().optional(),
+      folderName: z.string().optional(),
+      binding: z.string().optional(),
+      conditions: z.array(z.string()),
+      status: z.string().optional(),
+      checkedAt: z.string().optional(),
+      applicability: z.string().optional(),
+      readings: z
+        .array(
+          z.object({
+            name: z.string().optional(),
+            label: z.string(),
+            value: z.string(),
+            conditions: z.array(z.string()).optional(),
+            method: z.string().optional(),
+            unit: z.string().optional(),
+            actual: z.number().nullable().optional(),
+            expected: z.string().optional(),
+            judgment: z.string().optional(),
+            revised: z
+              .object({ expected: z.string(), judgment: z.string() })
+              .optional(),
+          }),
+        )
+        .min(1),
+    })
+    .optional(),
   simulationCheck: z
     .object({
       applicability: z.enum(["equivalent", "reassessed"]).optional(),
