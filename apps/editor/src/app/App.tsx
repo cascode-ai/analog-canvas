@@ -19,11 +19,7 @@ import {
 import { buildProjectHierarchy, reconcileHierarchyPath } from "@icm/derived";
 import { evaluateSubmissionGates, instanceGroupDisplay } from "@icm/derived";
 import { collapsedArrayReference, rotateOrientation } from "@icm/model";
-import {
-  canCreateInstanceArray,
-  instanceArrayRange,
-  planCreateInstanceArray,
-} from "@icm/edit-engine";
+import { canCreateInstanceArray } from "@icm/edit-engine";
 import { planInstanceGroupView } from "../features/instance-groups/instance-group-edits";
 import { NewCellDialog } from "../features/hierarchy/new-cell-dialog";
 import { ReplaceCellDialog } from "../features/hierarchy/replace-cell-dialog";
@@ -84,10 +80,8 @@ import {
   instanceValueAnnotation,
   planSetVddConnectionMode,
   supplyConnectionMode,
-  planRenameCellTerminal,
   planAngledWireRepairs,
   selectableGenericModel,
-  type ProjectStructureEdit,
   type SchematicEdit,
   type WireSource,
 } from "@icm/edit-engine";
@@ -103,7 +97,6 @@ import {
   diagnosticPresentationGroup,
   runErcChecks,
   resolveDraftingObjectGeometry,
-  displayableInstanceValue,
   instanceCarriesReference,
   instanceSupportsValueAnnotation,
   resolveMosBulkExportConnection,
@@ -223,7 +216,6 @@ import {
   useEditorServices,
   type EditorServices,
 } from "../services/editor-services";
-import { normalizedStyleOverrides } from "../features/editor-shell/style-knobs";
 import {
   DOCUMENT_FONT_LABELS,
   documentTextFaceForFont,
@@ -394,13 +386,11 @@ import type {
   PendingComponentPlacement,
 } from "../interaction/interaction-state";
 import { resolveTextEditingTarget } from "../features/text-editing/text-editing";
-import { planMosBulkDefaultUpdate } from "../features/component-insert/mos-bulk-defaults";
 import {
   logicalNetChoiceForNet,
   logicalNetChoices,
   logicalSupplyNetChoice,
 } from "../features/logical-net-choices";
-import { mosBulkDefaultNetIdFromCode } from "../features/editor-shell/document-settings-code";
 import {
   mosBodyNetChoice,
   mosBodyNetSummary,
@@ -440,26 +430,16 @@ import { deferFocus } from "../interaction/deferred-focus";
 import { createPropertyEditPlanner } from "../features/properties/property-edit-planner";
 import { instanceParameterVisibility } from "@icm/edit-engine";
 import { createSelectionPropertyCommands } from "../features/properties/selection-property-commands";
-import {
-  groupVisibilityTargets,
-  planGroupPropertyCodeEdits,
-} from "../features/properties/group-property-code-edits";
-import { planPropertyApply } from "../features/properties/property-apply-plan";
 import { switchControlOf } from "../features/properties/switch-control";
+import { drawingPropertyEdits } from "../features/properties/batch-property-apply";
 import {
-  groupBatchName,
-  groupRenames,
-  mergeRenamePlans,
-} from "../features/properties/group-renames";
-import {
-  groupNamingStatus,
-  planGroupNaming,
-} from "../features/properties/group-naming";
-import { instanceDisplayEdits } from "../features/instance-display/instance-display-edits";
-import {
-  batchAnnotationEdits,
-  drawingPropertyEdits,
-} from "../features/properties/batch-property-apply";
+  applyAnnotationTextFromDock,
+  applyComponentPropertiesFromDock,
+  applyDocumentSettingsFromDock,
+  applyGroupPropertiesFromDock,
+  renameInstanceReferenceFromDock,
+  renameNetLabelFromDock,
+} from "./properties-dock-apply";
 import type { ComponentPropertyCodeValue } from "../features/properties/component-property-code";
 import type { GroupPropertyCodeValue } from "../features/properties/group-property-code";
 import { readSelectionGroupProperties } from "../features/properties/selection-group-properties";
@@ -7133,119 +7113,30 @@ function WorkspaceEditor({
                         drawAngle: drawAngleMode,
                         scrollBehavior: wheelBehavior,
                       },
-                      onApply: (value, current, applyLabelSubscriptCase) => {
-                        const edits: SchematicEdit[] = [];
-                        const appearanceChanged =
-                          JSON.stringify(value.appearance) !==
-                          JSON.stringify(current.appearance);
-                        if (
-                          appearanceChanged ||
-                          value.font !== current.font ||
-                          value.crossings !== current.crossings
-                        ) {
-                          edits.push({
-                            kind: "set_presentation_style",
-                            styleProfileId:
-                              document.presentation.styleProfileId,
-                            ...(appearanceChanged
-                              ? {
-                                  styleOverrides: normalizedStyleOverrides(
-                                    value.appearance,
-                                  ),
-                                }
-                              : {}),
-                            ...(value.font !== current.font
-                              ? {
-                                  textFace: documentTextFaceForFont(value.font),
-                                }
-                              : {}),
-                            ...(value.crossings !== current.crossings
-                              ? {
-                                  crossingStyle:
-                                    value.crossings === "hop" ? "hop" : null,
-                                }
-                              : {}),
-                          });
-                        }
-                        if (
-                          value.bulkDefaults.nmos !== current.bulkDefaults.nmos
-                        )
-                          edits.push(
-                            ...planMosBulkDefaultUpdate(
-                              project,
-                              document,
-                              "nmos",
-                              mosBulkDefaultNetIdFromCode(
-                                document,
-                                "nmos",
-                                value.bulkDefaults.nmos,
-                              ),
-                            ),
-                          );
-                        if (
-                          value.bulkDefaults.pmos !== current.bulkDefaults.pmos
-                        )
-                          edits.push(
-                            ...planMosBulkDefaultUpdate(
-                              project,
-                              document,
-                              "pmos",
-                              mosBulkDefaultNetIdFromCode(
-                                document,
-                                "pmos",
-                                value.bulkDefaults.pmos,
-                              ),
-                            ),
-                          );
-                        if (
-                          JSON.stringify(value.labels) !==
-                          JSON.stringify(current.labels)
-                        ) {
-                          try {
-                            commitProjectStructure(
-                              applyLabelSubscriptCase(
-                                project,
-                                document.id,
-                                value.labels.subscript_case,
-                                resolver,
-                                edits,
-                                value.labels.subscript_italic,
-                                {
-                                  underscoreSubscript:
-                                    value.labels.underscore_subscript,
-                                  subscriptAfterFirst:
-                                    value.labels.subscript_after_first,
-                                  firstLetterItalic:
-                                    value.labels.first_letter_italic,
-                                },
-                              ),
-                              document.id,
-                            );
-                          } catch (error) {
-                            const message =
-                              error instanceof Error
-                                ? error.message
-                                : "Could not rename labels";
-                            setStatus(message);
-                            return { ok: false as const, message };
-                          }
-                        } else if (edits.length > 0 && !transact(edits).ok) {
-                          return {
-                            ok: false as const,
-                            message: "Properties code was rejected",
-                          };
-                        }
-                        if (value.canvas.showGrid !== gridDotsVisible)
-                          setGridDotsVisible(value.canvas.showGrid);
-                        if (value.canvas.annotationGrid !== annotationGrid)
-                          setAnnotationGrid(value.canvas.annotationGrid);
-                        if (value.canvas.drawAngle !== drawAngleMode)
-                          setDrawAngleMode(value.canvas.drawAngle);
-                        if (value.canvas.scrollBehavior !== wheelBehavior)
-                          setWheelBehavior(value.canvas.scrollBehavior);
-                        setStatus("Updated Properties code");
-                        return { ok: true as const };
-                      },
+                      onApply: (value, current, applyLabelSubscriptCase) =>
+                        applyDocumentSettingsFromDock(
+                          {
+                            project,
+                            document,
+                            resolver,
+                            canvas: {
+                              showGrid: gridDotsVisible,
+                              annotationGrid,
+                              drawAngle: drawAngleMode,
+                              scrollBehavior: wheelBehavior,
+                            },
+                            setGridDotsVisible,
+                            setAnnotationGrid,
+                            setDrawAngleMode,
+                            setWheelBehavior,
+                            commitProjectStructure,
+                            transact,
+                            setStatus,
+                          },
+                          value,
+                          current,
+                          applyLabelSubscriptCase,
+                        ),
                     }
                   : null
               }
@@ -7324,201 +7215,26 @@ function WorkspaceEditor({
                 revision: document.revision,
                 defaultForeground: styleProfile.foreground,
                 context: selectedGroupContext,
-                onApply: (value: GroupPropertyCodeValue) => {
-                  const edits = planGroupPropertyCodeEdits(
-                    selectedGroupInstances,
-                    value,
-                    selectedGroupContext,
-                  );
-                  // A shared switch turns every component; a dictionary
-                  // turns each one by its own entry.
-                  const labels = groupVisibilityTargets(
-                    value.display.visualAnnotation,
-                    selectedGroupReferenceVisibility,
-                    selectedIds,
-                    selectedGroupContext.items,
-                    (item) => item.reference,
-                  );
-                  if (labels.show.length > 0)
-                    edits.push(
-                      ...referenceLabelVisibilityEdits(labels.show, true),
-                    );
-                  if (labels.hide.length > 0)
-                    edits.push(
-                      ...referenceLabelVisibilityEdits(labels.hide, false),
-                    );
-                  const values = groupVisibilityTargets(
-                    value.display.value,
-                    selectedGroupValueVisibility,
-                    selectedGroupValueInstances.map((instance) => instance.id),
-                    selectedGroupContext.items,
-                    (item) => item.value,
-                  );
-                  if (values.show.length > 0 || values.hide.length > 0) {
-                    // Display creation must see parameter changes in this same
-                    // transaction, including components that had no value yet.
-                    const patches = new Map(
-                      edits.flatMap((edit) =>
-                        edit.kind === "patch_instance_netlist_parameters"
-                          ? [[edit.instanceId, edit.set ?? {}] as const]
-                          : [],
-                      ),
-                    );
-                    const candidateDocument = {
-                      ...document,
-                      instances: document.instances.map((instance) => {
-                        const set = patches.get(instance.id);
-                        return set && instance.netlist
-                          ? {
-                              ...instance,
-                              netlist: {
-                                ...instance.netlist,
-                                parameters: {
-                                  ...instance.netlist.parameters,
-                                  ...set,
-                                },
-                              },
-                            }
-                          : instance;
-                      }),
-                    };
-                    if (
-                      candidateDocument.instances.some(
-                        (instance) =>
-                          values.show.includes(instance.id) &&
-                          instanceSupportsValueAnnotation(instance, resolver) &&
-                          displayableInstanceValue(instance, resolver).kind !==
-                            "displayable",
-                      )
-                    )
-                      return {
-                        ok: false,
-                        message:
-                          "Set valid component values before enabling their display",
-                      };
-                    if (values.show.length > 0)
-                      edits.push(
-                        ...valueVisibilityEdits(
-                          candidateDocument,
-                          values.show,
-                          true,
-                        ),
-                      );
-                    if (values.hide.length > 0)
-                      edits.push(
-                        ...valueVisibilityEdits(
-                          candidateDocument,
-                          values.hide,
-                          false,
-                        ),
-                      );
-                  }
-                  // A name entry changed renames that component: a Pin
-                  // through its Cell interface, any other part through its
-                  // Reference.
-                  const renamePlan = groupRenames(value, selectedGroupContext);
-                  if (!renamePlan.ok)
-                    return { ok: false, message: renamePlan.message };
-                  const pinPlans: ProjectStructureEdit[][] = [];
-                  for (const rename of renamePlan.renames) {
-                    const terminal = document.netlist?.terminals.find(
-                      (candidate) =>
-                        candidate.interfaceInstanceIds.includes(
-                          rename.instanceId,
-                        ),
-                    );
-                    if (terminal)
-                      pinPlans.push(
-                        planRenameCellTerminal(
-                          project,
-                          document.id,
-                          terminal.id,
-                          rename.name,
-                          { mergeExistingPort: true },
-                        ),
-                      );
-                    else
-                      edits.push({
-                        kind: "set_instance_reference",
-                        instanceId: rename.instanceId,
-                        reference: rename.name,
-                      });
-                  }
-                  // One name for them all: the part that has it, or the one
-                  // selected first that can take it, carries it; the others
-                  // show it as a display alias.
-                  const batchName = groupBatchName(value);
-                  let namingStatus: string | null = null;
-                  if (batchName !== null) {
-                    const naming = planGroupNaming({
+                onApply: (value: GroupPropertyCodeValue) =>
+                  applyGroupPropertiesFromDock(
+                    {
                       project,
                       document,
                       resolver,
-                      instanceIds: selectedIds,
-                      name: batchName,
-                      labelFor: instanceLabelAnnotationFor,
-                      newLabelFor: (source, instanceId) =>
-                        instanceDisplayEdits(source, resolver, [instanceId], {
-                          showReference: true,
-                        }).flatMap((edit) =>
-                          edit.kind === "upsert_schematic_annotation"
-                            ? [edit.annotation]
-                            : [],
-                        )[0],
-                    });
-                    if (!naming.ok)
-                      return { ok: false, message: naming.message };
-                    edits.push(...naming.edits);
-                    if (naming.structure.length > 0)
-                      pinPlans.push(naming.structure);
-                    if (naming.edits.length > 0 || naming.structure.length > 0)
-                      namingStatus = groupNamingStatus(batchName, naming);
-                  }
-                  const structureEdits = pinPlans.length
-                    ? mergeRenamePlans(pinPlans)
-                    : [];
-                  if (!structureEdits)
-                    return {
-                      ok: false,
-                      message: "Rename these Pins one at a time",
-                    };
-                  if (edits.length === 0 && structureEdits.length === 0)
-                    return { ok: true };
-                  let applied: boolean;
-                  if (structureEdits.length > 0) {
-                    // One project transaction and one undo step, as for a
-                    // single component.
-                    const documentEdit = structureEdits.find(
-                      (edit) =>
-                        edit.kind === "transact_document" &&
-                        edit.documentId === document.id,
-                    );
-                    if (documentEdit?.kind === "transact_document")
-                      documentEdit.edits.push(...edits);
-                    else if (edits.length)
-                      structureEdits.push({
-                        kind: "transact_document",
-                        documentId: document.id,
-                        expectedRevision: document.revision,
-                        edits,
-                      });
-                    applied = commitStructure(
-                      "apply-group-property-code",
-                      structureEdits,
-                    );
-                  } else applied = transact(edits).ok;
-                  if (applied) {
-                    setStatus(
-                      namingStatus ??
-                        `Updated shared properties on ${selectedIds.length} components`,
-                    );
-                    return { ok: true };
-                  }
-                  return {
-                    ok: false,
-                    message: "Could not update the selected components",
-                  };
-                },
+                      selectedIds,
+                      selectedGroupInstances,
+                      selectedGroupReferenceVisibility,
+                      selectedGroupValueInstances,
+                      selectedGroupValueVisibility,
+                      selectedGroupContext,
+                      referenceLabelVisibilityEdits,
+                      valueVisibilityEdits,
+                      commitStructure,
+                      transact,
+                      setStatus,
+                    },
+                    value,
+                  ),
               }}
               {...(selectedInstanceGroup && selectedInstance
                 ? {
@@ -7798,83 +7514,23 @@ function WorkspaceEditor({
                         onApply: (
                           value: ComponentPropertyCodeValue,
                           explicitlySetParameters: readonly string[],
-                        ) => {
-                          try {
-                            const plan = planPropertyApply(
-                              {
-                                project,
-                                document,
-                                resolver,
-                                instance: selectedInstance,
-                                currentTarget: codeModelTarget,
-                                modelProfile: netlistPreferences.profile,
-                                explicitlySetParameters,
-                              },
-                              value,
-                            );
-                            if (plan.kind === "rejected")
-                              return {
-                                ok: false as const,
-                                ...plan,
-                              };
-                            if (plan.kind === "unchanged") {
-                              setStatus(
-                                `Canvas properties for ${selectedInstance.reference ?? selectedInstance.id} are already up to date`,
-                              );
-                              return { ok: true as const };
-                            }
-                            const applied =
-                              plan.kind === "structure"
-                                ? commitStructure(
-                                    "apply-component-property-code",
-                                    plan.structureEdits,
-                                  )
-                                : plan.kind === "connectivity"
-                                  ? (transactConnectivity(
-                                      plan.intent,
-                                      plan.edits,
-                                      {
-                                        expectedElectricalEffect:
-                                          plan.expectedElectricalEffect,
-                                      },
-                                    )?.ok ?? false)
-                                  : transact(plan.edits).ok;
-                            if (!applied) {
-                              return {
-                                ok: false as const,
-                                message:
-                                  "Canvas property code was rejected; see the status bar",
-                              };
-                            }
-                            // A rename in the code is the name to report.
-                            const renamed =
-                              plan.kind === "structure"
-                                ? undefined
-                                : plan.edits.find(
-                                    (edit) =>
-                                      edit.kind === "set_instance_reference",
-                                  );
-                            setStatus(
-                              plan.kind === "structure" && plan.modelMessage
-                                ? plan.modelMessage
-                                : `Applied Canvas property code to ${
-                                    renamed?.kind === "set_instance_reference"
-                                      ? renamed.reference
-                                      : (selectedInstance.reference ??
-                                        selectedInstance.id)
-                                  }`,
-                            );
-                            return { ok: true as const };
-                          } catch (error) {
-                            return {
-                              ok: false as const,
-                              message:
-                                error instanceof Error
-                                  ? error.message
-                                  : "Could not apply component properties",
-                            };
-                          }
-                        },
+                        ) =>
+                          applyComponentPropertiesFromDock(
+                            {
+                              project,
+                              document,
+                              resolver,
+                              instance: selectedInstance,
+                              currentTarget: codeModelTarget,
+                              modelProfile: netlistPreferences.profile,
+                              commitStructure,
+                              transactConnectivity,
+                              transact,
+                              setStatus,
+                            },
+                            value,
+                            explicitlySetParameters,
+                          ),
                       },
                       onOpenModel: selectedExternalSubcircuit
                         ? () => {
@@ -8078,71 +7734,34 @@ function WorkspaceEditor({
                       document,
                       resolver,
                       inheritedColor: selectedAnnotationInheritedTextColor,
-                      onApply: (annotation) => {
-                        // An edit made for one of several selected labels is
-                        // made for all of them.
-                        const batch = batchAnnotationEdits(
-                          document,
-                          selectedAnnotation,
+                      onApply: (annotation) =>
+                        applyAnnotationTextFromDock(
+                          {
+                            document,
+                            selectedAnnotation,
+                            selectedAnnotationIds:
+                              visualSelection.annotationIds,
+                            transact,
+                            setStatus,
+                          },
                           annotation,
-                          visualSelection.annotationIds,
-                        );
-                        const result = transact([
-                          { kind: "upsert_schematic_annotation", annotation },
-                          ...batch,
-                        ]);
-                        if (result.ok)
-                          setStatus(
-                            batch.length > 0
-                              ? `Updated ${batch.length + 1} labels`
-                              : "Updated annotation properties",
-                          );
-                        return result;
-                      },
+                        ),
                       ...(selectedAnnotation.binding?.kind ===
                       "instance-reference"
                         ? {
                             onRename: (
                               name: string,
                               annotation: typeof selectedAnnotation,
-                            ) => {
-                              const binding = annotation.binding;
-                              if (binding?.kind !== "instance-reference")
-                                return { ok: false };
-                              try {
-                                const range = instanceArrayRange(name);
-                                const edits: SchematicEdit[] = range
-                                  ? planCreateInstanceArray(
-                                      document,
-                                      binding.instanceId,
-                                      range,
-                                    )
-                                  : [
-                                      {
-                                        kind: "set_instance_reference",
-                                        instanceId: binding.instanceId,
-                                        reference: name,
-                                      },
-                                    ];
-                                if (
-                                  JSON.stringify(annotation) !==
-                                  JSON.stringify(selectedAnnotation)
-                                )
-                                  edits.unshift({
-                                    kind: "upsert_schematic_annotation",
-                                    annotation,
-                                  });
-                                return transact(edits);
-                              } catch (error) {
-                                return {
-                                  ok: false,
-                                  message:
-                                    error instanceof Error
-                                      ? error.message
-                                      : String(error),
-                                };
-                              }
-                            },
+                            ) =>
+                              renameInstanceReferenceFromDock(
+                                {
+                                  document,
+                                  selectedAnnotation,
+                                  transact,
+                                },
+                                name,
+                                annotation,
+                              ),
                           }
                         : {}),
                       // A Net Label's name renames its Net in its code too,
@@ -8150,31 +7769,18 @@ function WorkspaceEditor({
                       ...(selectedAnnotation.kind === "net-label" &&
                       selectedAnnotation.binding?.kind === "net-name"
                         ? {
-                            onRename: (name: string) => {
-                              const anchor = selectedAnnotation.anchor;
-                              const route =
-                                anchor.kind === "route"
-                                  ? document.routes.find(
-                                      (item) => item.id === anchor.routeId,
-                                    )
-                                  : undefined;
-                              const edits = route
-                                ? netLabelEditsForRoute(route, name)
-                                : netNameEditsForAnnotation(
-                                    selectedAnnotation,
-                                    name,
-                                  );
-                              if (!edits)
-                                return {
-                                  ok: false,
-                                  message: `Could not rename this label to ${name}`,
-                                };
-                              if (!edits.length) return { ok: true };
-                              const result = transact(edits);
-                              if (result.ok)
-                                setStatus(`Renamed the Net to ${name}`);
-                              return result;
-                            },
+                            onRename: (name: string) =>
+                              renameNetLabelFromDock(
+                                {
+                                  document,
+                                  selectedAnnotation,
+                                  netLabelEditsForRoute,
+                                  netNameEditsForAnnotation,
+                                  transact,
+                                  setStatus,
+                                },
+                                name,
+                              ),
                           }
                         : {}),
                     }
