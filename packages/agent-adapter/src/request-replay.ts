@@ -47,6 +47,7 @@ export function isReadOnlyProjectRequest(
     request.operation === "list-cells" ||
     request.operation === "list-gallery" ||
     request.operation === "read-gallery-entry" ||
+    request.operation === "read-gallery-revision" ||
     request.operation === "read-gallery-entries" ||
     request.operation === "read-gallery-feedback" ||
     request.operation === "read-project-code" ||

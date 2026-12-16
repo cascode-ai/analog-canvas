@@ -31,6 +31,7 @@ import {
 import otaLibrary from "../../../../netlists/native-ota-library/legacy-source.icproj.json";
 import { AI_SEATS } from "../../../../worker/auth";
 import {
+  adminOf,
   editorFetchAs,
   environment,
   rejectOne,
@@ -250,6 +251,72 @@ function galleryService(entries: Record<string, CircuitProject>) {
 }
 
 describe("MCP tools on the live editor", () => {
+  it("reads only the cited Gallery revision and rechecks withdrawal on retry", async () => {
+    const env = environment();
+    const cookie = await adminOf(env);
+    const galleryEntryId = await submitOne(env, "Cited OTA", { cookie });
+    const gallery = editorFetchAs(env, cookie);
+    let stale: unknown;
+    const editor = await connected({
+      projectHost: {
+        fetch: async (input, init) =>
+          stale ? Response.json(stale) : gallery(input, init),
+      },
+    });
+    const read = await editor.tool("gallery_circuits", {
+      action: "read",
+      galleryEntryId,
+      netlistFormat: null,
+    });
+    const revisionId = read.entry.revisionId;
+    const path = "/api/gallery/" + galleryEntryId;
+    const current = await (
+      await gallery(path + "/revisions/" + revisionId)
+    ).json();
+    const target = { galleryEntryId, revisionId };
+    const cited = await editor.tool("gallery_circuits", {
+      action: "cite",
+      ...target,
+    });
+    expect(cited).toMatchObject({ ok: true, ...current, status: "current" });
+    expect(cited.rights).toStrictEqual(current.rights);
+    const request = {
+      apiVersion: AGENT_API_VERSION,
+      requestId: "cite-twice",
+      operation: "read-gallery-revision",
+      ...target,
+    } as const;
+    expect(await editor.client.projectResource(request)).toMatchObject({
+      ok: true,
+      ...current,
+    });
+    expect((await gallery(path + "/recycle", { method: "POST" })).ok).toBe(
+      true,
+    );
+    expect(await editor.client.projectResource(request)).toEqual({
+      ok: true,
+      apiVersion: AGENT_API_VERSION,
+      requestId: "cite-twice",
+      operation: "read-gallery-revision",
+      entryId: galleryEntryId,
+      revisionId,
+      status: "restricted",
+    });
+    for (const inconsistent of [
+      { ...current, status: "pruned" },
+      { ...current, revisionId: "new-revision" },
+      { ...current, rights: { ...current.rights, revision: "different" } },
+    ]) {
+      stale = inconsistent;
+      const reply = await editor.client.projectResource(request);
+      expect(reply).toMatchObject({
+        ok: false,
+        error: { code: "GALLERY_ENTRY_INVALID" },
+      });
+      expect(reply).not.toHaveProperty("projectText");
+    }
+  });
+
   it("inserts a Gallery drawing into the target Cell without opening or replacing a Project", async () => {
     const source = await connected();
     await apply(source, [

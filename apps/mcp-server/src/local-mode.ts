@@ -193,6 +193,7 @@ const WEBSITE_PROJECT_OPERATIONS: ReadonlySet<string> = new Set([
   "import-cell",
   "list-gallery",
   "read-gallery-entry",
+  "read-gallery-revision",
   "read-gallery-entries",
   "insert-gallery-entry",
   "publish-gallery-entry",

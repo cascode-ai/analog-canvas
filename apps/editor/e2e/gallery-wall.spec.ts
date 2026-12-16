@@ -3437,3 +3437,86 @@ test("discards the old reader's tiles when a delayed continuation belongs to the
   await expect(page.getByTestId("gallery-tile-old-0")).toHaveCount(0);
   await expect(page.getByTestId("gallery-tile-wrong-tail")).toHaveCount(0);
 });
+
+test("Cite names the inspected revision and rechecks access on download", async ({
+  page,
+}) => {
+  const revisionId = "ab123456-1111-4111-8111-aaaa12345678";
+  const entryId = ENTRY.id;
+  const path = "/g/g-ring/r/" + revisionId;
+  const citation = {
+    text: "张. OTA. " + revisionId,
+    bibtex: "@misc{ota, title={OTA}}",
+    url: "https://analog-canvas.tokenzhang.com" + path,
+  };
+  await serveWall(page, () => ({
+    entries: [{ ...ENTRY, revisionId }],
+    nextCursor: null,
+  }));
+  let status = "previous";
+  let grant = revisionId;
+  await page.route("**/api/gallery/g-ring/revisions/" + revisionId, (route) =>
+    route.fulfill({
+      json: {
+        entryId,
+        revisionId,
+        status,
+        ...(status === "previous"
+          ? {
+              citation,
+              projectText: "{}",
+              rights: {
+                revision: grant,
+                scope: ["drawing"],
+                mode: "open-circuit",
+                license: "CC0-1.0",
+              },
+            }
+          : {}),
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByTestId("gallery-tile-g-ring").click();
+  await page.getByRole("link", { name: "Cite", exact: true }).click();
+  await expect(page).toHaveURL(path);
+  // Keep the clipboard local to this page, including under parallel workers.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        async write(items: ClipboardItem[]) {
+          const text = await items[0]?.getType("text/plain");
+          document.body.dataset.copied = await text?.text();
+        },
+      },
+    });
+  });
+  for (const [name, value] of Object.entries({
+    "Copy plain text": citation.text,
+    "Copy BibTeX": citation.bibtex,
+    "Copy link": citation.url,
+  })) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect
+      .poll(() => page.evaluate(() => document.body.dataset.copied))
+      .toBe(value);
+  }
+  grant = "different";
+  await page.reload();
+  await expect(page.getByText(/Could not check this revision/)).toBeVisible();
+  await expect(page.getByText(citation.text)).toHaveCount(0);
+  grant = revisionId;
+  await page.reload();
+  await expect(page.getByText(citation.text)).toBeVisible();
+  status = "restricted";
+  await page.getByRole("button", { name: "Download Project" }).click();
+  await expect(page.getByText(/withdrawn or restricted/i)).toBeVisible();
+  await expect(page.getByText(citation.text)).toHaveCount(0);
+  status = "pruned";
+  await page.reload();
+  await expect(page.getByText(/files are unavailable/i)).toBeVisible();
+  await expect(page.getByText(path)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Download Project" }),
+  ).toHaveCount(0);
+});

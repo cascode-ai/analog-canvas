@@ -1,3 +1,4 @@
+import { readRevision } from "./gallery-citation";
 import { copyEntry } from "./gallery-lineage";
 import { installShelf, shelfLayout } from "./shelf-layout";
 import {
@@ -991,6 +992,13 @@ export class GalleryDO {
         return managedPresentationInStore(this.sql);
       case "catalog":
         return catalog(this.sql);
+      case "read-revision":
+        return readRevision(
+          this.sql,
+          String(body.id),
+          String(body.revisionId),
+          String(body.origin),
+        );
       case "copy-entry":
         return copyEntry(this.sql, body);
       case "entry":

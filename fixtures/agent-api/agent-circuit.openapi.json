@@ -32669,6 +32669,35 @@
               },
               "operation": {
                 "type": "string",
+                "const": "read-gallery-revision"
+              },
+              "galleryEntryId": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema1"
+              },
+              "revisionId": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema1"
+              }
+            },
+            "required": [
+              "apiVersion",
+              "requestId",
+              "operation",
+              "galleryEntryId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema0"
+              },
+              "requestId": {
+                "$ref": "#/components/schemas/agentProjectResourceRequest/$defs/__schema1"
+              },
+              "operation": {
+                "type": "string",
                 "const": "read-gallery-feedback"
               },
               "galleryEntryId": {
@@ -35997,16 +36026,16 @@
                 "const": true
               },
               "simulationCheck": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema146"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
               },
               "entry": {
                 "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema133"
               },
               "projectCode": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema149"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema150"
               },
               "netlist": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema150"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema151"
               },
               "figure": {
                 "type": "object",
@@ -36084,16 +36113,16 @@
                   "type": "object",
                   "properties": {
                     "simulationCheck": {
-                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema146"
+                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
                     },
                     "entry": {
                       "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema133"
                     },
                     "projectCode": {
-                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema149"
+                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema150"
                     },
                     "netlist": {
-                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema150"
+                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema151"
                     }
                   },
                   "required": [
@@ -36227,6 +36256,77 @@
               "ok",
               "galleryEntryId",
               "url"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "apiVersion": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema0"
+              },
+              "requestId": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
+              },
+              "operation": {
+                "type": "string",
+                "const": "read-gallery-revision"
+              },
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "entryId": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
+              },
+              "revisionId": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "current",
+                  "previous",
+                  "pruned",
+                  "unconfirmed",
+                  "restricted"
+                ]
+              },
+              "citation": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "bibtex": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "bibtex",
+                  "url"
+                ],
+                "additionalProperties": false
+              },
+              "rights": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema136"
+              },
+              "projectText": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema150"
+              }
+            },
+            "required": [
+              "apiVersion",
+              "requestId",
+              "operation",
+              "ok",
+              "entryId",
+              "revisionId",
+              "status"
             ],
             "additionalProperties": false
           },
@@ -36473,7 +36573,7 @@
                 "const": true
               },
               "projectCode": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema149"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema150"
               },
               "structureRevision": {
                 "type": "integer",
@@ -36554,7 +36654,7 @@
                 "maximum": 9007199254740991
               },
               "netlist": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema151"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema152"
               },
               "cells": {
                 "type": "array",
@@ -36565,7 +36665,7 @@
                       "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
                     },
                     "format": {
-                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema152"
+                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema153"
                     },
                     "status": {
                       "type": "string",
@@ -36587,7 +36687,7 @@
                     "diagnostics": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema153"
+                        "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema154"
                       }
                     }
                   },
@@ -36672,6 +36772,7 @@
                   "insert-gallery-entry",
                   "publish-gallery-entry",
                   "update-gallery-entry",
+                  "read-gallery-revision",
                   "read-gallery-feedback",
                   "post-gallery-feedback",
                   "read-project-code",
@@ -40076,127 +40177,7 @@
                 }
               },
               "rights": {
-                "type": "object",
-                "properties": {
-                  "revision": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema136"
-                  },
-                  "author": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema137"
-                  },
-                  "scope": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema138"
-                  },
-                  "content": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema139"
-                  },
-                  "terms": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema140"
-                  },
-                  "license": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "date": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema141"
-                  },
-                  "sourceRevision": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema142"
-                  },
-                  "contributors": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema143"
-                  },
-                  "mode": {
-                    "type": "string",
-                    "enum": [
-                      "legacy",
-                      "dataset",
-                      "open-circuit"
-                    ]
-                  },
-                  "originalAuthor": {
-                    "type": "string"
-                  },
-                  "contributions": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema144"
-                    }
-                  },
-                  "drawing": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema144"
-                  },
-                  "details": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema144"
-                  },
-                  "fix": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema144"
-                  },
-                  "testbenches": {
-                    "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema144"
-                  },
-                  "citation": {
-                    "type": "string"
-                  },
-                  "exclusions": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "separate": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "scope": {
-                          "type": "string"
-                        },
-                        "source": {
-                          "type": "string"
-                        },
-                        "terms": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "credit": {
-                          "type": "string"
-                        },
-                        "url": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "scope",
-                        "source",
-                        "terms"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "dataset": {
-                    "type": "string"
-                  },
-                  "source": {
-                    "type": "string"
-                  },
-                  "credit": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "license",
-                  "mode"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema136"
               },
               "id": {
                 "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
@@ -40254,7 +40235,7 @@
                     "maxItems": 3,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                      "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema146"
                     }
                   },
                   "conditions": {
@@ -40311,19 +40292,139 @@
             "type": "string"
           },
           "__schema136": {
-            "type": "string"
+            "type": "object",
+            "properties": {
+              "revision": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema137"
+              },
+              "author": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema138"
+              },
+              "scope": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema139"
+              },
+              "content": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema140"
+              },
+              "terms": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema141"
+              },
+              "license": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "date": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema142"
+              },
+              "sourceRevision": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema143"
+              },
+              "contributors": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema144"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "legacy",
+                  "dataset",
+                  "open-circuit"
+                ]
+              },
+              "originalAuthor": {
+                "type": "string"
+              },
+              "contributions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+                }
+              },
+              "drawing": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+              },
+              "details": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+              },
+              "fix": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+              },
+              "testbenches": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema145"
+              },
+              "citation": {
+                "type": "string"
+              },
+              "exclusions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "separate": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "scope": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "terms": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "credit": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "scope",
+                    "source",
+                    "terms"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "dataset": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "credit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "license",
+              "mode"
+            ],
+            "additionalProperties": false
           },
           "__schema137": {
             "type": "string"
           },
           "__schema138": {
+            "type": "string"
+          },
+          "__schema139": {
             "type": "array",
             "items": {
               "type": "string"
             }
-          },
-          "__schema139": {
-            "type": "string"
           },
           "__schema140": {
             "type": "string"
@@ -40335,40 +40436,43 @@
             "type": "string"
           },
           "__schema143": {
+            "type": "string"
+          },
+          "__schema144": {
             "type": "array",
             "items": {
               "type": "string"
             }
           },
-          "__schema144": {
+          "__schema145": {
             "type": "object",
             "properties": {
               "revision": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema136"
-              },
-              "author": {
                 "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema137"
               },
-              "scope": {
+              "author": {
                 "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema138"
               },
-              "content": {
+              "scope": {
                 "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema139"
               },
-              "terms": {
+              "content": {
                 "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema140"
+              },
+              "terms": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema141"
               },
               "license": {
                 "type": "string"
               },
               "date": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema141"
-              },
-              "sourceRevision": {
                 "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema142"
               },
-              "contributors": {
+              "sourceRevision": {
                 "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema143"
+              },
+              "contributors": {
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema144"
               }
             },
             "required": [
@@ -40382,10 +40486,10 @@
             ],
             "additionalProperties": false
           },
-          "__schema145": {
+          "__schema146": {
             "type": "string"
           },
-          "__schema146": {
+          "__schema147": {
             "anyOf": [
               {
                 "type": "object",
@@ -40473,16 +40577,16 @@
                           "type": "object",
                           "properties": {
                             "inputDigest": {
-                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
+                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
                             },
                             "netlist": {
-                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
+                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
                             },
                             "testbench": {
-                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
+                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
                             },
                             "deck": {
-                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
+                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
                             },
                             "corner": {
                               "anyOf": [
@@ -40499,16 +40603,16 @@
                               "maxItems": 24,
                               "type": "array",
                               "items": {
-                                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
+                                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema149"
                               }
                             },
                             "environment": {
-                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
+                              "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
                             },
                             "binary": {
                               "anyOf": [
                                 {
-                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
+                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
                                 },
                                 {
                                   "type": "null"
@@ -40518,7 +40622,7 @@
                             "models": {
                               "anyOf": [
                                 {
-                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
+                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
                                 },
                                 {
                                   "type": "null"
@@ -40528,7 +40632,7 @@
                             "process": {
                               "anyOf": [
                                 {
-                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
+                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
                                 },
                                 {
                                   "type": "null"
@@ -40538,7 +40642,7 @@
                             "startup": {
                               "anyOf": [
                                 {
-                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema147"
+                                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema148"
                                 },
                                 {
                                   "type": "null"
@@ -40644,11 +40748,11 @@
               }
             ]
           },
-          "__schema147": {
+          "__schema148": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$"
           },
-          "__schema148": {
+          "__schema149": {
             "type": "object",
             "properties": {
               "name": {
@@ -40682,28 +40786,28 @@
             ],
             "additionalProperties": false
           },
-          "__schema149": {
+          "__schema150": {
             "type": "string",
             "maxLength": 2200000
           },
-          "__schema150": {
+          "__schema151": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema151"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema152"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "__schema151": {
+          "__schema152": {
             "type": "object",
             "properties": {
               "documentId": {
                 "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema1"
               },
               "format": {
-                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema152"
+                "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema153"
               },
               "rnl": {
                 "type": "boolean"
@@ -40728,7 +40832,7 @@
               "diagnostics": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema153"
+                  "$ref": "#/components/schemas/agentProjectResourceResponse/$defs/__schema154"
                 }
               }
             },
@@ -40740,14 +40844,14 @@
             ],
             "additionalProperties": false
           },
-          "__schema152": {
+          "__schema153": {
             "type": "string",
             "enum": [
               "spice",
               "spectre"
             ]
           },
-          "__schema153": {
+          "__schema154": {
             "type": "object",
             "properties": {
               "severity": {

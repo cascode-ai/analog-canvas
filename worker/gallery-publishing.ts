@@ -815,6 +815,21 @@ export async function routeGalleryPublishing(
       headers: { "cache-control": "no-store" },
     });
   }
+  if (
+    segments.length === 3 &&
+    segments[1] === "revisions" &&
+    request.method === "GET"
+  ) {
+    const { status, payload } = await callGallery(env, "read-revision", {
+      id: segments[0],
+      revisionId: segments[2],
+      origin: new URL(request.url).origin,
+    });
+    return Response.json(payload, {
+      status,
+      headers: { "cache-control": "no-store" },
+    });
+  }
   // Anyone reads the version history of a public circuit.
   const publicHistory = (access: { status: string | null }) =>
     access.status === "public";

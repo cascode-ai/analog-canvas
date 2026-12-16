@@ -47,6 +47,8 @@ export function publicName(name: string) {
   return name.includes("@") ? "Contributor" : name;
 }
 type Grant = NonNullable<ReturnType<typeof confirmed>> & {
+  /** A details or correction grant also named a dedicated drawing. */
+  hadDrawing?: true;
   sourceRevision?: string;
   contributors?: string[];
   revision: string;
@@ -71,6 +73,20 @@ type Ledger = {
 };
 function read(value?: string | null): Ledger | null {
   return value ? JSON.parse(value) : null;
+}
+
+export function confirmedDrawing(
+  value: string | null | undefined,
+  revisionId: string,
+) {
+  const grant = read(value)?.history.find((g) => g.revision === revisionId);
+  return grant?.hadDrawing || grant?.scope.includes("drawing");
+}
+
+function rememberDrawing(ledger: Ledger) {
+  if (!ledger.drawing) return;
+  const active = ledger.history.find((g) => g.revision === ledger.current);
+  if (active && !active.scope.includes("drawing")) active.hadDrawing = true;
 }
 export function recordGrant(
   prior: EntryRow,
@@ -116,6 +132,7 @@ export function recordGrant(
           : details,
     ),
   );
+  rememberDrawing(ledger);
   ledger.current = revision;
   if (grant.scope.includes("details")) ledger.details = revision;
   if (grant.scope.includes("drawing-fix")) ledger.fix = revision;
@@ -133,6 +150,7 @@ export function recordGrant(
 export function restoreLedger(entry: EntryRow, version: string | null) {
   const ledger = read(entry.open_circuit);
   if (!ledger) return version;
+  rememberDrawing(ledger);
   const restored = read(version);
   for (const prior of restored?.history ?? [])
     if (!ledger.history.some((g) => g.revision === prior.revision))
