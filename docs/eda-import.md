@@ -13,5 +13,5 @@ Canvas's copy of that list ([plugins](specs/plugins.md)).
 | ----------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Virtuoso → Canvas | [virtuoso-to-canvas](https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/virtuoso-to-canvas) | Writes a [Project file](specs/project-file-format.md) |
 | Virtuoso → Canvas | [rnl-virtuoso](https://github.com/rich-netlist/rnl-virtuoso)                                                   | Writes [RNL](specs/rnl-interchange.md)                |
-| Canvas → Virtuoso | [canvas-to-virtuoso](https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/canvas-to-virtuoso) | Reads [eda-source](specs/eda-source.md)               |
-| Canvas → Aether   | [canvas-to-aether](https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/canvas-to-aether)     | Reads [eda-source](specs/eda-source.md)               |
+| Canvas → Virtuoso | [canvas-to-virtuoso](https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/canvas-to-virtuoso) | Reads a [Project file](specs/project-file-format.md)  |
+| Canvas → Aether   | [canvas-to-aether](https://github.com/cascode-ai/analog-canvas-plugins/tree/main/plugins/canvas-to-aether)     | Reads a [Project file](specs/project-file-format.md)  |

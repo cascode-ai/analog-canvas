@@ -345,38 +345,6 @@ export function createEditorFileCommands({
     }
   };
 
-  /** The open Cell for another EDA tool, or every reason it cannot be written. */
-  const exportEdaSource = async (version: 2 | 3 = 2): Promise<void> => {
-    const format = version === 3 ? "eda-source-v3" : "eda-source";
-    setStatus(`Preparing ${format} export`);
-    try {
-      const { exportEdaSourceFile, describeEdaSourceRefusal } =
-        await importChunk(
-          "eda-source export",
-          () => import("@icm/project-protocol/eda-source"),
-        );
-      const exported = exportEdaSourceFile(project, document.id, format);
-      if (exported.status === "blocked") {
-        setStatus(describeEdaSourceRefusal(exported.diagnostics));
-        return;
-      }
-      const result = await exportDelivery.deliverFile({
-        bytes: exported.file.text,
-        mediaType: exported.file.mediaType,
-        suggestedName: `${safeExportBaseName(document.name)}.${format}.json`,
-      });
-      setStatus(
-        result.status === "cancelled"
-          ? "Export cancelled"
-          : `${format} exported for ${document.name}`,
-      );
-    } catch (error) {
-      const failure = describeExportFailure(error);
-      setStatus(failure.status);
-      if (failure.chunkFeature) onChunkLoadFailure?.(failure.chunkFeature);
-    }
-  };
-
   /** The chosen files and the one entry among them, or null after saying why. */
   const readSources = async (files: readonly File[]) => {
     if (files.length === 0) return null;
@@ -521,7 +489,6 @@ export function createEditorFileCommands({
 
   return {
     exportSvg,
-    exportEdaSource,
     exportDesignNetlist,
     exportRnlSourceUpdate,
     exportRaster,

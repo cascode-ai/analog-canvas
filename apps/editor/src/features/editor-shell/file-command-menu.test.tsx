@@ -24,7 +24,6 @@ function menuProps(): ComponentProps<typeof FileCommandMenu> {
     onOpenExportOptions: vi.fn(),
     onPrint: vi.fn(),
     onExportNetlist: vi.fn(),
-    onExportEdaSource: vi.fn(),
     onRevert: vi.fn(),
     onOpenRecovery: vi.fn(),
   };
@@ -125,6 +124,14 @@ describe("the plugins link at import and export (#2709)", () => {
       }));
     return { host, root, links };
   }
+
+  it("offers Project File as the exchange format without per-Cell EDA exports", async () => {
+    const { host, root } = await render({});
+    const menu = host.querySelector('[role="group"][aria-label="Export"]')!;
+    expect(menu.textContent).toContain("Project File");
+    expect(menu.textContent).not.toContain("EDA Source");
+    await act(async () => root.unmount());
+  });
 
   it("opens the plugin page from both menus and device capabilities from Export", async () => {
     const { root, links } = await render({});

@@ -21,10 +21,7 @@ interface keeps its own contract: [Project file](project-file-format.md),
   - `analog-canvas-mcp-server-<version>.tgz`;
   - `analog-canvas-headless-<version>.mjs`;
   - `interfaces.json`;
-  - the [eda-source](eda-source.md) JSON Schema and golden files,
-    `eda-source-v2.schema.json`, `eda-source-v2-golden.icproj.json`,
-    `eda-source-v2-golden.json` and `eda-source-v2-golden-comparator.json` for v2,
-    plus the v3 schema and goldens listed in the [EDA Source contract](eda-source.md);
+  - the internal v3 schema and goldens listed in the [EDA Source contract](eda-source.md);
   - `SHA256SUMS.txt`, which lists the files above with their SHA-256.
 - Release assets are immutable, so a new interface version reaches plugins
   only in a new MCP release.
@@ -64,12 +61,12 @@ interface keeps its own contract: [Project file](project-file-format.md),
 for each interface key, the version the release writes and the oldest version
 it still reads. The committed copy holds the current values.
 
-| Key            | Version                           | `writes`                          | `oldestRead`                                                                 |
-| -------------- | --------------------------------- | --------------------------------- | ---------------------------------------------------------------------------- |
-| `project-file` | Project `schemaVersion` (integer) | The schema every save writes      | The oldest schema an import upgrades                                         |
-| `rnl`          | RNL language (`"major.minor"`)    | The language every export writes  | The oldest language whose drawing is read; older circuits come in without it |
-| `agent-api`    | `apiVersion` (`"major.minor"`)    | The version of every response     | The oldest request version accepted; others get the version diagnostic       |
-| `eda-source`   | eda-source version (integer)      | Highest selectable output version | Oldest selectable output version for this writer-only interface              |
+| Key            | Version                           | `writes`                         | `oldestRead`                                                                 |
+| -------------- | --------------------------------- | -------------------------------- | ---------------------------------------------------------------------------- |
+| `project-file` | Project `schemaVersion` (integer) | The schema every save writes     | The oldest schema an import upgrades                                         |
+| `rnl`          | RNL language (`"major.minor"`)    | The language every export writes | The oldest language whose drawing is read; older circuits come in without it |
+| `agent-api`    | `apiVersion` (`"major.minor"`)    | The version of every response    | The oldest request version accepted; others get the version diagnostic       |
+| `eda-source`   | eda-source version (integer)      | Current internal projection      | Oldest projection in this build                                              |
 
 - Version 1 keeps these keys and fields. A new interface adds a key.
 

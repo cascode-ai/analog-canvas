@@ -585,34 +585,6 @@ export class BrowserAgentFileHost {
           request.expected ? "REVIEW_TARGET_CHANGED" : "DOCUMENT_NOT_FOUND",
           "Document is not present in this Project",
         );
-      if (
-        request.artifact === "eda-source" ||
-        request.artifact === "eda-source-v3"
-      ) {
-        const { exportEdaSourceFile, describeEdaSourceRefusal } =
-          await importChunk(
-            "eda-source export",
-            () => import("@icm/project-protocol/eda-source"),
-          );
-        const exported = exportEdaSourceFile(
-          project,
-          document.id,
-          request.artifact,
-        );
-        // A Cell the format cannot carry gets no file, only its reasons.
-        if (exported.status === "blocked")
-          return this.error(
-            request,
-            "EDA_SOURCE_UNSUPPORTED",
-            describeEdaSourceRefusal(exported.diagnostics),
-          );
-        return this.artifactResponse(
-          request,
-          exported.file.name,
-          exported.file.mediaType,
-          new TextEncoder().encode(exported.file.text),
-        );
-      }
       const wantsReview =
         request.includeReview || request.expected || request.bounds;
       const workspace = wantsReview

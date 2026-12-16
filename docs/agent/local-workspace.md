@@ -41,10 +41,7 @@ netlist (`"process":"sg13g2"` reads it in another Process), and
 `{"action":"read","rnl":true}` that netlist with its drawing written as RNL
 comments. Use a connector and headless bundle that support the RNL read.
 `export_file` writes cropped SVG, PNG and vector PDF as described in
-[formal export](../specs/export.md). `{"artifact":"project"}` writes a Project copy,
-and `{"artifact":"eda-source","documentId"}` a Cell for another EDA tool
-([EDA Source v2](../specs/eda-source.md)). Use `{"artifact":"eda-source-v3","documentId"}`
-for ordered vector terminals, bus geometry and instance groups.
+[formal export](../specs/export.md). `{"artifact":"project"}` writes a Project copy for plugins.
 Use `import_file` to stage a Project or SPICE input, inspect it and import
 a Cell or discard the candidate. Web task launch, Cloud Projects, tabs,
 human approval, `review_delivery`, Gallery, live view, hosted runs and

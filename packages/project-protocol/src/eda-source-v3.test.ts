@@ -8,7 +8,6 @@ import {
 import { createDesignNetlistExport } from "@icm/netlist";
 import { externalSubcircuitSymbolId } from "@icm/symbols";
 import { parseProject, serializeProject } from "./index.js";
-import { createEdaSourceExport } from "./eda-source.js";
 import { createEdaSourceV3Export } from "./eda-source-v3.js";
 
 const goldenDirectory = new URL(
@@ -49,11 +48,8 @@ describe("EDA Source v3", () => {
       "l",
       "nf",
     ];
-    for (const exportSource of [
-      createEdaSourceExport,
-      createEdaSourceV3Export,
-    ]) {
-      const eda = exportSource(project, "main");
+    {
+      const eda = createEdaSourceV3Export(project, "main");
       if (eda.status !== "ready")
         throw new Error(JSON.stringify(eda.diagnostics));
       expect(eda.source.circuits[0]!.instances[0]!.sourceParameters).toEqual({
@@ -76,15 +72,6 @@ describe("EDA Source v3", () => {
     expect(v3.source.circuits[0]!.instances[0]!.sourceParameters).toEqual({
       w: "2u",
       m: "1",
-    });
-    expect(createEdaSourceExport(snapshot, "main")).toMatchObject({
-      status: "blocked",
-      diagnostics: expect.arrayContaining([
-        expect.objectContaining({
-          code: "EDA_SOURCE_NETLIST_ERROR",
-          message: expect.stringContaining("requires parameter l"),
-        }),
-      ]),
     });
     const spectreOptions = {
       format: "spectre" as const,
@@ -118,11 +105,8 @@ describe("EDA Source v3", () => {
       })),
       formalParameters: Object.keys(parameters).map((name) => ({ name })),
     });
-    for (const exportSource of [
-      createEdaSourceExport,
-      createEdaSourceV3Export,
-    ]) {
-      const result = exportSource(project, "main");
+    {
+      const result = createEdaSourceV3Export(project, "main");
       if (result.status !== "ready")
         throw new Error(JSON.stringify(result.diagnostics));
       const [instance] = result.source.circuits[0]!.instances;
@@ -213,18 +197,6 @@ describe("EDA Source v3", () => {
     if (v3.status !== "ready") throw new Error(JSON.stringify(v3.diagnostics));
     expect(v3.source.circuits[0]!.instances[0]!.sourceParameters).toEqual({
       m: "1",
-    });
-    expect(createEdaSourceExport(snapshot, "main")).toMatchObject({
-      status: "ready",
-      source: {
-        circuits: [
-          {
-            instances: [
-              { sourceParameters: { w: "29.41", l: "2.95", m: "1" } },
-            ],
-          },
-        ],
-      },
     });
     project.externalSubcircuitDefinitions[0]!.formalParameters = [
       { name: "m" },

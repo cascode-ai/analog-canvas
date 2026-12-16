@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 // Exercise the npm archive in isolation and compare its public surface with the workspace build.
 // Optional arguments select the executable and companion in an independent release tree.
 import { reviewGuidance } from "./mcp-release-guidance.mjs";
@@ -448,40 +449,15 @@ try {
       netlist.diagnostics.every(({ severity }) => severity !== "error"),
     );
   }
-  // eda-source (#2710, #2725): local mode exports each golden Cell as its
-  // published golden file, in the version interfaces.json names.
+  const engine = await import(pathToFileURL(offlineEngine).href);
   for (const name of Object.values(EDA_SOURCE_ASSETS))
     assert.ok(assets.has(name), `SHA256SUMS.txt must list ${name}`);
-  for (const {
-    artifact,
-    versionField,
-    project,
-    cells,
-  } of EDA_SOURCE_GOLDEN_FORMATS) {
-    const edaWorkspace = join(temporary, artifact);
-    await mkdir(edaWorkspace);
-    await writeFile(
-      join(edaWorkspace, "project.icproj.json"),
-      assets.get(project),
-    );
-    const version = interfaces["eda-source"][versionField];
-    for (const [documentId, name] of Object.entries(cells)) {
-      const golden = assets.get(name).toString("utf8");
-      assert.equal(
-        JSON.parse(golden).schema,
-        "analog-canvas-eda-source-v" + version,
-      );
-      const edaPath = join(temporary, name);
-      const eda = await command(
-        ["--local", edaWorkspace, "--http", "export_file"],
-        { artifact, documentId, outputPath: edaPath },
-      );
-      assert.equal(eda.ok, true, JSON.stringify(eda));
-      assert.equal(
-        await readFile(edaPath, "utf8"),
-        golden,
-        "Local mode must export " + documentId + " as the published " + name,
-      );
+  for (const { project, cells } of EDA_SOURCE_GOLDEN_FORMATS) {
+    const parsed = engine.parseProject(assets.get(project).toString("utf8"));
+    for (const [id, name] of Object.entries(cells)) {
+      const projection = engine.projectCellForPlugin(parsed, id);
+      assert.equal(projection.status, "ready");
+      assert.equal(projection.file.text, assets.get(name).toString("utf8"));
     }
   }
   const editorRequire = createRequire(resolve("apps/editor/package.json"));
