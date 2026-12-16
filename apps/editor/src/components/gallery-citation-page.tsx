@@ -1,7 +1,7 @@
 import {
   matchesGalleryRevision,
   type GalleryRevision as Result,
-} from "../gallery-revision";
+} from "../gallery-reader-scope";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { downloadBlob } from "../hosts/download-link";
 import { copyText } from "./copy-text";
