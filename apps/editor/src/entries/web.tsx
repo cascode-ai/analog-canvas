@@ -40,7 +40,11 @@ import {
 } from "../document/save-after-sign-in";
 import { requestSignIn } from "../components/sign-in-request";
 import { isPhoneViewing } from "../phone-viewing";
-import { galleryEntryIdOfPath, isEditorPath } from "../page-routes";
+import {
+  galleryRevisionOfPath,
+  galleryEntryIdOfPath,
+  isEditorPath,
+} from "../page-routes";
 import {
   BOARD_EDITOR,
   pendingBoardGalleryEntry,
@@ -275,6 +279,9 @@ export function mountWebEditor() {
     ),
   );
 
+  const CitationPage = lazy(
+    guardedRouteChunk(() => import("../components/gallery-citation-page")),
+  );
   // A phone views circuits and leaves drawing to a computer (2026-10-14).
   const PhoneCircuitPage = lazy(
     guardedRouteChunk(() =>
@@ -380,6 +387,13 @@ export function mountWebEditor() {
   function Root() {
     const path = window.location.pathname;
     const stats = useVisitStats(path);
+    const revision = galleryRevisionOfPath(path);
+    if (revision)
+      return (
+        <Suspense fallback={<div>Loading citation…</div>}>
+          <CitationPage {...revision} />
+        </Suspense>
+      );
 
     if (/^\/analytics\/?$/.test(path)) {
       return (

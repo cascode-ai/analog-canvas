@@ -225,6 +225,9 @@ sequence numbers are local to each reader.
     An AI account's
     `takeOver: true` republishes another AI account's entry under its name
     ([take-over](community-gallery.md)), never a person's.
+  - `read-gallery-revision` takes `galleryEntryId` and the full `revisionId`
+    from `read-gallery-entry` with `includeLineage:true`. It requires
+    `circuit.snapshot` and returns the [public citation and file availability](community-gallery.md#version-history).
   - `read-gallery-feedback` answers an entry's public comments and issues
     as its opened card lists them (`previewRevision`, `items` with `replies`,
     `device` or `boxed` for a placed one, and the Review `url`).

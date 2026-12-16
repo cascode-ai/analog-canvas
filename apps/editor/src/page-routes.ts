@@ -1,6 +1,6 @@
 /**
  * The pages the app shell serves, by path: the Gallery at `/`, the named
- * pages, the editor at `/editor` and one Gallery circuit at `/g/<id>`, each
+ * pages, the editor at `/editor` and Gallery entries and their revisions, each
  * with or without a trailing slash. The browser routes them
  * (entries/web.tsx); the Worker answers every other path with 404 (#2159).
  * Imports nothing, so the Worker can read it as it is.
@@ -23,6 +23,13 @@ const NAMED_PAGES = [
 
 const NAMED_PAGE = new RegExp(`^/(?:${NAMED_PAGES.join("|")})?/?$`, "u");
 const GALLERY_ENTRY_PATH = /^\/g\/([A-Za-z0-9_-]{1,64})\/?$/u;
+export function galleryRevisionOfPath(path: string) {
+  const match =
+    /^\/g\/([A-Za-z0-9_-]{1,64})\/r\/([A-Za-z0-9_-]{1,64})\/?$/u.exec(path);
+  return match?.[1] && match[2]
+    ? { entryId: match[1], revisionId: match[2] }
+    : null;
+}
 export const EDITOR_PATH = new RegExp(
   `^\\/editor\\/?$|${GALLERY_ENTRY_PATH.source}`,
   "u",
@@ -48,5 +55,9 @@ export function isEditorPath(pathname: string): boolean {
 
 /** Whether the app shell serves a page at this path. */
 export function isAppPagePath(pathname: string): boolean {
-  return isNamedPagePath(pathname) || isEditorPath(pathname);
+  return (
+    isNamedPagePath(pathname) ||
+    isEditorPath(pathname) ||
+    !!galleryRevisionOfPath(pathname)
+  );
 }

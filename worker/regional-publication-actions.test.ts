@@ -30,6 +30,19 @@ it("checks the approved publication across regions with independent feed sequenc
   expect(local.publicationRevision).not.toBe(writer.publicationRevision);
   expect(local.revisionId).toEqual(expect.any(String));
   expect(local.revisionId).toBe(writer.revisionId);
+  for (const site of [cn, overseas]) {
+    const revision = await (
+      await site.call(path + "/revisions/" + writer.revisionId)
+    ).json();
+    expect(revision).toMatchObject({
+      entryId: id,
+      revisionId: writer.revisionId,
+      status: "current",
+    });
+    expect(revision.citation.url).toContain(
+      "/g/" + id + "/r/" + writer.revisionId,
+    );
+  }
   const copy = await cn.call(path + "/copy", "POST", undefined, {
     kind: "branch",
     revisionId: writer.revisionId,

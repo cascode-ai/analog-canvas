@@ -222,6 +222,11 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
       // lands (#1499); a person's entry is never taken over.
       takeOver: z.boolean().optional(),
     }),
+    ProjectRequestBaseSchema.extend({
+      operation: z.literal("read-gallery-revision"),
+      galleryEntryId: StableIdSchema,
+      revisionId: StableIdSchema,
+    }),
     // What was said about an entry, as its opened card and Review list it.
     ProjectRequestBaseSchema.extend({
       operation: z.literal("read-gallery-feedback"),
@@ -342,6 +347,22 @@ const publicRights = contribution.partial().extend({
   source: z.string().optional(),
   credit: z.string().optional(),
 });
+export const AgentGalleryRevisionSchema = z.strictObject({
+  entryId: StableIdSchema,
+  revisionId: StableIdSchema,
+  status: z.enum([
+    "current",
+    "previous",
+    "pruned",
+    "unconfirmed",
+    "restricted",
+  ]),
+  citation: z
+    .strictObject({ text: z.string(), bibtex: z.string(), url: z.string() })
+    .optional(),
+  rights: publicRights.optional(),
+  projectText: ProjectTextSchema.optional(),
+});
 const directLink = z.strictObject({
   entryId: StableIdSchema,
   kind: z.enum(["branch", "cell"]),
@@ -424,6 +445,7 @@ export const AgentGalleryFigureSchema = z.strictObject({
   byteLength: z.number().int().positive(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/u),
 });
+export type AgentGalleryRevision = z.infer<typeof AgentGalleryRevisionSchema>;
 export type AgentGalleryFigure = z.infer<typeof AgentGalleryFigureSchema>;
 
 export const AgentGalleryEntryReadSchema = z.strictObject({
@@ -694,6 +716,11 @@ export const AgentProjectResourceResponseSchema = z.union([
     advice: z.array(AgentGalleryPublishAdviceSchema).optional(),
   }),
   ProjectResponseBaseSchema.extend({
+    operation: z.literal("read-gallery-revision"),
+    ok: z.literal(true),
+    ...AgentGalleryRevisionSchema.shape,
+  }),
+  ProjectResponseBaseSchema.extend({
     operation: z.literal("read-gallery-feedback"),
     ok: z.literal(true),
     galleryEntryId: StableIdSchema,
@@ -753,6 +780,7 @@ export const AgentProjectResourceResponseSchema = z.union([
       "insert-gallery-entry",
       "publish-gallery-entry",
       "update-gallery-entry",
+      "read-gallery-revision",
       "read-gallery-feedback",
       "post-gallery-feedback",
       "read-project-code",

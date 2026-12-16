@@ -624,6 +624,24 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   independent Project with no binding. Private history:
   [save history](persistence-and-recovery.md#private-save-history).
 
+### Cite
+
+- **Cite** on a Gallery card uses its confirmed public entry and full
+  [drawing revision](#direct-sources). Copy plain text, BibTeX or the link
+  `/g/<entryId>/r/<revisionId>`. Credit the drawing contributors separately
+  from the paper linked by Reference. A citation identifies the drawing.
+  It certifies no run and changes no rights. Save a package separately for
+  long-term access. The ordinary `/g/<entryId>` link follows the latest version.
+- `GET /api/gallery/<entryId>/revisions/<revisionId>` rechecks public access
+  on every read (`no-store`). It returns both IDs and a status. Only
+  `current` and `previous` include `citation` (text, bibtex, url), rights and
+  exact Project text. Only the current revision can include shared Testbenches.
+  There is no fallback to another revision.
+- `pruned` confirms identity from the grant history without retaining files.
+  A details or correction grant can record that it covered an entry with a
+  confirmed drawing. Missing proof gives `unconfirmed`. Hidden, withdrawn
+  and missing entries all give `restricted` without confirming a revision.
+
 ## Direct sources
 
 - On an expanded Gallery card, **Branch a copy** or **Branch with Testbenches**

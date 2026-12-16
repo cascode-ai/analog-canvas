@@ -286,6 +286,16 @@ const GalleryCircuitsArgs = z.discriminatedUnion("action", [
       .describe('Narrows scope:"ai-seats".'),
   }),
   z.strictObject({
+    action: z.literal("cite"),
+    galleryEntryId: z.string().min(1),
+    revisionId: z
+      .string()
+      .min(1)
+      .describe(
+        "Full drawing revisionId from read. Returns citation, availability and permitted Project Code.",
+      ),
+  }),
+  z.strictObject({
     action: z.literal("read"),
     publicCard: z
       .boolean()
@@ -1295,6 +1305,14 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           ...(parsed.status ? { status: parsed.status } : {}),
         });
       }
+      if (parsed.action === "cite")
+        return session.client.projectResource({
+          apiVersion: AGENT_API_VERSION,
+          requestId: crypto.randomUUID(),
+          operation: "read-gallery-revision",
+          galleryEntryId: parsed.galleryEntryId,
+          revisionId: parsed.revisionId,
+        });
       if (parsed.action === "feedback")
         return session.client.projectResource({
           apiVersion: AGENT_API_VERSION,

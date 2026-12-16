@@ -275,6 +275,11 @@ Tool descriptions cover each action; these are the extra rules.
   human's tab. A closed target fails `WORKSPACE_NOT_FOUND`: list and bind
   again, never redirect an edit. `new`/`rename` return the `workspaceId`;
   `rename` defaults to the bound copy.
+- To cite a drawing, use `gallery_circuits` with `action:"cite"`, `galleryEntryId`
+  and the full `entry.revisionId` from `read`. If missing, report unconfirmed
+  identity. Only `current` and `previous` return citation text, BibTeX, URL,
+  rights and public Project Code. Save the package separately for long-term
+  access. Never substitute a newer drawing for an unavailable revision.
 - `gallery_circuits` reads public simulation folders, Specs and saved check
   results with their circuit. `open` creates an independent copy and lists its
   shared Testbenches. On publish or full update, `publicSimulation: true`
