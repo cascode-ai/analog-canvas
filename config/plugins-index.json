@@ -40,6 +40,22 @@
       "latest": null
     },
     {
+      "id": "netlistdraw",
+      "name": "NetlistDraw",
+      "description": "Automatically lays out SPICE and Spectre netlists as editable Analog Canvas Projects with placed symbols, wires, and hierarchical Cells.",
+      "kind": "tool",
+      "runsIn": "Web browser or Node.js 20.19+ command line",
+      "worksWith": {
+        "project-file": "58"
+      },
+      "maintainers": [
+        "flxkrlv"
+      ],
+      "hosting": "registered",
+      "source": "https://github.com/flxkrlv/NetlistDraw",
+      "install": "npm install -g @netlistdraw/cli"
+    },
+    {
       "id": "rnl-virtuoso",
       "name": "Virtuoso to RNL",
       "description": "Exports Virtuoso cells and libraries as RNL 0.4 for Canvas import, combining native Spectre or CDL netlists with schematic hierarchy, symbols, and wiring.",
