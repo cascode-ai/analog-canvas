@@ -5,18 +5,12 @@ export function GalleryDownload({
   entry,
 }: {
   entry: GalleryFeedEntry & {
-    rights?: { revision?: string; scope?: string[] };
-    revisionId?: string;
     publicationRevision?: number;
   };
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const revision =
-    entry.revisionId ??
-    (entry.rights?.scope?.includes("drawing")
-      ? entry.rights.revision
-      : undefined);
+  const revision = entry.revisionId;
   async function save(format: "project" | "zip") {
     setBusy(true);
     setError("");

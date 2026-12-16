@@ -1,0 +1,32 @@
+.gallery-citation {
+  height: 100dvh;
+  overflow: auto;
+  color: var(--icm-text);
+  line-height: 1.55;
+}
+.gallery-citation article {
+  max-width: 44rem;
+  padding: clamp(1rem, 5vw, 4rem);
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.gallery-citation a {
+  color: var(--icm-accent);
+}
+.gallery-citation section {
+  margin: 1.4rem 0;
+}
+.gallery-citation pre {
+  border-left: 3px solid var(--icm-border);
+  padding: 0.5rem 1rem;
+  white-space: pre-wrap;
+  user-select: all;
+}
+.gallery-citation button {
+  background: var(--icm-accent);
+  border: none;
+  color: white;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  cursor: pointer;
+}

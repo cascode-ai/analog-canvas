@@ -190,6 +190,7 @@ export interface GalleryRelatedEntry {
 
 export interface GalleryEntrySummary extends GalleryCardFields {
   rights?: ReturnType<typeof galleryRights>;
+  revisionId?: string;
   publicationRevision?: number;
   hasSimulationMaterials?: true;
   publicSimulation?: boolean;
@@ -416,9 +417,13 @@ export function summaryOf(
   includeAttention = false,
 ): GalleryEntrySummary {
   const curation = readGalleryCuration(row.curation_json);
+  const rights = galleryRights(row.id, row.open_circuit);
   return {
     ...presentationOf(row),
-    rights: galleryRights(row.id, row.open_circuit),
+    rights,
+    ...("revision" in rights && rights.scope.includes("drawing")
+      ? { revisionId: rights.revision }
+      : {}),
     ...(row.public_simulation !== undefined
       ? { publicSimulation: row.public_simulation === 1 }
       : {}),

@@ -4,6 +4,7 @@
  * request, and its link to open elsewhere. Neither page loads the editor;
  * someone who wants it anyway opens it for this tab.
  */
+import { CiteLink } from "./cite-link";
 import "../styles/gallery-entry.css";
 import "../styles/phone-circuit.css";
 
@@ -23,6 +24,7 @@ import { GalleryChrome } from "./gallery-chrome";
 import { GalleryEntryMissing } from "./missing-page";
 
 export interface PhoneEntry {
+  revisionId?: string;
   hasSimulationMaterials?: boolean;
   id: string;
   name: string;
@@ -215,6 +217,7 @@ export function PhoneCircuitView({
       ) : null}
       <PhoneFeedback key={entry.id} entry={entry} />
       <div className="phone-circuit-actions">
+        <CiteLink entry={entry} />
         <a href="/">Back to the Gallery</a>
         <button type="button" onClick={onCopyLink}>
           {copied ? "Link copied" : "Copy link"}

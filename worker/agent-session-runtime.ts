@@ -761,6 +761,7 @@ export function projectOperationScopes(
         : importAndEdit;
     case "list-gallery":
     case "read-gallery-entry":
+    case "read-gallery-revision":
     case "read-gallery-entries":
     case "read-gallery-feedback":
       return ["circuit.snapshot"];

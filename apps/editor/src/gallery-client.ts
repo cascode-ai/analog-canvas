@@ -231,6 +231,7 @@ export interface GalleryRelatedEntry {
 }
 
 export interface GalleryFeedEntry extends GalleryCardFields {
+  revisionId?: string;
   /** When a maintainer pinned it; the wall shows it first (#2758). */
   pinnedAt?: string;
   highlighted?: boolean;

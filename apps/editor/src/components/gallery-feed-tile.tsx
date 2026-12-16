@@ -2,6 +2,7 @@
  * One tile on the wall: a published circuit with its marks, byline, like,
  * tags and owner controls, or a bundled example standing in for one.
  */
+import { CiteLink } from "./cite-link";
 import {
   lazy,
   Suspense,
@@ -732,6 +733,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             {!feedbackShown && !said ? (
               <AddFeedback onClick={() => setFeedbackShown(true)} />
             ) : null}
+            <CiteLink entry={entry} />
             <GalleryDownload entry={entry} />
             <a
               className="gallery-reading-open"

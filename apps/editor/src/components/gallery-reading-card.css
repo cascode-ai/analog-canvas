@@ -185,6 +185,14 @@ button.gallery-tile-reference[aria-pressed="true"] {
   }
 }
 
+.gallery-reading-actions .gallery-cite {
+  color: var(--icm-accent);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px;
+  text-underline-offset: 3px;
+}
+
 .gallery-measurement {
   font-size: 13px;
   line-height: 1.5;

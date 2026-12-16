@@ -1,8 +1,10 @@
+import { matchesGalleryRevision } from "../gallery-reader-scope";
 import { cellReceipt, rememberCopy } from "../gallery-lineage";
 import { aiSeatCursor, readAiSeatCursor } from "../gallery-ai-seat-page";
 import {
   AGENT_API_VERSION,
   AgentGalleryEntryReadSchema,
+  AgentGalleryRevisionSchema,
   AgentGalleryEntrySummarySchema,
   base64EncodeBytes,
   type AgentGalleryEntryRead,
@@ -207,6 +209,36 @@ export class BrowserAgentProjectHost {
         nextCursor: page.nextCursor,
         total: page.total,
       };
+    }
+    if (request.operation === "read-gallery-revision") {
+      const { galleryEntryId, revisionId } = request;
+      try {
+        const response = await (this.options.fetch ?? fetch)(
+          `/api/gallery/${encodeURIComponent(galleryEntryId)}/revisions/${encodeURIComponent(revisionId)}`,
+          { cache: "no-store", credentials: "omit", redirect: "error" },
+        );
+        if (response.ok) {
+          const revision = AgentGalleryRevisionSchema.parse(
+            await response.json(),
+          );
+          if (matchesGalleryRevision(revision, galleryEntryId, revisionId))
+            return {
+              apiVersion: AGENT_API_VERSION,
+              requestId: request.requestId,
+              operation: request.operation,
+              ok: true,
+              ...revision,
+            };
+        }
+      } catch {
+        // Never use the latest entry when an exact read fails.
+      }
+      return this.error(
+        request,
+        "GALLERY_ENTRY_INVALID",
+        "Could not verify this public Gallery revision.",
+        "retry",
+      );
     }
     if (
       request.operation === "read-gallery-entry" ||
