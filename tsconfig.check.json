@@ -71,5 +71,6 @@
     "worker/**/*.ts",
     "packages/**/*.ts",
     "vitest.config.ts"
-  ]
+  ],
+  "exclude": ["packages/*/dist/**", "apps/*/dist/**"]
 }

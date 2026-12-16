@@ -373,6 +373,8 @@
       "scripts/generate-*.mjs",
       "scripts/check-test-impact.mjs",
       "scripts/ci-plan.mjs",
+      "scripts/ci-static.mjs",
+      "scripts/run-e2e-shard.mjs",
       "scripts/check-core-results*.mjs",
       "scripts/format*.mjs",
       "scripts/ci-package-build*.mjs",
@@ -936,7 +938,11 @@
       "stage": "affected",
       "groups": ["deviceCapabilities"],
       "description": "Validate the device evidence page and File export link.",
-      "command": ["pnpm", "test:e2e:local", "apps/editor/e2e/device-capabilities.spec.ts"],
+      "command": [
+        "pnpm",
+        "test:e2e:local",
+        "apps/editor/e2e/device-capabilities.spec.ts"
+      ],
       "ci": { "e2eArgs": ["apps/editor/e2e/device-capabilities.spec.ts"] }
     },
     {

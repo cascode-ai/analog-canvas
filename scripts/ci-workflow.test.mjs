@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import vitestConfig from "../vitest.config.ts";
+import { STATIC_CHECK_COMMANDS } from "./ci-static.mjs";
 import { permitsCondition, workflow } from "./test-support/workflow.mjs";
 
 const { jobs } = await workflow(".github/workflows/ci.yml");
@@ -77,11 +78,14 @@ describe("CI workflow", () => {
     expect(step.if).toBeUndefined();
     for (const item of [job, step])
       expect([undefined, "false"]).toContain(item["continue-on-error"]);
-    expect(scripts["ci:static"].split(" && ")).toEqual(
+    expect(scripts["ci:static"]).toBe("node scripts/ci-static.mjs");
+    expect(STATIC_CHECK_COMMANDS).toEqual(
       expect.arrayContaining([
         "pnpm deadcode",
         "pnpm lint -- --quiet",
         "pnpm agent-docs:generated:check",
+        "pnpm typecheck",
+        "pnpm format:check",
       ]),
     );
     expect(scripts.deadcode.split(" && ")).toEqual([
@@ -119,8 +123,21 @@ describe("CI workflow", () => {
       "core_unit_built",
       "core_release",
       "core_performance",
+      "browser_shard",
     ]) {
       expect(stepRunning(jobs[id], "node scripts/pdk-sync.mjs")).toBeDefined();
+      const cacheStep = jobs[id].steps.find(
+        (step) =>
+          step.uses === "actions/cache@v4" && step.with?.path === ".pdk-cache",
+      );
+      expect(cacheStep).toBeDefined();
+      expect(cacheStep.with.key).toBe(
+        "pdk-cache-${{ hashFiles('pdk-lock.json') }}",
+      );
+      const installIndex = jobs[id].steps.findIndex(
+        (step) => step.run?.trim() === "pnpm install --frozen-lockfile",
+      );
+      expect(jobs[id].steps.indexOf(cacheStep)).toBeLessThan(installIndex);
     }
     const checksOf = (id) =>
       jobs[id].steps.filter(
@@ -204,6 +221,13 @@ describe("CI workflow", () => {
     });
     for (const item of [jobs.browser_shard, ...jobs.browser_shard.steps])
       expect([undefined, "false"]).toContain(item["continue-on-error"]);
+    expect(
+      jobs.browser_shard.steps.some((step) =>
+        step.run?.includes(
+          'node scripts/run-e2e-shard.mjs --shard=${{ matrix.shard }} --workers=3 -- "${specs[@]}"',
+        ),
+      ),
+    ).toBe(true);
   });
 
   it("retains the successful producer's artifact when only failed consumers rerun", () => {

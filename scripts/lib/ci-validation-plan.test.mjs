@@ -970,6 +970,23 @@ describe("CI validation planning", () => {
     });
   });
 
+  it("forces full core checks for ci-static.mjs and browser fallback for run-e2e-shard.mjs", () => {
+    expect(ciPlan(["scripts/ci-static.mjs"])).toMatchObject({
+      heavy: true,
+      browser: false,
+      unitMode: "full",
+      build: true,
+      release: true,
+    });
+    expect(ciPlan(["scripts/run-e2e-shard.mjs"])).toMatchObject({
+      heavy: true,
+      browser: true,
+      mode: "fallback",
+      unitMode: "full",
+      e2eArgs: fallbackSpecs,
+    });
+  });
+
   it("forces complete validation when asked to", () => {
     expect(
       ciPlan(["docs/user/getting-started.md"], { forceFull: true }),
