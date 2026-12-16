@@ -213,10 +213,18 @@ restrictive CSP.
   never more than written; the hover gives it in full. V, A, s, Hz, F, H, Ω,
   W and S take an SI prefix from f to T (`0.0000158771 A` reads `15.9 µA`),
   and under a femto reads `0`. Other units keep whole digits (`1234.5 V/V`
-  reads `1235 V/V`); the unit `1` is left out. **Author-reported** uses
-  explicit figures from the public description with the operating point the
-  author associates with each figure. The opened tile gives the description;
-  the editor, the full simulation evidence.
+  reads `1235 V/V`); the unit `1` is left out. **From description** uses
+  explicit figures from the public description with their stated conditions.
+- The opened card reads `GET /api/gallery/<id>?publicCard=1` with public
+  permissions even for the Owner. Its optional `measurement` summarizes up
+  to two readings from one analysis. Prefer applicable Owner values
+  (**Simulated**), a matching **Author report**, **Design target**, then
+  **From description**. Only the [whole check](#simulation-checks) earns Sim.
+  Expand for the named test, known conditions, methods, full values and
+  original and revised Spec judgments. A failure stays visible.
+  **Open this test** checks the public revision, folder ID and SHA-256 of
+  public Project Code again. A change or missing identity prevents opening.
+  Simulation selects the folder in an independent copy without running it.
 - The card writer asks a model to select readings from the current public
   description and shared structured simulation records. It checks the cited
   evidence, numbers and units before saving. Publishing, evidence changes

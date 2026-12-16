@@ -287,6 +287,12 @@ const GalleryCircuitsArgs = z.discriminatedUnion("action", [
   }),
   z.strictObject({
     action: z.literal("read"),
+    publicCard: z
+      .boolean()
+      .optional()
+      .describe(
+        "Read the public measurement and exact test identity with public access only.",
+      ),
     galleryEntryId: z.string().min(1),
     netlistFormat: z.enum(["spice", "spectre"]).nullable().optional(),
     namingProfile: z.enum(["native", "cadence-bang"]).optional(),
@@ -298,6 +304,16 @@ const GalleryCircuitsArgs = z.discriminatedUnion("action", [
   }),
   z.strictObject({
     action: z.literal("open"),
+    test: z
+      .strictObject({
+        revisionId: z.string().min(1),
+        folderId: z.string().min(1),
+        binding: z.string().regex(/^[0-9a-f]{64}$/u),
+      })
+      .optional()
+      .describe(
+        "Require the exact publicCard revision, folder and binding before opening the copy.",
+      ),
     galleryEntryId: z.string().min(1),
     background: z.boolean().optional(),
   }),
@@ -1300,6 +1316,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           session.client,
           parsed.galleryEntryId,
           parsed.background === true,
+          parsed.test,
         );
       if (parsed.action === "publish" || parsed.action === "update") {
         const { action, ...fields } = parsed;
@@ -1353,6 +1370,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
         ? readGallery(session, {
             ...common,
             operation: "read-gallery-entry",
+            ...(parsed.publicCard ? { publicCard: true } : {}),
             includeSimulation: true,
             galleryEntryId: parsed.galleryEntryId,
             ...(parsed.render ? { render: parsed.render } : {}),

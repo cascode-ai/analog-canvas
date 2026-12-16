@@ -179,6 +179,7 @@ export async function openGalleryEntry(
   client: Pick<AgentSessionClient, "projectResource" | "fileResource">,
   galleryEntryId: string,
   background: boolean,
+  test?: { revisionId: string; folderId: string; binding: string },
 ): Promise<Record<string, unknown>> {
   const readEntry = (mode: "lineage" | "tests" | "legacy") =>
     client.projectResource({
@@ -186,6 +187,7 @@ export async function openGalleryEntry(
       requestId: requestId(),
       operation: "read-gallery-entry",
       galleryEntryId,
+      ...(test ? { publicCard: true } : {}),
       ...(mode === "lineage" ? { includeLineage: true } : {}),
       ...(mode !== "legacy"
         ? { includeSimulation: true, includeRights: true }
@@ -200,6 +202,7 @@ export async function openGalleryEntry(
       throw error;
   };
   const read = await readEntry("lineage").catch((error) => {
+    if (test) throw error;
     requireInvalidRequest(error);
     return readEntry("tests").catch((error) => {
       requireInvalidRequest(error);
@@ -211,12 +214,29 @@ export async function openGalleryEntry(
       read.ok ? "INVALID_RESPONSE" : read.error.code,
       read.ok ? "unexpected Gallery response" : read.error.message,
     );
+  if (
+    test &&
+    (read.entry.id !== galleryEntryId ||
+      !read.entry.publicSimulation ||
+      read.entry.revisionId !== test.revisionId ||
+      read.measurement?.folderId !== test.folderId ||
+      read.measurement.binding !== test.binding)
+  )
+    throw requestFailure(
+      "TEST_UNAVAILABLE",
+      "The public test has changed or is unavailable.",
+    );
   const copy = branchPublicProject(
     parseProject(read.projectCode),
     randomUUID(),
     galleryEntryId,
     read.entry,
   );
+  if (
+    test &&
+    !copy.simulationFolders.some((folder) => folder.id === test.folderId)
+  )
+    throw requestFailure("TEST_UNAVAILABLE", "The saved folder is missing.");
   const staged = await client.fileResource({
     apiVersion: AGENT_API_VERSION,
     requestId: requestId(),

@@ -29,6 +29,7 @@ import {
   type LiveAgentEditorOptions,
 } from "./live-agent-editor.test-support";
 import otaLibrary from "../../../../netlists/native-ota-library/legacy-source.icproj.json";
+import { dividerProjectText } from "../../../../worker/gallery-simulation-checks.test-support";
 import { AI_SEATS } from "../../../../worker/auth";
 import {
   editorFetchAs,
@@ -250,6 +251,72 @@ function galleryService(entries: Record<string, CircuitProject>) {
 }
 
 describe("MCP tools on the live editor", () => {
+  it("reads the public measurement and its saved folder through MCP and the client", async () => {
+    const env = environment();
+    const galleryEntryId = await submitOne(env, "Divider", {
+      publicSimulation: true,
+      text: dividerProjectText("Divider", "vmid range 0.45 0.55 unit=V"),
+    });
+    const opened: CircuitProject[] = [];
+    const editor = await connected({
+      projectHost: { fetch: editorFetchAs(env, "") },
+      openProjectInNewTab: async (project) => {
+        opened.push(project);
+        return true;
+      },
+    });
+    const result = await editor.tool("gallery_circuits", {
+      action: "read",
+      galleryEntryId,
+      publicCard: true,
+      netlistFormat: null,
+    });
+    const expected = {
+      ok: true,
+      measurement: {
+        source: "Design target",
+        folderId: "divider-dc",
+        readings: [{ name: "vmid", method: "meas dc vmid find v(mid) at=1" }],
+      },
+    };
+    expect(result).toMatchObject(expected);
+    const read = await editor.client.projectResource({
+      apiVersion: AGENT_API_VERSION,
+      requestId: "public-card",
+      operation: "read-gallery-entry",
+      galleryEntryId,
+      publicCard: true,
+      netlistFormat: null,
+    });
+    expect(read).toMatchObject(expected);
+    if (!read.ok || read.operation !== "read-gallery-entry")
+      throw Error("Read failed");
+    const test = {
+      revisionId: read.entry.revisionId,
+      folderId: read.measurement?.folderId,
+      binding: read.measurement?.binding,
+    };
+    expect(
+      await editor.tool("gallery_circuits", {
+        action: "open",
+        galleryEntryId,
+        test: { ...test, binding: "0".repeat(64) },
+      }),
+    ).not.toMatchObject({ ok: true });
+    expect(opened).toHaveLength(0);
+    expect(
+      await editor.tool("gallery_circuits", {
+        action: "open",
+        galleryEntryId,
+        test,
+      }),
+    ).toMatchObject({ ok: true, testbenches: [{ id: "divider-dc" }] });
+    expect(opened[0]!.id).not.toBe(parseProject(read.projectCode).id);
+    const copy = await connected({ project: opened[0]! });
+    expect(
+      await copy.tool("simulation_folder", { action: "list" }),
+    ).toMatchObject({ folders: [{ id: "divider-dc", name: "Divider DC" }] });
+  });
   it("inserts a Gallery drawing into the target Cell without opening or replacing a Project", async () => {
     const source = await connected();
     await apply(source, [

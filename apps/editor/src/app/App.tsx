@@ -4696,6 +4696,11 @@ function WorkspaceEditor({
 
   const { restoredGalleryLink, restoredCloudLink, restoredNewLink } =
     useBootLink({
+      project,
+      showTest(folderId) {
+        setActiveSimulationFolderId(folderId);
+        openAnalogSimulation();
+      },
       initialGalleryEntryId,
       restoredWorkspace,
       capabilities,
