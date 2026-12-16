@@ -39,6 +39,7 @@ import {
 import { routeComparisons } from "./gallery-comparisons";
 import { routeReviews } from "./gallery-reviews";
 import { routeReference } from "./gallery-references";
+import { galleryDownload } from "./gallery-download";
 import { spiceNetlistOf } from "./gallery-netlist";
 import {
   managedGalleryPresentation,
@@ -969,6 +970,7 @@ export async function routeGalleryRequest(
     ) {
       return Response.json({ error: "not-found" }, { status: 404 });
     }
+    if (url.searchParams.has("artifact")) return galleryDownload(url, payload);
     const seesAttention =
       viewer &&
       (viewer.isAdmin || viewer.isOwner || viewer.id === payload.ownerUserId);

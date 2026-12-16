@@ -236,3 +236,28 @@ button.gallery-tile-reference[aria-pressed="true"] {
   justify-self: start;
   font-weight: 600;
 }
+
+.gallery-download {
+  font-size: 13px;
+  color: var(--icm-accent);
+}
+.gallery-download summary {
+  cursor: pointer;
+  padding: 7px;
+  font-weight: 600;
+}
+.gallery-download button,
+.gallery-download span {
+  display: block;
+  padding: 6px;
+  max-width: 240px;
+}
+.gallery-download button {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.gallery-download button:hover {
+  text-decoration: underline;
+}

@@ -63,6 +63,19 @@ describe("reference datasets in stores of their own (#1510)", () => {
       ],
     });
 
+    const publicEntry = (await (
+      await call("/api/gallery/ag-308?summary=1", {}, "")
+    ).json()) as {
+      entry: { revisionId?: string; publicationRevision: number };
+    };
+    expect(publicEntry.entry.revisionId).toBeUndefined();
+    const publicPath =
+      "/api/gallery/ag-308?artifact=project&revisionId=unknown&publication=";
+    expect((await call(publicPath + "wrong", {}, "")).status).toBe(409);
+    expect(
+      (await call(publicPath + publicEntry.entry.publicationRevision, {}, ""))
+        .status,
+    ).toBe(200);
     const copy = await call(
       "/api/gallery/ag-308/copy",
       {

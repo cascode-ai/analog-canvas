@@ -317,6 +317,37 @@ describe("MCP tools on the live editor", () => {
       await copy.tool("simulation_folder", { action: "list" }),
     ).toMatchObject({ folders: [{ id: "divider-dc", name: "Divider DC" }] });
   });
+  it("downloads and verifies a public ZIP through the Gallery MCP read", async () => {
+    const env = environment();
+    const id = await submitOne(env, "Divider", {
+      text: dividerProjectText("Divider", "vmid range 0.45 0.55 unit=V"),
+      publicSimulation: true,
+    });
+    const gallery = editorFetchAs(env, "");
+    const editor = await connected({ projectHost: { fetch: gallery } });
+    const result = (await editor.tool("gallery_circuits", {
+      action: "read",
+      galleryEntryId: id,
+      netlistFormat: null,
+    })) as {
+      entry: { revisionId: string };
+      downloads: { project: string; zip: string };
+    };
+    const { unzipSync, strFromU8 } = await import("fflate");
+    const response = await gallery(result.downloads.zip);
+    if (!response.ok) throw Error(await response.text());
+    const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+    const manifest = JSON.parse(strFromU8(files["manifest.json"]!));
+    expect(manifest.revisionId).toBe(result.entry.revisionId);
+    expect(strFromU8(files["project.icproj.json"]!)).toBe(
+      await (await gallery(result.downloads.project)).text(),
+    );
+    for (const [path, digest] of Object.entries(manifest.sha256)) {
+      expect(createHash("sha256").update(files[path]!).digest("hex")).toBe(
+        digest,
+      );
+    }
+  });
   it("inserts a Gallery drawing into the target Cell without opening or replacing a Project", async () => {
     const source = await connected();
     await apply(source, [
@@ -380,6 +411,10 @@ describe("MCP tools on the live editor", () => {
         revisionId: "rev",
         sources: [{ kind: "cell", unavailable: true }],
         derivatives: [],
+      },
+      downloads: {
+        zip: "/api/gallery/g1?artifact=zip&revisionId=rev",
+        project: "/api/gallery/g1?artifact=project&revisionId=rev",
       },
     });
     const legacy = await editor.client.projectResource({

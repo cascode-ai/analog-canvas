@@ -1017,6 +1017,38 @@ test("hosted Gallery never falls back to local examples when unreachable", async
   );
 });
 
+test("Download saves the displayed revision and reports a withdrawn package", async ({
+  page,
+}) => {
+  const revision = "dfea0f99-ffba-4ab2-88d1-15f5ec209aad";
+  await mockGallery(page, [
+    { ...ENTRY, rights: { revision, scope: ["drawing"] } },
+  ]);
+  await page.route("**/api/gallery/" + ENTRY.id + "?artifact=*", (route) => {
+    const url = new URL(route.request().url());
+    if (
+      url.searchParams.get("revisionId") !== revision ||
+      url.searchParams.get("artifact") !== "project"
+    )
+      return route.fulfill({ status: 409 });
+    return route.fulfill({
+      headers: { "content-disposition": "attachment" },
+      body: serializeProject(galleryResistorProject()),
+    });
+  });
+  await page.goto("/");
+  await page.getByTestId("gallery-tile-" + ENTRY.id).click();
+  const reading = page.getByTestId("gallery-reading-" + ENTRY.id);
+  await reading.getByText("Download", { exact: true }).click();
+  const downloaded = page.waitForEvent("download");
+  await reading.getByText("Project (.json)").click();
+  expect((await downloaded).suggestedFilename()).toBe("project.icproj.json");
+  await reading.getByText("Reproduction package (.zip)").click();
+  await expect(reading.getByRole("alert")).toContainText(
+    "Download unavailable",
+  );
+});
+
 test("a gallery tile opens into itself, then its circuit in the editor", async ({
   page,
 }) => {
