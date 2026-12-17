@@ -2,10 +2,13 @@
 import replays from "../../../../../../config/pdk-replays.json";
 import { expect, it } from "vitest";
 import { createSimulationFolder } from "@icm/model";
-import { prepareFolderExecutionInput } from "@icm/simulation-service";
 import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
 import { BROWSER_NGSPICE_PROFILE as sky } from "./browser-ngspice-environment";
-import { inProcessWorker, rawInput } from "./browser-ngspice.test-support";
+import {
+  prepareCorner,
+  inProcessWorker,
+  rawInput,
+} from "./browser-ngspice.test-support";
 import { importCircuit, exported } from "./gf180mcu.test-support";
 
 const acFrequencies = new Map([
@@ -41,12 +44,11 @@ for (const { environment, samples } of Object.values(replays)) {
         ].join("\n");
         folder.input.files.find((f) => f.path === folder.input.entry)!.text =
           'Replay\n.include "circuit.spice"\n' + stimulus;
-        const prepared = await prepareFolderExecutionInput(
+        const prepared = await prepareCorner(
           project,
           folder,
           await executor.capabilities(profileId),
-          undefined,
-          { environment: { corner: row.section } },
+          row.section,
         );
         let input;
         let call;

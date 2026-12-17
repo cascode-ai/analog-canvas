@@ -1,13 +1,15 @@
 import type { SimulationSpecReport } from "./spec-contract.js";
-import { prepareExecutionInput } from "./prepare-input.js";
+import { prepareExecutionInput, savedFolder } from "./prepare-input.js";
 import type { CircuitProject } from "@icm/model";
-import { readSimulationExperimentConfig } from "@icm/model";
+import { savedSweep } from "./saved-sweep.js";
 import { simulationAnalysisToCsv } from "@icm/spice-run";
 import { simulationLanguageHelp, NGSPICE_LANGUAGE_REFERENCE } from "@icm/spice";
-import { profileEngine } from "./profile-engine.js";
+import { profileEngine, executionConfig } from "./profile-engine.js";
 import {
   PREPARATION_VIEW_ARTIFACT,
   SimulationOperationSchema,
+  SimulationBatchItemSchema,
+  type ResultCatalog,
   problem,
   type ArtifactRef,
   type Prepared,
@@ -68,10 +70,8 @@ function recordEvidenceProblem(run: Run, problem: Problem) {
       }
     : problem;
 }
-type PrepareSource = Extract<
-  SimulationOperation,
-  { operation: "prepare" }
->["source"];
+type Preparation = Extract<SimulationOperation, { operation: "prepare" }>;
+type RecordedSource = NonNullable<ResultCatalog["source"]>;
 type InputArtifact = {
   name: string;
   mediaType: string;
@@ -85,7 +85,7 @@ type InternalRun = {
   prepared: Prepared;
   token: string;
   done: Promise<void>;
-  source: PrepareSource;
+  source: RecordedSource;
   inputArtifacts?: InputArtifact[];
   retryEvidence?: (() => Promise<void>) | undefined;
   retryResult?: (() => Promise<void>) | undefined;
@@ -95,7 +95,7 @@ type InternalRun = {
 type StoredPrepared = {
   view: Prepared;
   input: ExecutionInput;
-  source: PrepareSource;
+  source: RecordedSource;
   inputArtifacts?: InputArtifact[];
   releaseEvidence?: ReleaseEvidence;
 };
@@ -104,7 +104,8 @@ type BatchPrepareItem = {
   folderId: string;
   label?: string;
   point?: SimulationBatchPoint[];
-  source: PrepareSource;
+  source: Preparation["source"];
+  sweepIndex?: number;
 };
 type InternalBatch = {
   view: SimulationBatch;
@@ -412,6 +413,17 @@ export class SimulationService {
         };
       }
       if (op.operation === "prepare") return await this.prepare(op);
+      if (
+        ((op.operation === "run" || op.operation === "start") &&
+          this.batchStarts.has(requestId)) ||
+        (op.operation === "start-batch" &&
+          (this.starts.has(requestId) || this.submissions.has(requestId)))
+      )
+        return problem(
+          "REQUEST_ID_REUSED",
+          "This request ID already identifies another simulation submission",
+          "start",
+        );
       if (op.operation === "run") return await this.submit(op, requestId);
       if (op.operation === "start") {
         if (this.submissions.has(requestId))
@@ -718,139 +730,35 @@ export class SimulationService {
   private async prepareSweep(
     op: Extract<SimulationOperation, { operation: "prepare-sweep" }>,
   ): Promise<SimulationReply> {
-    const folder = this.getProject().simulationFolders.find(
-      ({ id }) => id === op.folderId,
-    );
-    const config = folder ? readSimulationExperimentConfig(folder) : undefined;
-    const variableNames = new Map(
-      config?.ok
-        ? config.config.variables.map(({ id, name }) => [id, name])
-        : [],
-    );
-    type Variant = NonNullable<
-      Extract<PrepareSource, { kind: "project-folder" }>["variant"]
-    >;
-    let variants: Array<{
-      label: string[];
-      point: SimulationBatchPoint[];
-      variant: Variant;
-    }> = [{ label: [], variant: { parameters: [] }, point: [] }];
-    for (const axis of op.axes) {
-      variants = variants.flatMap((existing) =>
-        axis.values.map((value) => {
-          const axisIndex = op.axes.indexOf(axis);
-          if (axis.kind === "corner") {
-            return {
-              label: [...existing.label, `corner=${value}`],
-              point: [
-                ...existing.point,
-                { axis: axisIndex, kind: axis.kind, value: value as string },
-              ],
-              variant: {
-                ...existing.variant,
-                environment: {
-                  ...existing.variant.environment,
-                  corner: value as string,
-                },
-              },
-            };
-          }
-          if (axis.kind === "temperature") {
-            return {
-              label: [...existing.label, `temp=${value}C`],
-              point: [
-                ...existing.point,
-                { axis: axisIndex, kind: axis.kind, value: value as number },
-              ],
-              variant: {
-                ...existing.variant,
-                environment: {
-                  ...existing.variant.environment,
-                  temperatureC: value as number,
-                },
-              },
-            };
-          }
-          if (axis.kind === "variable") {
-            return {
-              label: [
-                ...existing.label,
-                `${variableNames.get(axis.variableId) ?? axis.variableId}=${value}`,
-              ],
-              point: [
-                ...existing.point,
-                {
-                  axis: axisIndex,
-                  kind: axis.kind,
-                  variableId: axis.variableId,
-                  value: value as string,
-                },
-              ],
-              variant: {
-                ...existing.variant,
-                variables: [
-                  ...(existing.variant.variables ?? []),
-                  { variableId: axis.variableId, value: value as string },
-                ],
-              },
-            };
-          }
-          const reference = this.getProject()
-            .documents.find((document) => document.id === axis.documentId)
-            ?.instances.find(
-              (instance) => instance.id === axis.instanceId,
-            )?.reference;
-          return {
-            label: [
-              ...existing.label,
-              `${reference ?? axis.instanceId}.${axis.parameter}=${value}`,
-            ],
-            point: [
-              ...existing.point,
-              {
-                axis: axisIndex,
-                kind: axis.kind,
-                documentId: axis.documentId,
-                instanceId: axis.instanceId,
-                ...(reference ? { reference } : {}),
-                parameter: axis.parameter,
-                value: value as string,
-              },
-            ],
-            variant: {
-              ...existing.variant,
-              parameters: [
-                ...(existing.variant.parameters ?? []),
-                {
-                  documentId: axis.documentId,
-                  instanceId: axis.instanceId,
-                  parameter: axis.parameter,
-                  value: value as string,
-                },
-              ],
-            },
-          };
-        }),
-      );
-    }
+    const project = this.getProject();
+    const found = savedFolder(project, op);
+    if (!found.ok) return found;
+    const config = executionConfig(found.folder);
+    if (!config.ok) return config;
+    const sweep = savedSweep(project, config.config, op.axes);
+    if (!sweep.ok) return sweep;
     return this.prepareBatchItems(
-      variants.map(({ label, variant, point }, index) => ({
+      sweep.variants.map(({ label, point }, index) => ({
         id: `sweep-${index + 1}`,
         folderId: op.folderId,
-        label: label.join(", "),
+        label:
+          SimulationBatchItemSchema.shape.label.safeParse(label.join(", "))
+            .data ?? `Point ${index + 1}`,
         point,
         source: {
           kind: "project-folder" as const,
           folderId: op.folderId,
           expectedStructureRevision: op.expectedStructureRevision,
-          variant,
         },
+        sweepIndex: index,
       })),
+      project,
     );
   }
 
   private async prepareBatchItems(
     requestedItems: readonly BatchPrepareItem[],
+    sourceProject = this.getProject(),
   ): Promise<SimulationReply> {
     if (
       [...this.runs.values()].some((run) =>
@@ -873,11 +781,21 @@ export class SimulationService {
     }
     const preparedIds: string[] = [];
     const items: SimulationBatch["items"] = [];
+    // A document edit can leave structureRevision unchanged. Freeze once before discovery.
+    const project = structuredClone(sourceProject);
     for (const item of requestedItems) {
-      const reply = await this.prepare({
-        operation: "prepare",
-        source: item.source,
-      });
+      const reply = await this.prepare(
+        {
+          operation: "prepare",
+          source: item.source,
+        },
+        {
+          project,
+          ...(item.sweepIndex !== undefined
+            ? { sweepIndex: item.sweepIndex }
+            : {}),
+        },
+      );
       if (!reply.ok || !("prepared" in reply)) {
         for (const preparedId of preparedIds) {
           void this.prepared.get(preparedId)?.releaseEvidence?.();
@@ -1240,7 +1158,7 @@ export class SimulationService {
     // Reserve the identity while preparation is in flight, not only after it.
     const reply = this.prepare(
       { operation: "prepare", source: op.source },
-      false,
+      { publish: false },
     ).then((prepared): SimulationReply => {
       if (!prepared.ok || !("prepared" in prepared)) return prepared;
       const result = this.start(
@@ -1260,8 +1178,16 @@ export class SimulationService {
     return reply;
   }
   private async prepare(
-    op: Extract<SimulationOperation, { operation: "prepare" }>,
-    publish = true,
+    op: Preparation,
+    {
+      publish = true,
+      project = structuredClone(this.getProject()),
+      sweepIndex,
+    }: {
+      publish?: boolean;
+      project?: CircuitProject;
+      sweepIndex?: number;
+    } = {},
   ): Promise<SimulationReply> {
     if (publish && this.prepared.size >= 32)
       return problem(
@@ -1274,9 +1200,10 @@ export class SimulationService {
     const preparation = await prepareExecutionInput(
       op,
       undefined,
-      this.getProject,
+      project,
       this.files,
       (profileId) => this.executor.capabilities(profileId),
+      sweepIndex,
     );
     if (!preparation.ok) return preparation;
     const {
@@ -1402,7 +1329,10 @@ export class SimulationService {
     this.prepared.set(view.id, {
       input: structuredClone(input),
       view,
-      source: structuredClone(op.source),
+      source: structuredClone({
+        ...op.source,
+        ...(preparation.variant ? { variant: preparation.variant } : {}),
+      }),
       ...(publish ? {} : { inputArtifacts }),
       ...(releaseEvidence ? { releaseEvidence } : {}),
     });

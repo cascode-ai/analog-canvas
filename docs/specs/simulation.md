@@ -151,14 +151,16 @@ exercise both clients and a native transient.
 
 ### Runs and sweeps
 
-- Native loops are one program and one Run; running several folders makes a
-  sequential Batch after applying their drafts.
-- `prepare-sweep` projects execution-only points (Profile model section,
-  ambient temperature, one unconditional root parameter, an emitted Instance
-  parameter) onto immutable prepared copies, never saved Instances or bytes.
-  Duplicate, missing, ambiguous or conditional targets, unsupported corners and
-  conflicting temperatures are repairable errors. Temperature is inserted before
-  authored analyses. Qualification comes from the Profile.
+- Commit edits to SPICE, the drawing or the folder's JSON before running.
+  A local commit suffices. Run applies Editor drafts first. A native SPICE
+  loop remains one program and one Run.
+- Version 1 can save a sweep in `runPlan`. Its ordered axes select Profile
+  sections, ambient temperatures, Design Variables or emitted Instance
+  parameters. Each point projects onto an immutable copy. Duplicate, missing,
+  ambiguous or conditional targets, unsupported corners and conflicting
+  temperatures are repairable errors.
+- [Execution](simulation-execution.md#run-lifecycle) owns submission, batching
+  and sweep limits.
 
 ### Compatibility
 

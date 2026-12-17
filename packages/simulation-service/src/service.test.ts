@@ -4,6 +4,7 @@ import {
   createSimulationFolder,
   type ProjectSimulationFolder,
   type SimulationSourceInput,
+  type SimulationRunPlanAxis,
   CircuitProjectSchema,
   type CircuitProject,
 } from "@icm/model";
@@ -19,7 +20,12 @@ import {
   type Executor,
   type ExecutionInput,
 } from "./executor.js";
-import type { ArtifactRef, Capabilities, SimulationReply } from "./contract.js";
+import {
+  SimulationReplySchema,
+  type ArtifactRef,
+  type Capabilities,
+  type SimulationReply,
+} from "./contract.js";
 
 const caps: Capabilities = {
   configured: true,
@@ -352,6 +358,31 @@ function ngspiceOtaFolder(
   ];
   project.simulationFolders = [folder];
   return folder;
+}
+function saveSweep(
+  folder: ProjectSimulationFolder,
+  axes: SimulationRunPlanAxis[],
+) {
+  const file = folder.input.files.find(
+    ({ path }) => path === folder.input.configPath,
+  )!;
+  file.text = JSON.stringify({
+    version: 1,
+    environment: { profileId: "test" },
+    runPlan: { mode: "sweep", axes },
+    variables: axes.flatMap((axis) =>
+      axis.kind === "variable"
+        ? [
+            {
+              id: axis.variableId,
+              name: axis.variableId,
+              sourcePath: folder.input.entry,
+              bindings: [],
+            },
+          ]
+        : [],
+    ),
+  });
 }
 const SETUP_ID = "folder-1";
 async function result(input: ExecutionInput) {
@@ -1120,6 +1151,29 @@ describe("shared simulation lifecycle", () => {
         ok: true,
         batch: { id: preparedReply.batch.id, state: "running" },
       });
+      for (const changed of [
+        { ...startRequest, timeoutMs: 5000 },
+        {
+          operation: "run",
+          source: {
+            kind: "project-folder",
+            folderId: "folder-a",
+            expectedStructureRevision: project.structureRevision,
+          },
+        },
+        {
+          operation: "start",
+          preparedId: preparedReply.batch.items[0]!.prepared.id,
+          digest: preparedReply.batch.items[0]!.prepared.digest,
+        },
+      ]) {
+        expect(await service.handle(changed, "start-batch-once")).toMatchObject(
+          {
+            ok: false,
+            error: { code: "REQUEST_ID_REUSED" },
+          },
+        );
+      }
       await vi.waitFor(() => expect(executor.execute).toHaveBeenCalledTimes(1));
       now = 60 * 60 * 1000;
       await service.handle(
@@ -1217,6 +1271,310 @@ describe("shared simulation lifecycle", () => {
     },
   );
 
+  it("reads historical variants through the catalog and history response contracts", async () => {
+    const f = fixture();
+    const source = {
+      kind: "project-folder" as const,
+      folderId: SETUP_ID,
+      expectedStructureRevision: 3,
+      variant: { environment: { corner: "ff", temperatureC: 80 } },
+    };
+    const runId = "historical";
+    await f.files.saveCatalog({
+      schemaVersion: 1,
+      runId,
+      preparedId: "past",
+      inputRevision: "revision",
+      source,
+      execution: "completed",
+      collection: "complete",
+      files: [],
+      datasets: [],
+    });
+    const catalog = await f.service.handle(
+      { operation: "catalog", runId },
+      "catalog",
+    );
+    const history = await f.service.handle({ operation: "history" }, "history");
+    expect(SimulationReplySchema.parse(catalog)).toMatchObject({
+      catalog: { source },
+    });
+    expect(SimulationReplySchema.parse(history)).toMatchObject({
+      runs: [{ source }],
+    });
+    expect(f.executor.execute).not.toHaveBeenCalled();
+  });
+
+  it("keeps full point coordinates when the combined sweep label exceeds 256 characters", async () => {
+    const f = fixture();
+    const names = ["A", "B", "C", "D"].map((c) => c.repeat(64));
+    const declarations = names
+      .map((name) => ".param " + name + "=0")
+      .join("\n");
+    saveSource(f.project, {
+      entry: "tb.cir",
+      files: [
+        {
+          path: "tb.cir",
+          text: deck.replace("\n", "\n" + declarations + "\n"),
+        },
+      ],
+      dependencies: [],
+    });
+    saveSweep(
+      f.project.simulationFolders[0]!,
+      names.map((variableId) => ({
+        kind: "variable",
+        variableId,
+        values: ["1"],
+      })),
+    );
+    const prepared = await f.service.handle(
+      {
+        operation: "prepare-sweep",
+        folderId: SETUP_ID,
+        expectedStructureRevision: f.project.structureRevision,
+      },
+      "long-label",
+    );
+    expect(prepared).toMatchObject({ ok: true });
+    expect(SimulationReplySchema.parse(prepared)).toMatchObject({
+      batch: {
+        items: [
+          { point: names.map((variableId) => ({ variableId, value: "1" })) },
+        ],
+      },
+    });
+  });
+
+  it("refuses execution-only changes before submission, even on a retry", async () => {
+    const f = fixture();
+    saveSource(f.project, {
+      entry: "tb.cir",
+      files: [{ path: "tb.cir", text: deck }],
+      dependencies: [],
+    });
+    const source = {
+      kind: "project-folder",
+      folderId: SETUP_ID,
+      expectedStructureRevision: f.project.structureRevision,
+    };
+    const variant = { environment: { temperatureC: 125 } };
+    for (const request of [
+      { operation: "run", source: { ...source, variant } },
+      { operation: "prepare", source: { ...source, variant } },
+      { operation: "start", preparedId: "p", digest: "0".repeat(64), variant },
+      {
+        operation: "prepare-batch",
+        expectedStructureRevision: source.expectedStructureRevision,
+        items: [{ id: "point", folderId: SETUP_ID, variant }],
+      },
+      { operation: "start-batch", batchId: "b", variant },
+    ]) {
+      expect(await f.service.handle(request, "run-once")).toMatchObject({
+        ok: false,
+        error: {
+          recovery: "fix-input",
+          message: expect.stringMatching(/save.*SPICE/i),
+        },
+      });
+    }
+    expect(f.executor.execute).not.toHaveBeenCalled();
+    const request = { operation: "run", source, timeoutMs: 5000 };
+    const first = unwrap(await f.service.handle(request, "run-once"), "run");
+    expect(
+      await f.service.handle(
+        { ...request, source: { ...source, variant } },
+        "run-once",
+      ),
+    ).toMatchObject({ ok: false });
+    expect(await f.service.handle(request, "run-once")).toMatchObject({
+      run: { id: first.id },
+    });
+    expect(f.executor.execute).toHaveBeenCalledTimes(1);
+    f.release();
+  });
+
+  it("expands only the saved Run Plan and refuses mismatched axes before preparation", async () => {
+    const f = fixture();
+    saveSource(f.project, {
+      entry: "tb.cir",
+      files: [{ path: "tb.cir", text: deck }],
+      dependencies: [],
+    });
+    const request = {
+      operation: "prepare-sweep",
+      folderId: SETUP_ID,
+      expectedStructureRevision: f.project.structureRevision,
+    };
+    const axes = [{ kind: "temperature", values: [27, 125] }];
+    const refused = {
+      ok: false,
+      error: {
+        code: "SIMULATION_SAVED_SWEEP_REQUIRED",
+        recovery: "fix-input",
+        message: expect.stringMatching(/save.*run plan/i),
+      },
+    };
+    expect(
+      await f.service.handle({ ...request, axes }, "unsaved"),
+    ).toMatchObject(refused);
+    const config = f.project.simulationFolders[0]!.input.files[0]!;
+    const save = (values: number[]) => {
+      config.text = JSON.stringify({
+        version: 1,
+        environment: { profileId: "test" },
+        runPlan: { mode: "sweep", axes: [{ kind: "temperature", values }] },
+      });
+      return {
+        ...request,
+        expectedStructureRevision: ++f.project.structureRevision,
+      };
+    };
+    const current = save([27, 125]);
+    expect(await f.service.handle({ ...request, axes }, "stale")).toMatchObject(
+      {
+        error: {
+          code: "PROJECT_STRUCTURE_REVISION_CONFLICT",
+          currentRevision: current.expectedStructureRevision,
+        },
+      },
+    );
+    expect(
+      await f.service.handle(
+        { ...current, axes: [{ kind: "temperature", values: [125, 27] }] },
+        "changed",
+      ),
+    ).toMatchObject(refused);
+    expect(await f.service.handle(current, "saved")).toMatchObject({
+      ok: true,
+      batch: {
+        items: [{ point: [{ value: 27 }] }, { point: [{ value: 125 }] }],
+      },
+    });
+    expect(
+      await f.service.handle(save(Array(17).fill(25)), "too-large"),
+    ).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("16") },
+    });
+    expect(f.executor.execute).not.toHaveBeenCalled();
+  });
+
+  it("never substitutes a nominal run for a folder with a saved sweep", async () => {
+    const f = fixture();
+    saveSource(f.project, {
+      entry: "tb.cir",
+      files: [{ path: "tb.cir", text: deck }],
+      dependencies: [],
+    });
+    saveSweep(f.project.simulationFolders[0]!, [
+      { kind: "temperature", values: [25, 80] },
+    ]);
+    const expectedStructureRevision = f.project.structureRevision;
+    const source = {
+      kind: "project-folder",
+      folderId: SETUP_ID,
+      expectedStructureRevision,
+    };
+    for (const request of [
+      { operation: "prepare", source },
+      { operation: "run", source },
+      {
+        operation: "prepare-batch",
+        expectedStructureRevision,
+        items: [{ id: "saved", folderId: SETUP_ID }],
+      },
+    ]) {
+      expect(await f.service.handle(request, request.operation)).toMatchObject({
+        ok: false,
+        error: {
+          recovery: "fix-input",
+          message: expect.stringContaining("prepare-sweep"),
+        },
+      });
+    }
+    expect(f.executor.execute).not.toHaveBeenCalled();
+  });
+
+  it("freezes one drawing for the whole batch before asynchronous discovery", async () => {
+    const project = CircuitProjectSchema.parse(
+      currentFiveTransistorOtaCircuitSource(),
+    );
+    const folder = ngspiceOtaFolder(project, "op");
+    const f = fixture();
+    const service = new SimulationService(f.files, f.executor, () => project);
+    const pending = service.handle(
+      {
+        operation: "prepare-batch",
+        expectedStructureRevision: project.structureRevision,
+        items: [
+          { id: "first", folderId: folder.id },
+          { id: "repeat", folderId: folder.id },
+        ],
+      },
+      "capture",
+    );
+    // A local document edit can advance its revision independently of the structure.
+    const document = project.documents.find((d) =>
+      d.instances.some((instance) => instance.netlist?.parameters.w),
+    )!;
+    document.instances.find(
+      (instance) => instance.netlist?.parameters.w,
+    )!.netlist!.parameters.w = "9u";
+    document.revision++;
+    const result = await pending;
+    if (!result.ok || !("batch" in result)) throw Error(JSON.stringify(result));
+    const [first, repeat] = result.batch.items;
+    expect(repeat!.prepared.digest).toBe(first!.prepared.digest);
+    expect(repeat!.prepared.inputRevision).toBe(first!.prepared.inputRevision);
+  });
+
+  it("rejects a saved parameter axis when its device is outside the emitted circuit", async () => {
+    const project = CircuitProjectSchema.parse(
+      currentFiveTransistorOtaCircuitSource(),
+    );
+    saveSource(project, {
+      entry: "tb.cir",
+      files: [{ path: "tb.cir", text: deck }],
+      dependencies: [],
+    });
+    const document = project.documents.find((d) =>
+      d.instances.some((instance) => instance.netlist?.parameters.w),
+    )!;
+    const instance = document.instances.find(
+      (instance) => instance.netlist?.parameters.w,
+    )!;
+    saveSweep(project.simulationFolders[0]!, [
+      {
+        kind: "parameter",
+        documentId: document.id,
+        instanceId: instance.id,
+        parameter: "w",
+        values: ["10u", "20u"],
+      },
+    ]);
+    const f = fixture();
+    const service = new SimulationService(f.files, f.executor, () => project);
+    expect(
+      await service.handle(
+        {
+          operation: "prepare-sweep",
+          expectedStructureRevision: project.structureRevision,
+          folderId: SETUP_ID,
+        },
+        "unused",
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        recovery: "fix-input",
+        message: expect.stringMatching(/emitted/i),
+      },
+    });
+    expect(f.executor.execute).not.toHaveBeenCalled();
+  });
+
   it("prepares parameter/corner/temperature sweep members with separate identities through the shared service", async () => {
     const project = CircuitProjectSchema.parse(
       currentFiveTransistorOtaCircuitSource(),
@@ -1226,7 +1584,6 @@ describe("shared simulation lifecycle", () => {
       d.instances.some((i) => i.netlist?.parameters.w),
     )!;
     const instance = document.instances.find((i) => i.netlist?.parameters.w)!;
-    const before = structuredClone(project);
     const f = fixture();
     f.executor.capabilities = async () => ({
       ...caps,
@@ -1254,6 +1611,8 @@ describe("shared simulation lifecycle", () => {
         { kind: "temperature" as const, values: [27, 125] },
       ],
     };
+    saveSweep(folder, request.axes);
+    const before = structuredClone(project);
     const reply = await service.handle(request, "native-parameter-sweep");
     expect(reply).toMatchObject({ ok: true, batch: { state: "prepared" } });
     if (!reply.ok || !("batch" in reply)) throw Error(JSON.stringify(reply));
@@ -1296,16 +1655,48 @@ describe("shared simulation lifecycle", () => {
     expect(again.batch.items.map((item) => item.prepared.digest)).toEqual(
       reply.batch.items.map((item) => item.prepared.digest),
     );
+    const prepareSaved = (axes: SimulationRunPlanAxis[]) => {
+      saveSweep(folder, axes);
+      return service.handle(
+        {
+          operation: "prepare-sweep",
+          folderId: folder.id,
+          expectedStructureRevision: ++project.structureRevision,
+        },
+        "invalid-" + axes[0]!.kind,
+      );
+    };
     expect(
-      await service.handle(
-        { ...request, axes: [{ ...request.axes[0]!, instanceId: "missing" }] },
-        "native-invalid-point",
-      ),
-    ).toMatchObject({ ok: false, error: { recovery: "fix-input" } });
+      await prepareSaved([
+        {
+          kind: "parameter",
+          documentId: document.id,
+          instanceId: "missing",
+          parameter: "w",
+          values: ["10u"],
+        },
+      ]),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        recovery: "fix-input",
+        diagnostics: expect.arrayContaining([
+          expect.objectContaining({
+            code: "SIMULATION_VARIANT_INSTANCE_MISSING",
+          }),
+        ]),
+      },
+    });
+    expect(
+      await prepareSaved([{ kind: "corner", values: ["unqualified"] }]),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "SIMULATION_CORNER_UNSUPPORTED", recovery: "fix-input" },
+    });
     expect(f.executor.execute).not.toHaveBeenCalled();
   });
 
-  it("prepares native ngspice PVT and source-parameter points through the existing batch", async () => {
+  it("prepares saved ngspice PVT and source-parameter points through the existing batch", async () => {
     const project = CircuitProjectSchema.parse(
       currentFiveTransistorOtaCircuitSource(),
     );
@@ -1330,7 +1721,6 @@ describe("shared simulation lifecycle", () => {
     const instance = document.instances.find(
       (item) => item.netlist?.parameters.w,
     )!;
-    const before = structuredClone(project);
     const f = fixture("ngspice");
     f.executor.capabilities = async () => ({
       ...caps,
@@ -1339,23 +1729,24 @@ describe("shared simulation lifecycle", () => {
       modelLibrary: { path: "models.lib", section: "tt" },
     });
     const service = new SimulationService(f.files, f.executor, () => project);
+    saveSweep(folder, [
+      { kind: "corner", values: ["tt", "ff"] },
+      { kind: "temperature", values: [27, 125] },
+      { kind: "variable", variableId: "BIAS", values: ["0.8", "0.9"] },
+      {
+        kind: "parameter",
+        documentId: document.id,
+        instanceId: instance.id,
+        parameter: "w",
+        values: ["33u", "44u"],
+      },
+    ]);
+    const before = structuredClone(project);
     const reply = await service.handle(
       {
         operation: "prepare-sweep",
         folderId: folder.id,
         expectedStructureRevision: project.structureRevision,
-        axes: [
-          { kind: "corner", values: ["tt", "ff"] },
-          { kind: "temperature", values: [27, 125] },
-          { kind: "variable", variableId: "BIAS", values: ["0.8", "0.9"] },
-          {
-            kind: "parameter",
-            documentId: document.id,
-            instanceId: instance.id,
-            parameter: "w",
-            values: ["33u", "44u"],
-          },
-        ],
       },
       "ngspice-native-pvt",
     );
@@ -1401,7 +1792,6 @@ describe("shared simulation lifecycle", () => {
       '.lib "models/library.inc"',
       '.param VIN=0.9\n.lib "models/library.inc"',
     );
-    const before = structuredClone(project);
     const f = fixture();
     f.executor.capabilities = async () => ({
       ...caps,
@@ -1415,26 +1805,27 @@ describe("shared simulation lifecycle", () => {
       ],
     });
     const service = new SimulationService(f.files, f.executor, () => project);
+    saveSweep(folder, [
+      { kind: "corner", values: ["tt", "ff"] },
+      {
+        kind: "variable",
+        variableId: "VIN",
+        values: ["0.85", "0.95"],
+      },
+      {
+        kind: "parameter",
+        documentId: root.id,
+        instanceId: source.id,
+        parameter: "high",
+        values: ["0.91", "0.93"],
+      },
+    ]);
+    const before = structuredClone(project);
     const reply = await service.handle(
       {
         operation: "prepare-sweep",
         folderId: folder.id,
         expectedStructureRevision: project.structureRevision,
-        axes: [
-          { kind: "corner", values: ["tt", "ff"] },
-          {
-            kind: "variable",
-            variableId: "VIN",
-            values: ["0.85", "0.95"],
-          },
-          {
-            kind: "parameter",
-            documentId: root.id,
-            instanceId: source.id,
-            parameter: "high",
-            values: ["0.91", "0.93"],
-          },
-        ],
       },
       "prepare-sweep",
     );

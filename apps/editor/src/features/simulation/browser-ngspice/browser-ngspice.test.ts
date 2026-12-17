@@ -20,6 +20,7 @@ import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
 import type { NgspiceWorker } from "./browser-ngspice-runner";
 import type { BrowserNgspiceWorkerReply } from "./browser-ngspice-protocol";
 import {
+  prepareCorner,
   inProcessWorker,
   rawInput,
   repository,
@@ -217,13 +218,7 @@ describe("the in-browser ngspice executor", () => {
       const executor = createBrowserNgspiceExecutor(inProcessWorker);
       const caps = await executor.capabilities(profile.id);
       for (const [corner, ref] of Object.entries(npnFixture.expectedCorners)) {
-        const prepared = await prepareFolderExecutionInput(
-          reopened,
-          folder,
-          caps,
-          undefined,
-          { environment: { corner } },
-        );
+        const prepared = await prepareCorner(reopened, folder, caps, corner);
         if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
         expect(prepared.input.netlist).toMatch(
           /^XQ1 c b e s sky130_fd_pr__npn_05v5_W1p00L1p00/imu,
@@ -576,13 +571,7 @@ describe("the in-browser ngspice executor", () => {
       for (const [corner, expected] of Object.entries(
         resistorFixture.expectedCorners,
       )) {
-        const prepared = await prepareFolderExecutionInput(
-          project,
-          folder,
-          caps,
-          undefined,
-          { environment: { corner } },
-        );
+        const prepared = await prepareCorner(project, folder, caps, corner);
         if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
         const { result } = await executor.execute(
           prepared.input,

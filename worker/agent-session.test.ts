@@ -2763,6 +2763,30 @@ describe("public Agent session routes", () => {
     sockets.set(id, [browser.socket]);
     const path = `/api/agent/sessions/${id}/simulation`,
       base = { apiVersion: "3.0" };
+    const override = await post(
+      path,
+      {
+        ...base,
+        requestId: "unsaved",
+        operation: "run",
+        source: {
+          kind: "project-folder",
+          folderId: "divider",
+          expectedStructureRevision: 0,
+          variant: { environment: { temperatureC: 125 } },
+        },
+      },
+      claim.agentToken,
+    );
+    expect(override!.status).toBe(400);
+    expect(await override!.json()).toMatchObject({
+      error: {
+        code: "SIMULATION_REQUEST_INVALID",
+        message: expect.stringMatching(/save.*SPICE/i),
+      },
+    });
+    expect(browser.families).toHaveLength(0);
+    expect(service.executions).toBe(0);
     // A folder the Project lacks: the editor's typed failure passes through.
     const error = await post(
       path,

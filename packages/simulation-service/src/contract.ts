@@ -3,11 +3,12 @@ import {
   SimulationRawPlotOrdinalsSchema,
   SimulationPostprocessorOriginSchema,
 } from "@icm/spice-run";
-import { SimulationRunVariantSchema } from "@icm/model";
 import { SimulationResultSchema } from "@icm/spice-run";
 import {
   ObjectLocatorSchema,
   SimulationRunPlanAxisSchema,
+  SimulationRunVariantSchema,
+  type SimulationRunPlanAxis,
   SimulationEnvironmentSelectionSchema,
   SimulationMeasurementSpecSchema,
   SourceSpanSchema,
@@ -148,7 +149,7 @@ export const ResultCatalogSchema = z.strictObject({
   preparedId: Id,
   inputRevision: z.string(),
   /** Present for new runs; historical catalogs may predate source ownership. */
-  source: z.lazy(() => InputSourceSchema).optional(),
+  source: z.lazy(() => RecordedSourceSchema).optional(),
   /** Missing on historical catalogs: do not infer permission to auto-prune. */
   retentionPolicy: z.literal("cache").optional(),
   signalTargets: SimulationSignalTargetsSchema.optional(),
@@ -553,23 +554,53 @@ export const SimulationOutputDataSchema = z.strictObject({
   ),
 });
 export type SimulationOutputData = z.infer<typeof SimulationOutputDataSchema>;
-export const InputSourceSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
+const submissionFields: { error: z.core.$ZodErrorMap } = {
+  error: (issue) =>
+    issue.code === "unrecognized_keys"
+      ? `Unexpected field(s) ${issue.keys.join(", ")}. Save electrical changes in SPICE, the drawing or experiment JSON first, then submit the saved revision.`
+      : undefined,
+};
+
+const FolderSourceSchema = z.strictObject(
+  {
     kind: z.literal("project-folder"),
     folderId: Id,
     expectedStructureRevision: z.number().int().nonnegative(),
-    variant: SimulationRunVariantSchema.optional(),
-  }),
-  z.strictObject({
+  },
+  submissionFields,
+);
+const WorkspaceSourceSchema = z.strictObject(
+  {
     kind: z.literal("workspace"),
     workspaceId: Id,
     expectedRevision: z.number().int().nonnegative(),
-  }),
+  },
+  submissionFields,
+);
+export const InputSourceSchema = z.discriminatedUnion("kind", [
+  FolderSourceSchema,
+  WorkspaceSourceSchema,
 ]);
-export const SimulationBatchItemRequestSchema = z.strictObject({
-  id: Id,
-  folderId: Id,
-});
+/** Receipts retain saved sweep projections and historical overrides for reading only. */
+const RecordedSourceSchema = z.discriminatedUnion("kind", [
+  FolderSourceSchema.extend({ variant: SimulationRunVariantSchema.optional() }),
+  WorkspaceSourceSchema,
+]);
+const MAX_BATCH_ITEMS = 16;
+export function sweepLimitMessage(axes: readonly SimulationRunPlanAxis[]) {
+  const points = axes.reduce((count, axis) => count * axis.values.length, 1);
+  return points > MAX_BATCH_ITEMS
+    ? `Sweep expands to ${points} points. Save a Run Plan with at most ${MAX_BATCH_ITEMS} points.`
+    : undefined;
+}
+
+export const SimulationBatchItemRequestSchema = z.strictObject(
+  {
+    id: Id,
+    folderId: Id,
+  },
+  submissionFields,
+);
 export const SimulationBatchPointSchema = z.strictObject({
   axis: z.number().int().nonnegative(),
   kind: z.enum(["corner", "temperature", "variable", "parameter"]),
@@ -600,7 +631,7 @@ const SimulationBatchSignalSchema = z.discriminatedUnion("status", [
   }),
 ]);
 export type SimulationBatchSignal = z.infer<typeof SimulationBatchSignalSchema>;
-/** The transient service consumes the same sweep-axis contract persisted by a Setup. */
+/** Older clients can echo the saved axes as an assertion. */
 export const SimulationSweepAxisSchema = SimulationRunPlanAxisSchema;
 export const SimulationOperationSchema = z.discriminatedUnion("operation", [
   z.strictObject({
@@ -614,21 +645,30 @@ export const SimulationOperationSchema = z.discriminatedUnion("operation", [
     detail: z.enum(["summary", "full"]).optional(),
     profileId: Id.optional(),
   }),
-  z.strictObject({
-    operation: z.literal("prepare"),
-    source: InputSourceSchema,
-  }),
-  z.strictObject({
-    operation: z.literal("run"),
-    source: InputSourceSchema,
-    timeoutMs: z.number().int().positive().max(120000).optional(),
-  }),
-  z.strictObject({
-    operation: z.literal("start"),
-    preparedId: Id,
-    digest: Digest,
-    timeoutMs: z.number().int().positive().max(120000).optional(),
-  }),
+  z.strictObject(
+    {
+      operation: z.literal("prepare"),
+      source: InputSourceSchema,
+    },
+    submissionFields,
+  ),
+  z.strictObject(
+    {
+      operation: z.literal("run"),
+      source: InputSourceSchema,
+      timeoutMs: z.number().int().positive().max(120000).optional(),
+    },
+    submissionFields,
+  ),
+  z.strictObject(
+    {
+      operation: z.literal("start"),
+      preparedId: Id,
+      digest: Digest,
+      timeoutMs: z.number().int().positive().max(120000).optional(),
+    },
+    submissionFields,
+  ),
   z.strictObject({ operation: z.literal("read"), runId: Id }),
   z.strictObject({
     operation: z.literal("catalog"),
@@ -653,11 +693,17 @@ export const SimulationOperationSchema = z.discriminatedUnion("operation", [
   }),
   z.strictObject({ operation: z.literal("cancel"), runId: Id }),
   z
-    .strictObject({
-      operation: z.literal("prepare-batch"),
-      expectedStructureRevision: z.number().int().nonnegative(),
-      items: z.array(SimulationBatchItemRequestSchema).min(1).max(16),
-    })
+    .strictObject(
+      {
+        operation: z.literal("prepare-batch"),
+        expectedStructureRevision: z.number().int().nonnegative(),
+        items: z
+          .array(SimulationBatchItemRequestSchema)
+          .min(1)
+          .max(MAX_BATCH_ITEMS),
+      },
+      submissionFields,
+    )
     .superRefine((request, context) => {
       const ids = new Set<string>();
       for (const [index, item] of request.items.entries()) {
@@ -672,15 +718,25 @@ export const SimulationOperationSchema = z.discriminatedUnion("operation", [
       }
     }),
   z
-    .strictObject({
-      operation: z.literal("prepare-sweep"),
-      folderId: Id,
-      expectedStructureRevision: z.number().int().nonnegative(),
-      axes: z.array(SimulationSweepAxisSchema).min(1).max(4),
-    })
+    .strictObject(
+      {
+        operation: z.literal("prepare-sweep"),
+        folderId: Id,
+        expectedStructureRevision: z.number().int().nonnegative(),
+        axes: z
+          .array(SimulationSweepAxisSchema)
+          .min(1)
+          .max(4)
+          .optional()
+          .describe(
+            "Optional check against the complete saved Run Plan, in order. Save changes in the folder before preparing.",
+          ),
+      },
+      submissionFields,
+    )
     .superRefine((request, context) => {
+      if (!request.axes) return;
       const identities = new Set<string>();
-      let points = 1;
       for (const [index, axis] of request.axes.entries()) {
         const identity =
           axis.kind === "variable"
@@ -696,21 +752,24 @@ export const SimulationOperationSchema = z.discriminatedUnion("operation", [
           });
         }
         identities.add(identity);
-        points *= axis.values.length;
       }
-      if (points > 16) {
+      const message = sweepLimitMessage(request.axes);
+      if (message) {
         context.addIssue({
           code: "custom",
-          message: `Sweep expands to ${points} points; maximum is 16`,
+          message,
           path: ["axes"],
         });
       }
     }),
-  z.strictObject({
-    operation: z.literal("start-batch"),
-    batchId: Id,
-    timeoutMs: z.number().int().positive().max(120000).optional(),
-  }),
+  z.strictObject(
+    {
+      operation: z.literal("start-batch"),
+      batchId: Id,
+      timeoutMs: z.number().int().positive().max(120000).optional(),
+    },
+    submissionFields,
+  ),
   z.strictObject({
     operation: z.literal("read-batch"),
     batchId: Id,
@@ -949,7 +1008,7 @@ export const SimulationBatchSchema = z.strictObject({
     .describe(
       "Unused preparation expiry; null after completion. Not an evidence retention deadline.",
     ),
-  items: z.array(SimulationBatchItemSchema).min(1).max(16),
+  items: z.array(SimulationBatchItemSchema).min(1).max(MAX_BATCH_ITEMS),
 });
 export type SimulationBatch = z.infer<typeof SimulationBatchSchema>;
 export const EvidenceResourceUsageSchema = z.strictObject({

@@ -16,10 +16,7 @@ export function profileEngine(
   return undefined;
 }
 
-export function resolveSimulationEngine(
-  folder: ProjectSimulationFolder,
-  caps: Pick<Capabilities, "profiles" | "rawfileCollection">,
-) {
+export function executionConfig(folder: ProjectSimulationFolder) {
   const config = readSimulationExperimentConfig(folder);
   if (!config.ok) {
     const diagnostics =
@@ -52,6 +49,15 @@ export function resolveSimulationEngine(
     };
     return { ok: false as const, error };
   }
+  return config;
+}
+
+export function resolveSimulationEngine(
+  folder: ProjectSimulationFolder,
+  caps: Pick<Capabilities, "profiles" | "rawfileCollection">,
+) {
+  const config = executionConfig(folder);
+  if (!config.ok) return config;
   const profile = caps.profiles.find(
     (p) => p.id === config.config.environment.profileId,
   );
@@ -69,5 +75,5 @@ export function resolveSimulationEngine(
       "prepare",
       "retry-after",
     );
-  return { ok: true as const, engine, profile };
+  return { ok: true as const, engine, profile, config: config.config };
 }

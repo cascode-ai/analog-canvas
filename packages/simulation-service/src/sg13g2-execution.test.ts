@@ -142,13 +142,11 @@ it("changes the SG13 corner around the same authored devices and flags an unveri
   entry.text = entry.text.replace("\nop\n", "\ntran 1n 5n\n");
   const saved = structuredClone(project);
   const original = await prepareFolderExecutionInput(project, folder, caps);
-  const nominal = await prepareFolderExecutionInput(
-    project,
-    folder,
-    caps,
-    undefined,
-    { environment: { corner: "nominal" } },
-  );
+  const copy = structuredClone(project);
+  const nominalFolder = copy.simulationFolders[0]!;
+  nominalFolder.input.files.find((f) => f.path === entry.path)!.text =
+    entry.text.replace("mos-fs_hbt-bcs_res-wcs_cap-bcs", "nominal");
+  const nominal = await prepareFolderExecutionInput(copy, nominalFolder, caps);
   if (!original.ok || !nominal.ok)
     throw Error(JSON.stringify({ original, nominal }));
   expect(original.input.netlist).toMatch(/^CLOAD out \S+ 2p$/im);

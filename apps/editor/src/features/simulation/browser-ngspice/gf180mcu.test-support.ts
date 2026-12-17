@@ -2,10 +2,9 @@ import { expect } from "vitest";
 import { createSimulationFolder, type CircuitProject } from "@icm/model";
 import { importSpiceSources } from "@icm/spice";
 import { parseProject, serializeProject } from "@icm/project-protocol";
-import { prepareFolderExecutionInput } from "@icm/simulation-service";
 import { createDesignNetlistExport } from "@icm/netlist";
 import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
-import { inProcessWorker } from "./browser-ngspice.test-support";
+import { prepareCorner, inProcessWorker } from "./browser-ngspice.test-support";
 
 export const profileId = "gf180mcu-ngspice46-v1";
 export async function importCircuit(lines: string[]) {
@@ -56,13 +55,7 @@ export async function experiment(
     "",
   ].join("\n");
   return async (corner: string) => {
-    const prepared = await prepareFolderExecutionInput(
-      project,
-      folder,
-      caps,
-      undefined,
-      { environment: { corner } },
-    );
+    const prepared = await prepareCorner(project, folder, caps, corner);
     if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
     const { result } = await executor.execute(
       prepared.input,

@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createSimulationFolder, type CircuitProject } from "@icm/model";
-import { prepareFolderExecutionInput } from "@icm/simulation-service";
 import { expect, it } from "vitest";
 import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
 import type { BrowserNgspiceWorkerRequest } from "./browser-ngspice-protocol";
-import { inProcessWorker, repository } from "./browser-ngspice.test-support";
+import {
+  prepareCorner,
+  inProcessWorker,
+  repository,
+} from "./browser-ngspice.test-support";
 import { importCircuit, profileId } from "./gf180mcu.test-support";
 
 const masters = [
@@ -183,15 +186,7 @@ async function measure(project: CircuitProject, corner: string, mode: Mode) {
     ".end",
     "",
   ].join("\n");
-  const prepared = await prepareFolderExecutionInput(
-    project,
-    folder,
-    caps,
-    undefined,
-    {
-      environment: { corner },
-    },
-  );
+  const prepared = await prepareCorner(project, folder, caps, corner);
   if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
   const { result, rawfile } = await executor.execute(
     prepared.input,

@@ -3,9 +3,9 @@ import { expect, it } from "vitest";
 import { importSpiceSources } from "@icm/spice";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { createSimulationFolder } from "@icm/model";
-import { prepareFolderExecutionInput } from "@icm/simulation-service";
 import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
 import {
+  prepareCorner,
   inProcessWorker,
   installedProcesses,
 } from "./browser-ngspice.test-support";
@@ -80,14 +80,11 @@ it.each(cases)(
       reference.stimulus +
       "\n.end\n";
     const executor = createBrowserNgspiceExecutor(inProcessWorker);
-    const prepared = await prepareFolderExecutionInput(
+    const prepared = await prepareCorner(
       design,
       folder,
       await executor.capabilities(reference.profileId),
-      undefined,
-      {
-        environment: { corner: reference.section },
-      },
+      reference.section,
     );
     if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
     expect(prepared.input.netlist).toContain(reference.master);
