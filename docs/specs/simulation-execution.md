@@ -225,6 +225,15 @@ type ModelLibrarySelection =
 [SimulationRunMetadata](../../packages/spice-run/src/contract.ts) owns the fields;
 [metadata validation](../../packages/spice-run/src/metadata.ts) owns integrity.
 
+- [V3 experiments](simulation.md#canvas-experiment-v3) publish
+  `experiment-resolution.json` at Prepare. `declared` holds the saved settings.
+  Sibling fields describe the compiled fixture, selected Profile, dependency
+  digests, sections and nominal controls. Locations use `path#field` with
+  zero-based array indices, one-based SPICE line numbers or a named default.
+  Null settings are unknown. Use `result.json` for observed samples and
+  `metadata.environment.models.contentSha256` for the runtime model tree.
+  It can differ from the declared dependency digest. Use `specs.json` for
+  measured values and judgments. A missing observation supports no claim.
 - `inputRevision` is opaque freshness state. Live Project run reads may return
   a separate `reassessment` for revised numeric limits. Replacing those
   annotations with their captured lines must restore the original input

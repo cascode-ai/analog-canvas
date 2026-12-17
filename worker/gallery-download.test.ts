@@ -11,13 +11,24 @@ import {
   ORIGIN,
 } from "./gallery.test-support";
 
-async function published(shared: boolean, extra = "") {
+async function published(shared: boolean, extra = "", v3 = false) {
   const env = environment();
   const source = parseProject(JSON.stringify(ota));
   source.simulationFolders = source.simulationFolders.filter(
     (f) => f.name === "AC response (TT)",
   );
-  const file = source.simulationFolders[0]!.input.files[0]!;
+  const { input } = source.simulationFolders[0]!;
+  if (v3)
+    input.files.find((f) => f.path === input.configPath)!.text = JSON.stringify(
+      {
+        version: 3,
+        environment: {
+          profileId: "sky130-core-continuous-ngspice46-v1",
+          solver: { reltol: 1e-5 },
+        },
+      },
+    );
+  const file = input.files[0]!;
   file.text = file.text.replace(
     ".control",
     extra + "* @spec measure_ac_gain_1k > 80 unit=dB\n.control",
@@ -81,6 +92,23 @@ it("keeps private tests out of both downloads even for privileged callers and re
   expect(JSON.parse(strFromU8(files["manifest.json"]!))).toMatchObject({
     tests: [],
     evidence: null,
+  });
+});
+
+it("never packages a v3 experiment as an unconfigured two-file pilot", async () => {
+  const { get, entry } = await published(true, "", true);
+  const response = await get("?artifact=zip&revisionId=" + entry.revisionId);
+  const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  expect(
+    JSON.parse(strFromU8(files["manifest.json"]!)).tests[0].native,
+  ).toBeNull();
+  expect(files["native/1/run.cir"]).toBeUndefined();
+  const project = parseProject(strFromU8(files["project.icproj.json"]!));
+  const { input } = project.simulationFolders[0]!;
+  const config = input.files.find((f) => f.path === input.configPath)!;
+  expect(JSON.parse(config.text)).toMatchObject({
+    version: 3,
+    environment: { solver: { reltol: 1e-5 } },
   });
 });
 

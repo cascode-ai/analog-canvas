@@ -3,6 +3,7 @@ import type {
   ProjectSimulationFolder,
   SimulationRunVariant,
 } from "@icm/model";
+import { prepareExperimentFiles } from "./canvas-experiment.js";
 import { resolveProfileModels } from "./profile-models.js";
 import { modelQualification } from "./model-qualification.js";
 import {
@@ -129,15 +130,29 @@ export async function prepareNgspiceExecutionInput(
         path: item.mountPath,
       })),
     );
-  const files = structuredClone(compiled.files);
-  const sourceMaps = structuredClone(compiled.sourceMaps);
-  const projectedGraph = () =>
-    inspectSimulationSourceGraph({
+  const { files, sourceMaps, nominal, diagnostics } = prepareExperimentFiles(
+    project,
+    folder.input,
+    compiled,
+  );
+  if (diagnostics.some((d) => d.severity === "error"))
+    return compilationProblem(diagnostics);
+  const projectedGraph = () => {
+    const graph = inspectSimulationSourceGraph({
       ...folder.input,
       files,
       dependencies,
       circuitBindings: [],
     });
+    if (nominal)
+      for (const load of graph.includes) {
+        const section = load.section?.toLowerCase();
+        if (section)
+          load.section =
+            profile.corners.find((c) => c.toLowerCase() === section) ?? section;
+      }
+    return graph;
+  };
   const entryIndex = files.findIndex((file) => file.path === compiled.entry);
   /** A run-directory path no input or other mount takes, for a Profile library. */
   const freeMountPath = (stem: string, extension: string) => {
@@ -189,15 +204,43 @@ export async function prepareNgspiceExecutionInput(
     generatedLoadsEnd = at + inserted.length;
     return true;
   };
+  for (const [index, model] of (
+    nominal?.declared.environment.models ?? []
+  ).entries()) {
+    if (
+      !available.has(model.id) ||
+      !profile.corners.some(
+        (c) => c.toLowerCase() === model.section.toLowerCase(),
+      )
+    ) {
+      const field = "environment.models." + index + ".section";
+      return compilationProblem([
+        {
+          code: "SIMULATION_MODEL_CORNER_CONFLICT",
+          severity: "error",
+          path: folder.input.configPath,
+          field,
+          message: `${folder.input.configPath}#${field} is unavailable for ${model.id} in Profile ${profile.id}. Select an advertised model and section.`,
+        },
+      ]);
+    }
+  }
   const initialGraph = projectedGraph();
   const models = resolveProfileModels(
     project,
-    compiled,
+    { ...compiled, sourceMaps },
     initialGraph,
     profile,
     dependencies,
   );
   if (models.diagnostics.length) return compilationProblem(models.diagnostics);
+  // The environment include can move later .lib cards. V3 permits one load per mount.
+  const originalLoadSpan = (load: (typeof initialGraph.includes)[number]) =>
+    nominal
+      ? (compiled.includes.find(
+          (l) => l.path === load.path && l.target === load.target,
+        )?.sourceRef ?? load.sourceRef)
+      : load.sourceRef;
   const declaredProfileLibraries = dependencies.filter(
     (d) => available.get(d.id) === d.sha256,
   );
@@ -222,7 +265,7 @@ export async function prepareNgspiceExecutionInput(
           message:
             "The selected Profile does not qualify this library section; edit the model reference.",
           path: load.path,
-          sourceRef: load.sourceRef,
+          sourceRef: originalLoadSpan(load),
         })),
       );
     if (new Set(loads.map((load) => load.section?.toLowerCase())).size > 1)
@@ -233,7 +276,7 @@ export async function prepareNgspiceExecutionInput(
           message:
             "The same library is loaded with conflicting sections; edit its references.",
           path: load.path,
-          sourceRef: load.sourceRef,
+          sourceRef: originalLoadSpan(load),
         })),
       );
   }
@@ -276,7 +319,15 @@ export async function prepareNgspiceExecutionInput(
   for (const library of libraries) {
     const needsCanvasModels =
       models.needsModels && (offered.length === 1 || required.has(library.id));
-    if (!needsCanvasModels && requestedCorner === undefined) continue;
+    const requestedLibrary = nominal?.declared.environment.models?.some(
+      (m) => m.id === library.id,
+    );
+    if (
+      !needsCanvasModels &&
+      !requestedLibrary &&
+      requestedCorner === undefined
+    )
+      continue;
     let dependency = dependencies.find((item) => item.id === library.id);
     if (!dependency && needsCanvasModels) {
       dependency = {
@@ -317,7 +368,7 @@ export async function prepareNgspiceExecutionInput(
             message:
               "A Profile model corner requires a section-selected .lib; plain .include cannot receive a corner point",
             path: load.path,
-            sourceRef: load.sourceRef,
+            sourceRef: originalLoadSpan(load),
           })),
       );
     if (
@@ -332,7 +383,7 @@ export async function prepareNgspiceExecutionInput(
           message:
             "The same Profile model library is loaded with conflicting sections",
           path: load.path,
-          sourceRef: load.sourceRef,
+          sourceRef: originalLoadSpan(load),
         })),
       );
     if (requestedCorner !== undefined && existingLoads.length) {
@@ -533,6 +584,9 @@ export async function prepareNgspiceExecutionInput(
     inputRevision,
     environment: {
       ...config.environment,
+      ...(nominal?.settings.temp.value == null
+        ? {}
+        : { temperatureC: nominal.settings.temp.value }),
       ...(variant?.environment?.temperatureC === undefined
         ? {}
         : { temperatureC: variant.environment.temperatureC }),
@@ -567,10 +621,41 @@ export async function prepareNgspiceExecutionInput(
     fitsInputBudget({ ...input, testbench: authoredTestbench })
   )
     input.testbench = authoredTestbench;
+  const experiment = nominal && {
+    ...nominal,
+    profileId: profile.id,
+    simulator: "ngspice",
+    simulatorSource: nominal.declared.environment.simulator
+      ? nominal.configPath + "#environment.simulator"
+      : "Profile " + profile.id,
+    models: dependencies.map((dep) => {
+      const load = preparedGraph.includes.find(
+        (l) => l.target === dep.mountPath,
+      );
+      if (!load) return { ...dep, section: null, source: null };
+      const authored = compiled.includes.find(
+        (l) => l.target === dep.mountPath,
+      );
+      const original =
+        authored ??
+        initialGraph.includes.find((l) => l.target === dep.mountPath);
+      let source = "Profile " + profile.id + " default";
+      if (load.path === nominal.generatedInclude) {
+        const index = nominal.declared.environment.models?.findIndex(
+          (m) => m.id === dep.id,
+        );
+        source = `${nominal.configPath}#environment.models.${index}`;
+      } else if (original) {
+        source = `${original.path}:${original.sourceRef.start.line}`;
+      }
+      return { ...dep, section: load.section ?? null, source };
+    }),
+  };
   return {
     ok: true as const,
     input,
     qualification,
+    experiment,
     digest: await sha256(JSON.stringify(input)),
     vectors: compiled.vectors,
     signalNames: Object.fromEntries(
@@ -583,7 +668,7 @@ export async function prepareNgspiceExecutionInput(
     deviceOperatingPoints: compiled.deviceOperatingPoints,
     measurements: config.measurements,
     warnings: [
-      ...netlistRunWarnings(compiled.warnings),
+      ...netlistRunWarnings([...compiled.warnings, ...diagnostics]),
       ...models.warnings,
       ...(volume ? [volume] : []),
       ...(trials.length

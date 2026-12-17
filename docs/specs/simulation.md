@@ -102,10 +102,52 @@ new `testbench.spice` (ports in export order, clock phase pins included, bound a
 subcircuit); a Cell without pins is the testbench itself (top-level, unprefixed
 nodes); `dut` wraps either.
 
-SPICE owns `.param`, `.temp`, `.lib`, analyses, `save`/`.probe`, `let`, `meas`
-and loops; JSON never duplicates them. A valid version-2 sidecar is hidden in
-Explorer but kept in backups; legacy, malformed or draft-pending config stays
-visible.
+SPICE owns parameters, analyses, acquisition, control flow and measurements.
+Version 2 also leaves all environment settings except the Profile in SPICE.
+Explorer hides only valid version-2 metadata without drafts. Backups keep it.
+
+### Canvas experiment v3
+
+[JSON Schema](experiment-v3.schema.json) defines the optional upgrade at
+`input.configPath`. Validate a JSON value with `CanvasExperimentSchema.safeParse`
+in `@icm/model`. For virtual paths, bindings, includes and executor checks, run
+`prepareFolderExecutionInput(project, folder, capabilities)` from
+`@icm/simulation-service` or Agent `prepare` on the saved folder revision.
+A refusal identifies the file and field or source span. Saving remains available.
+
+| Setting | Authority and scope |
+| --- | --- |
+| `testbench.entry` | Must match the folder's relative SPICE entry path. |
+| `circuit.netlist`, `topCellId`, `dutInstance` | Assert the top-level binding path, Cell ID and optional child Cell Instance ID. Load the drawing once with an unconditional root `.include`. Its printed cards and UTF-16 spans identify the drawn fixture, including supplies, bias and load. |
+| `circuit.parasitics.mode` | Author declaration for this circuit. `none` means explicitly absent, `embedded` means in the bound circuit, omission means `unknown`. For `external`, check a distinct saved `file`, DUT Instance ID `target` and `load` method. Both `include` and `replace` refuse until the extraction binding can be verified. |
+| `environment.profileId`, `simulator` | The advertised Profile selects ngspice. The optional simulator asserts that engine. |
+| `environment.models[]` | Each `id`, relative `file` and `dependencySha256` must match the saved dependency mount and Profile. Select its qualified `section` once with a root `.lib`. Omitted libraries follow native loads and [Profile defaults](simulation-execution.md#ngspice-baseline-model-library-selection). |
+| `environment.temperatureC`, `solver` | Root `.temp` or `.option(s) temp` in °C. Check ngspice `.opt` aliases too. Positive option values use dimensionless `reltol`, `abstol` in A and `vntol` in V. Missing settings defer to ngspice. |
+| Native `tran` or `.tran` | The first and fourth arguments request output interval and maximum internal step in seconds. Only the returned `timeSeconds` axis establishes sample spacing. It cannot establish rejected internal steps. |
+
+- Compare expanded root cards by decimal SPICE value and library mount by
+  case-insensitive section. Warn on equal declarations and reuse native cards.
+  Reject contradictory or unverifiable managed settings and repeated model loads.
+  Options in conditional branches or child definitions can affect the entire run.
+  Their activation is unknown. Preserve imperative commands. A control write,
+  symbolic value or unreported default gives no verified run-wide number.
+- Prepare emits only missing settings in the read-only `canvas-experiment.inc`.
+  [Run evidence](simulation-execution.md#run-metadata-v1) separates the saved
+  request, resolution and observations. Generated files never become Project inputs.
+  Gallery downloads retain shared v3 source in the Project. The two-file native
+  export cannot carry v3 settings and reports an unsupported binding.
+
+Before importing the [five-transistor OTA](../../apps/editor/src/examples/five-transistor-ota-sky130.icproj.json),
+find **AC response (TT)** in `simulationFolders`. In `input.files`, set the
+`text` of `experiment.json` to the stringified [v3 configuration](../../netlists/native-ota-library/experiment-v3.json).
+Open that Project, remove the `.lib` and `.option` lines from `run.cir`,
+save and run. Keeping both
+lines exercises redundancy. Changing just the native section to `ss` or
+setting `.temp 50` instead of 27 must refuse. Invalid JSON values include
+`{"version":3,"environment":{"profileId":"p","solver":{"abstol":0}}}` and
+`{"version":3,"environment":{"profileId":"p","temperatureC":"27C"}}`.
+The [OTA contract tests](../../apps/editor/src/features/simulation/browser-ngspice/experiment-v3.test.ts)
+exercise both clients and a native transient.
 
 ### Runs and sweeps
 

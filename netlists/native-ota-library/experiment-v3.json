@@ -1,0 +1,32 @@
+{
+  "version": 3,
+  "circuit": {
+    "netlist": "circuit.spice",
+    "topCellId": "document-ota-5t-testbench",
+    "dutInstance": "XDUT",
+    "parasitics": {
+      "mode": "none"
+    }
+  },
+  "testbench": {
+    "entry": "run.cir"
+  },
+  "environment": {
+    "simulator": "ngspice",
+    "profileId": "sky130-core-continuous-ngspice46-v1",
+    "models": [
+      {
+        "id": "sky130A-continuous",
+        "file": "models/sky130.lib.spice",
+        "section": "tt",
+        "dependencySha256": "0bf299f0e3e1616478203d370107865635fd08935bb1a9cf9db18efd31703100"
+      }
+    ],
+    "temperatureC": 27,
+    "solver": {
+      "reltol": 1e-8,
+      "abstol": 1e-12,
+      "vntol": 1e-10
+    }
+  }
+}

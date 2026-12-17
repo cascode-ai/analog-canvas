@@ -31,6 +31,125 @@ const caps = CapabilitiesSchema.parse({
 });
 
 describe("source execution preparation", () => {
+  it.each([
+    ["X1 a 0 missing", "MODEL_IMPLEMENTATION_MISSING"],
+    [".lib models.lib missing", "SIMULATION_MODEL_CORNER_CONFLICT"],
+  ])(
+    "locates authored %s after the generated environment include",
+    async (card, code) => {
+      const folder = createSimulationFolder({
+        id: "locations",
+        name: "locations",
+        profileId: "sky130-test",
+      });
+      folder.input.dependencies = [
+        { id: "models", mountPath: "models.lib", sha256: "a".repeat(64) },
+      ];
+      folder.input.files.find((f) => f.path === folder.input.configPath)!.text =
+        JSON.stringify({
+          version: 3,
+          environment: { profileId: "sky130-test", temperatureC: 27 },
+        });
+      folder.input.files.find((f) => f.path === folder.input.entry)!.text =
+        "title\n" +
+        card +
+        "\nV1 a 0 1\nR2 a 0 1k\n.control\nop\noption\n.endc\n.end\n";
+      const result = await prepareSourceExecutionInput(project(), folder, caps);
+      if (result.ok) throw Error("Prepared unresolved native source");
+      expect(result.error.diagnostics?.[0]).toMatchObject({
+        code,
+        source: { path: "run.cir", line: 2, column: 1 },
+      });
+    },
+  );
+  it("retains the authored model location and normalized section after adding solver controls", async () => {
+    const folder = createSimulationFolder({
+      id: "nominal",
+      name: "model",
+      profileId: "sky130-test",
+    });
+    const dep = {
+      id: "models",
+      mountPath: "models.lib",
+      sha256: "a".repeat(64),
+    };
+    folder.input.dependencies = [dep];
+    const model = {
+      id: dep.id,
+      file: dep.mountPath,
+      dependencySha256: dep.sha256,
+      section: "tt",
+    };
+    folder.input.files.find((f) => f.path === "experiment.json")!.text =
+      JSON.stringify({
+        version: 3,
+        environment: {
+          profileId: "sky130-test",
+          temperatureC: 25,
+          models: [model],
+        },
+      });
+    folder.input.files.find((f) => f.path === "run.cir")!.text =
+      "test\n.lib models.lib TT\n.end\n";
+    const result = await prepareSourceExecutionInput(project(), folder, caps);
+    if (!result.ok) throw Error(JSON.stringify(result.error));
+    expect(result.experiment?.models).toEqual([
+      { ...dep, section: "tt", source: "run.cir:2" },
+    ]);
+    expect(result.input.environment.corner).toBe("tt");
+  });
+  it.each([
+    "duplicate section",
+    "wrong digest",
+    "duplicate load",
+    "clashing include",
+    "conditional load",
+    "unsupported section",
+  ])("never executes an unsafe v3 model binding (%s)", async (reason) => {
+    const folder = createSimulationFolder({
+      id: "models",
+      name: "models",
+      profileId: "sky130-test",
+    });
+    const sha256 = (reason === "wrong digest" ? "b" : "a").repeat(64);
+    folder.input.dependencies = [
+      { id: "models", mountPath: "models.lib", sha256 },
+    ];
+    const model = {
+      id: "models",
+      file: "models.lib",
+      dependencySha256: sha256,
+      section: reason === "unsupported section" ? "fs" : "tt",
+    };
+    folder.input.files.find((f) => f.path === "experiment.json")!.text =
+      JSON.stringify({
+        version: 3,
+        environment: {
+          profileId: "sky130-test",
+          temperatureC: 25,
+          models:
+            reason === "duplicate section"
+              ? [model, { ...model, section: "ss" }]
+              : [model],
+        },
+      });
+    if (reason === "clashing include")
+      folder.input.files.push({
+        path: "canvas-experiment.inc",
+        text: "* mine",
+      });
+    if (reason === "conditional load")
+      folder.input.files.find((f) => f.path === "run.cir")!.text =
+        "test\n.if (enabled)\n.lib models.lib tt\n.endif\n.end\n";
+    if (reason === "duplicate load")
+      folder.input.files.find((f) => f.path === "run.cir")!.text =
+        "test\n.lib models.lib tt\n.lib models.lib tt\n.end\n";
+    const result = await prepareSourceExecutionInput(project(), folder, caps);
+    if (result.ok) throw Error("Prepared unsafe input");
+    expect(result.error.diagnostics?.[0]?.message).toMatch(
+      /experiment\.json|[Dd]ependency models/u,
+    );
+  });
   it("delegates valid ngspice source folders and keeps authored input immutable", async () => {
     const circuit = project();
     const folder = createSimulationFolder({

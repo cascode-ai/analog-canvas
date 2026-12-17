@@ -2,6 +2,7 @@ import {
   readSimulationExperimentConfig,
   SIMULATION_NOISE_INPUT_DENSITY_ID,
   SIMULATION_NOISE_OUTPUT_DENSITY_ID,
+  type CanvasExperiment,
   type CircuitProject,
   type ProjectSimulationFolder,
   type SimulationCircuitBinding,
@@ -91,6 +92,8 @@ export type NgspiceSourceSimulationCompilation =
   | {
       ok: true;
       config: SimulationExperimentConfig;
+      /** Saved v3 declarations. Apply only to the prepared execution copy. */
+      experiment?: CanvasExperiment;
       authority: "code" | "legacy-config";
       /** Original source bytes remain separate from the execution projection. */
       authoredFiles: { path: string; text: string }[];
@@ -796,6 +799,7 @@ export function compileNgspiceSourceSimulation(
   return {
     ok: true,
     config,
+    ...(parsedConfig.experiment ? { experiment: parsedConfig.experiment } : {}),
     authority: parsedConfig.authority,
     authoredFiles: structuredClone(folder.input.files),
     files: mappedFiles.map(({ path, text }) => ({ path, text })),

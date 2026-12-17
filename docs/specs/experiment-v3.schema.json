@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 3
+    },
+    "circuit": {
+      "type": "object",
+      "properties": {
+        "netlist": {
+          "type": "string"
+        },
+        "topCellId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "dutInstance": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "parasitics": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": ["none", "embedded", "unknown"]
+                }
+              },
+              "required": ["mode"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "const": "external"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "load": {
+                  "type": "string",
+                  "enum": ["include", "replace"]
+                }
+              },
+              "required": ["mode", "file", "target", "load"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": ["netlist", "topCellId"],
+      "additionalProperties": false
+    },
+    "testbench": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "type": "string"
+        }
+      },
+      "required": ["entry"],
+      "additionalProperties": false
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "simulator": {
+          "type": "string",
+          "const": "ngspice"
+        },
+        "models": {
+          "maxItems": 1024,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "file": {
+                "type": "string"
+              },
+              "section": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z0-9_.-]+$"
+              },
+              "dependencySha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": ["id", "file", "section", "dependencySha256"],
+            "additionalProperties": false
+          }
+        },
+        "temperatureC": {
+          "type": "number",
+          "exclusiveMinimum": -273.15
+        },
+        "solver": {
+          "type": "object",
+          "properties": {
+            "reltol": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "abstol": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "vntol": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["profileId"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["version", "environment"],
+  "additionalProperties": false
+}

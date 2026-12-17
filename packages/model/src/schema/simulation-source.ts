@@ -243,6 +243,59 @@ export const NativeSimulationExperimentConfigSchema = z.strictObject({
   environment: z.strictObject({ profileId: z.string().min(1).max(256) }),
 });
 
+/** Saved v3 intent. Bindings and executable references are checked at Prepare. */
+export const CanvasExperimentSchema = z.strictObject({
+  version: z.literal(3),
+  circuit: z
+    .strictObject({
+      netlist: SimulationInputPathSchema,
+      topCellId: StableIdSchema,
+      dutInstance: StableIdSchema.optional(),
+      parasitics: z
+        .discriminatedUnion("mode", [
+          z.strictObject({ mode: z.enum(["none", "embedded", "unknown"]) }),
+          z.strictObject({
+            mode: z.literal("external"),
+            file: SimulationInputPathSchema,
+            target: StableIdSchema,
+            load: z.enum(["include", "replace"]),
+          }),
+        ])
+        .optional(),
+    })
+    .optional(),
+  testbench: z.strictObject({ entry: SimulationInputPathSchema }).optional(),
+  environment: z.strictObject({
+    profileId:
+      NativeSimulationExperimentConfigSchema.shape.environment.shape.profileId,
+    simulator: z.literal("ngspice").optional(),
+    models: z
+      .array(
+        z.strictObject({
+          id: SimulationRawDependencySchema.shape.id,
+          file: SimulationInputPathSchema,
+          section: z
+            .string()
+            .min(1)
+            .max(64)
+            .regex(/^[a-zA-Z0-9_.-]+$/u),
+          dependencySha256: SimulationRawDependencySchema.shape.sha256,
+        }),
+      )
+      .max(1024)
+      .optional(),
+    temperatureC: z.number().gt(-273.15).optional(),
+    solver: z
+      .strictObject({
+        reltol: z.number().positive().optional(),
+        abstol: z.number().positive().optional(),
+        vntol: z.number().positive().optional(),
+      })
+      .optional(),
+  }),
+});
+export type CanvasExperiment = z.infer<typeof CanvasExperimentSchema>;
+
 /** Version-1 compatibility reader. New experiments use the native version-2 contract. */
 export const SimulationExperimentConfigSchema = z
   .strictObject({
