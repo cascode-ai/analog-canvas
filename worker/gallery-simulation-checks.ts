@@ -134,7 +134,14 @@ export async function retainedCheck(
       for (const file of other.input.files) {
         const prior = folder.input.files.find((f) => f.path === file.path);
         if (!prior || prior.text === file.text) continue;
-        if (!summary || summary.status === "error") return;
+        if (
+          !summary ||
+          summary.status === "error" ||
+          summary.execution?.measurements?.some(
+            (row) => row.value === null || row.reason !== "no-spec",
+          )
+        )
+          return;
         const lines = prior.text.split("\n"),
           updated = file.text.split("\n");
         if (lines.length !== updated.length) return;
@@ -152,16 +159,17 @@ export async function retainedCheck(
             JSON.stringify(a) !== JSON.stringify(b)
           )
             return;
-          const rows = summary.specs.filter(
-            (row) => row.name === a.name && row.unit === a.unit,
-          );
-          if (!rows.length) return;
-          for (const row of rows) {
+          let matched = false;
+          for (const row of summary.specs) {
             if (
               row.value === null ||
-              !["pass", "failed"].includes(row.judgment) ||
+              !["pass", "failed"].includes(row.judgment)
+            )
+              return;
+            if (row.name !== a.name || row.unit !== a.unit) continue;
+            if (
               (row.revised?.expected ?? row.expected) !==
-                formatSimulationSpec(old)
+              formatSimulationSpec(old)
             )
               return;
             const { judgment } = judgeLimit(row.value, expected);
@@ -170,7 +178,9 @@ export async function retainedCheck(
               expected: formatSimulationSpec(expected),
               judgment,
             };
+            matched = true;
           }
+          if (!matched) return;
           revised = true;
         }
         file.text = prior.text;

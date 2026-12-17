@@ -931,7 +931,7 @@ it("reports only the selected OTA experiment and its drawn load", async () => {
 });
 describe("local simulation checks", () => {
   /** An entry with a testbench, and the Owner's token for a script. */
-  async function setUp() {
+  async function setUp(sharedSpec?: string) {
     const env = environment();
     const maker = await makerOf(env);
     const owner = await ownerAccountOf(env);
@@ -946,7 +946,11 @@ describe("local simulation checks", () => {
     ).json()) as { token: string };
     const id = await submitOne(env, "Divider", {
       cookie: maker,
-      text: dividerProjectText("Divider", "vmid range 0.45 0.55 unit=V"),
+      text: dividerProjectText(
+        "Divider",
+        sharedSpec ?? "vmid range 0.45 0.55 unit=V",
+      ),
+      ...(sharedSpec ? { publicSimulation: true } : {}),
     });
     /** A script's request: the bearer alone; or a browser's, with `cookie`. */
     const send = (
@@ -1302,6 +1306,92 @@ describe("local simulation checks", () => {
     expect(await latestPackage()).toMatchObject({ tests: [], evidence: null });
     expect((await checkOf(env, id)).status).toBe(404);
   });
+  it.each([
+    { kind: "Spec", value: null, reason: "measurement-missing" },
+    { kind: "measurement", value: null, reason: "measurement-missing" },
+    { kind: "measurement", value: 0.5, reason: "ambiguous-measurement" },
+  ])(
+    "drops a retained check when another $kind is unevaluated ($reason)",
+    async ({ kind, value, reason }) => {
+      const constrained = kind === "Spec";
+      const { env, maker, id, token, send, input } = await setUp(
+        `vmid > 0.8 unit=V\n* @spec other ${constrained ? "> 0 " : ""}unit=V`,
+      );
+      const snapshot = await input();
+      const pass = localPass(snapshot);
+      const folder = pass.folders[0]!;
+      const unavailable = { name: "other", unit: "V", value, reason };
+      const recorded = await send(
+        `/api/gallery/${id}/simulation-check`,
+        { token },
+        {
+          ...pass,
+          status: "fail",
+          folders: [
+            {
+              ...folder,
+              status: "fail",
+              code: "outside-spec",
+              specs: [
+                {
+                  ...folder.specs[0],
+                  expected: "> 0.8",
+                  judgment: "failed",
+                  reason: "outside-spec",
+                },
+                ...(constrained
+                  ? [
+                      {
+                        ...unavailable,
+                        expected: "> 0",
+                        judgment: "not-evaluated",
+                      },
+                    ]
+                  : []),
+              ],
+              execution: {
+                inputDigest: "1".repeat(64),
+                environment: "2".repeat(64),
+                binary: null,
+                models: null,
+                process: null,
+                startup: null,
+                measurements: constrained ? [] : [unavailable],
+              },
+            },
+          ],
+        },
+      );
+      expect(recorded.status).toBe(200);
+      expect(await (await checkOf(env, id)).json()).toMatchObject({
+        check: { status: "fail" },
+      });
+      const edited = await call(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${id}`, {
+          method: "PUT",
+          headers: {
+            Origin: ORIGIN,
+            Cookie: maker,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            name: "Divider",
+            description: "d",
+            publicSimulation: true,
+            projectText: snapshot.projectText.replace(
+              "vmid > 0.8",
+              "vmid > 0.4",
+            ),
+          }),
+        }),
+      );
+      expect(edited.status).toBe(200);
+      expect(await (await checkOf(env, id)).json()).toMatchObject({
+        check: null,
+      });
+    },
+  );
   it("record the Owner's verdict, by token or same-origin session, with the publication choice", async () => {
     const { env, maker, owner, token, id, send, input } = await setUp();
     const body = localPass(await input());
