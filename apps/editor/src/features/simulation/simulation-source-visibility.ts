@@ -17,5 +17,7 @@ export function isVisibleSimulationSource(
   )
     return true;
   const config = readSimulationExperimentConfig(folder);
-  return !config.ok || config.authority !== "code";
+  return (
+    !config.ok || config.authority !== "code" || config.experiment !== undefined
+  );
 }
