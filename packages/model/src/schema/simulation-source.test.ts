@@ -1,10 +1,38 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { z } from "zod";
 import {
+  CanvasExperimentSchema,
   ProjectSimulationFolderSchema,
   SimulationExperimentConfigSchema,
   SimulationSourceExpressionSchema,
 } from "./simulation-source.js";
 import type { ProjectSimulationFolder } from "./types.js";
+
+it("publishes the same v3 schema that validates saved settings", () => {
+  const published = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../../docs/specs/experiment-v3.schema.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  expect(published).toEqual(z.toJSONSchema(CanvasExperimentSchema));
+  for (const invalid of [
+    { solver: { abstol: 0 } },
+    { temperatureC: "27C" },
+    { corner: "tt" },
+    { solver: { method: "unknown" } },
+  ])
+    expect(
+      CanvasExperimentSchema.safeParse({
+        version: 3,
+        environment: { profileId: "p", ...invalid },
+      }).success,
+    ).toBe(false);
+});
 
 function folder(): ProjectSimulationFolder {
   return {

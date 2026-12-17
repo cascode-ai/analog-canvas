@@ -204,6 +204,7 @@ function packageTests(
     const native = "native/" + (i + 1) + "/";
     const supported =
       compiled.ok &&
+      !compiled.experiment && // The two-file pilot cannot carry v3 environment inputs.
       profile === "sky130-core-continuous-ngspice46-v1" &&
       input.dependencies.length === 1 &&
       input.dependencies[0]?.sha256 ===

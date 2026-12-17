@@ -1314,6 +1314,16 @@ export class SimulationService {
         text: JSON.stringify(preparation.sourceMaps, null, 2),
         metadata: { role: "source-map" as const },
       },
+      ...(preparation.experiment
+        ? [
+            {
+              name: "experiment-resolution.json",
+              mediaType: "application/json",
+              text: JSON.stringify(preparation.experiment, null, 2),
+              metadata: { role: "prepared" as const },
+            },
+          ]
+        : []),
       ...(preparation.qualification.devices.length
         ? [
             {

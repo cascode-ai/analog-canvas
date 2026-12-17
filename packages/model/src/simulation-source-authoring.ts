@@ -1,4 +1,6 @@
 import {
+  CanvasExperimentSchema,
+  type CanvasExperiment,
   ProjectSimulationFolderSchema,
   SimulationExperimentConfigSchema,
   NativeSimulationExperimentConfigSchema,
@@ -232,6 +234,7 @@ export function readSimulationExperimentConfig(
   | {
       ok: true;
       config: SimulationExperimentConfig;
+      experiment?: CanvasExperiment;
       authority: "code" | "legacy-config";
     }
   | {
@@ -253,31 +256,38 @@ export function readSimulationExperimentConfig(
       fields: [],
     };
   }
-  const native =
-    typeof value === "object" &&
-    value !== null &&
-    "version" in value &&
-    value.version === 2;
-  const parsed = native
-    ? NativeSimulationExperimentConfigSchema.safeParse(value)
-    : SimulationExperimentConfigSchema.safeParse(value);
+  const version =
+    typeof value === "object" && value !== null && "version" in value
+      ? value.version
+      : undefined;
+  const parsed =
+    version === 3
+      ? CanvasExperimentSchema.safeParse(value)
+      : version === 2
+        ? NativeSimulationExperimentConfigSchema.safeParse(value)
+        : SimulationExperimentConfigSchema.safeParse(value);
   return parsed.success
     ? {
         ok: true,
-        authority: native ? "code" : "legacy-config",
+        authority: parsed.data.version === 1 ? "legacy-config" : "code",
+        ...(parsed.data.version === 3 ? { experiment: parsed.data } : {}),
         // Compatibility-shaped execution metadata is derived, never persisted beside Code.
-        config: native
-          ? SimulationExperimentConfigSchema.parse({
-              version: 1,
-              environment: parsed.data.environment,
-            })
-          : (parsed.data as SimulationExperimentConfig),
+        config:
+          parsed.data.version !== 1
+            ? SimulationExperimentConfigSchema.parse({
+                version: 1,
+                environment: { profileId: parsed.data.environment.profileId },
+              })
+            : parsed.data,
       }
     : {
         ok: false,
         message: "Correct the experiment configuration",
         path,
-        fields: formatExperimentConfigIssues(parsed.error.issues, native),
+        fields: formatExperimentConfigIssues(
+          parsed.error.issues,
+          version === 2,
+        ),
       };
 }
 
