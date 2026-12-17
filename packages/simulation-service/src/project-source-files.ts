@@ -361,8 +361,6 @@ export async function handleProjectSourceFiles(
       "input",
     );
   const update = await sourceUpdateReceipt(input.files, next.data.input.files);
-  // Sorting by the planner is not an authored change on an untouched folder.
-  if (!update.files.length) next.data.input.files = input.files;
   if (parameters.size || modelUpdates.size)
     update.mappedCircuitPaths = [...editedPaths];
   update.changed =

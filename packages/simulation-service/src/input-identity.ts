@@ -102,9 +102,9 @@ export async function reassessLimits(
   const updated = structuredClone(report);
   let changed = false;
   for (const row of updated.results) {
-    if (!row.expected) continue;
-    if (row.value === null || !["pass", "failed"].includes(row.judgment))
-      return;
+    if (row.value === null || row.judgment === "not-evaluated") return;
+    if (row.judgment === "unconstrained") continue;
+    if (!row.expected) return;
     const file = folder.input.files.find((f) => f.path === row.source.path);
     if (!file) return;
     const lines = file.text.split("\n");
