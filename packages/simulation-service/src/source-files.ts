@@ -229,11 +229,11 @@ export async function planSimulationSourceChanges(
   }
   for (const path of removes) files.delete(path);
   for (const { path, text } of writes) files.set(path, text);
+  // File order is part of the captured input revision. Map keeps existing
+  // paths in place and appends new files in write order.
   return {
     ok: true,
-    files: [...files]
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([path, text]) => ({ path, text })),
+    files: Array.from(files, ([path, text]) => ({ path, text })),
   };
 }
 
