@@ -3,8 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { createSimulationFolder } from "@icm/model";
-import { prepareFolderExecutionInput } from "@icm/simulation-service";
-import { inProcessWorker } from "./browser-ngspice.test-support";
+import { prepareCorner, inProcessWorker } from "./browser-ngspice.test-support";
 import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
 import { importCircuit, profileId } from "./gf180mcu.test-support";
 import type {
@@ -159,15 +158,7 @@ async function run(calls: string[], corner: string) {
     ".end",
     "",
   ].join("\n");
-  const prepared = await prepareFolderExecutionInput(
-    project,
-    folder,
-    caps,
-    undefined,
-    {
-      environment: { corner },
-    },
-  );
+  const prepared = await prepareCorner(project, folder, caps, corner);
   if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
   workerMessages.clear();
   const { result } = await simulator.execute(

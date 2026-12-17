@@ -614,7 +614,7 @@
     "/api/agent/sessions/{sessionId}/simulation": {
       "post": {
         "operationId": "agentSessionSimulationResource",
-        "description": "Discover Profiles/help; run submits a revisioned source once, including preparation. Optional prepare/start supports inspection and reuse. Read/cancel or catalog/export runs and batches; history and history-usage discover retained evidence. history-delete targets one completed run, supports dryRun, and requires includeSaved for saved archives. Preserve request ID/payload for uncertain writes. Execution failure does not revoke authorization.",
+        "description": "Discover Profiles and help. Run submits a saved revision once. Save SPICE, drawing or JSON changes before submission. Use prepare-sweep for a saved Run Plan. Optional axes must match it exactly. Optional prepare/start supports inspection and reuse. Read/cancel or catalog/export runs and batches; history and history-usage discover retained evidence. history-delete targets one completed run, supports dryRun, and requires includeSaved for saved archives. Preserve request ID/payload for uncertain writes. Execution failure does not revoke authorization.",
         "security": [
           {
             "bearerAuth": []
@@ -25653,7 +25653,7 @@
                 "maxItems": 16,
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema7"
+                  "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema4"
                 }
               },
               "apiVersion": {
@@ -25688,12 +25688,8 @@
                 "maximum": 9007199254740991
               },
               "axes": {
-                "minItems": 1,
-                "maxItems": 4,
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema8"
-                }
+                "description": "Optional check against the complete saved Run Plan, in order. Save changes in the folder before preparing.",
+                "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema5"
               },
               "apiVersion": {
                 "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema1"
@@ -25706,7 +25702,6 @@
               "operation",
               "folderId",
               "expectedStructureRevision",
-              "axes",
               "apiVersion",
               "requestId"
             ],
@@ -25756,7 +25751,7 @@
                 "maxItems": 64,
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema13"
+                  "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema12"
                 }
               },
               "apiVersion": {
@@ -25858,40 +25853,6 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
-                  },
-                  "variant": {
-                    "type": "object",
-                    "properties": {
-                      "environment": {
-                        "type": "object",
-                        "properties": {
-                          "corner": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64
-                          },
-                          "temperatureC": {
-                            "type": "number"
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      "parameters": {
-                        "maxItems": 16,
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema4"
-                        }
-                      },
-                      "variables": {
-                        "maxItems": 16,
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema6"
-                        }
-                      }
-                    },
-                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -25929,56 +25890,6 @@
           "__schema4": {
             "type": "object",
             "properties": {
-              "documentId": {
-                "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema5"
-              },
-              "instanceId": {
-                "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema5"
-              },
-              "parameter": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              "value": {
-                "type": "string",
-                "maxLength": 4096
-              }
-            },
-            "required": [
-              "documentId",
-              "instanceId",
-              "parameter",
-              "value"
-            ],
-            "additionalProperties": false
-          },
-          "__schema5": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
-          "__schema6": {
-            "type": "object",
-            "properties": {
-              "variableId": {
-                "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema5"
-              },
-              "value": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              }
-            },
-            "required": [
-              "variableId",
-              "value"
-            ],
-            "additionalProperties": false
-          },
-          "__schema7": {
-            "type": "object",
-            "properties": {
               "id": {
                 "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema0"
               },
@@ -25992,7 +25903,15 @@
             ],
             "additionalProperties": false
           },
-          "__schema8": {
+          "__schema5": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema6"
+            }
+          },
+          "__schema6": {
             "oneOf": [
               {
                 "type": "object",
@@ -26006,7 +25925,7 @@
                     "maxItems": 64,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema9"
+                      "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema7"
                     }
                   }
                 },
@@ -26028,7 +25947,7 @@
                     "maxItems": 64,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema10"
+                      "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema8"
                     }
                   }
                 },
@@ -26046,14 +25965,14 @@
                     "const": "variable"
                   },
                   "variableId": {
-                    "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema5"
+                    "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema9"
                   },
                   "values": {
                     "minItems": 1,
                     "maxItems": 64,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema11"
+                      "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema10"
                     }
                   }
                 },
@@ -26072,10 +25991,10 @@
                     "const": "parameter"
                   },
                   "documentId": {
-                    "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema5"
+                    "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema9"
                   },
                   "instanceId": {
-                    "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema5"
+                    "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema9"
                   },
                   "parameter": {
                     "type": "string",
@@ -26087,7 +26006,7 @@
                     "maxItems": 64,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema12"
+                      "$ref": "#/components/schemas/agentSimulationResourceRequest/$defs/__schema11"
                     }
                   }
                 },
@@ -26102,13 +26021,23 @@
               }
             ]
           },
-          "__schema9": {
+          "__schema7": {
             "type": "string",
             "minLength": 1,
             "maxLength": 64
           },
-          "__schema10": {
+          "__schema8": {
             "type": "number"
+          },
+          "__schema9": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "__schema10": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
           },
           "__schema11": {
             "type": "string",
@@ -26116,11 +26045,6 @@
             "maxLength": 4096
           },
           "__schema12": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          "__schema13": {
             "type": "string",
             "minLength": 1,
             "maxLength": 256

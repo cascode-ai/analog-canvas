@@ -23,13 +23,12 @@ import {
   placementModelTarget,
   placementProcessFill,
 } from "../../netlist-export/netlist-process";
-import { prepareFolderExecutionInput } from "@icm/simulation-service";
 import { expect, it } from "vitest";
 import { reviewedExternalBindingForMaster } from "@icm/devices";
 import { deviceModelChoices } from "../../netlist-export/model-catalog";
 import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
 import type { BrowserNgspiceWorkerRequest } from "./browser-ngspice-protocol";
-import { inProcessWorker } from "./browser-ngspice.test-support";
+import { prepareCorner, inProcessWorker } from "./browser-ngspice.test-support";
 import { exported, importCircuit, profileId } from "./gf180mcu.test-support";
 import settings from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/resistor-cases.json";
 
@@ -196,8 +195,7 @@ function addStimulus(samples: Witness[], condition: Condition) {
   ];
 }
 
-function createRunner() {
-  const workerRequests: BrowserNgspiceWorkerRequest[] = [];
+function createRunner(workerRequests: BrowserNgspiceWorkerRequest[] = []) {
   const executor = createBrowserNgspiceExecutor((profile) => {
     const worker = inProcessWorker(profile);
     const post = worker.postMessage.bind(worker);
@@ -231,13 +229,7 @@ function createRunner() {
       ".end",
       "",
     ].join("\n");
-    const prepared = await prepareFolderExecutionInput(
-      project,
-      folder,
-      capabilities,
-      undefined,
-      { environment: { corner } },
-    );
+    const prepared = await prepareCorner(project, folder, capabilities, corner);
     if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
     workerRequests.length = 0;
     const { result, rawfile } = await executor.execute(
@@ -689,14 +681,16 @@ it(
 it("refuses an unsupported deterministic section before the Worker runs", async () => {
   const sample = resistorSamples()[0]!;
   const project = await importCircuit([sample.call]);
+  const requests: BrowserNgspiceWorkerRequest[] = [];
   await expect(
-    createRunner()(
+    createRunner(requests)(
       project,
       [sample],
       "res_statistical",
       settings.resistorConditions[0]!,
     ),
-  ).rejects.toThrow(/SIMULATION_CORNER_UNSUPPORTED/u);
+  ).rejects.toThrow(/SIMULATION_MODEL_CORNER_CONFLICT.*run\.cir/u);
+  expect(requests).toHaveLength(0);
 });
 
 it(

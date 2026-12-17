@@ -1,5 +1,4 @@
 import type { CircuitProject, ProjectSimulationFolder } from "@icm/model";
-import { readSimulationExperimentConfig } from "@icm/model";
 import {
   problem,
   type SimulationOperation,
@@ -7,7 +6,7 @@ import {
 } from "./contract.js";
 import { SimulationFiles } from "./files.js";
 import { prepareSourceExecutionInput } from "./prepare-source.js";
-import { resolveSimulationEngine } from "./profile-engine.js";
+import { executionConfig } from "./profile-engine.js";
 
 /**
  * One folder of a Project, prepared under the Profile its configuration
@@ -19,17 +18,13 @@ export async function prepareFolderExecutionInput(
   folder: ProjectSimulationFolder,
   caps: Capabilities | undefined,
   selectCapabilities?: (profileId: string) => Promise<Capabilities>,
-  variant?: Parameters<typeof prepareSourceExecutionInput>[3],
+  sweepIndex?: number,
 ) {
-  const config = readSimulationExperimentConfig(folder);
-  if (!config.ok) {
-    const failure = resolveSimulationEngine(folder, { profiles: [] });
-    if (!failure.ok) return failure;
-  }
-  const selected =
-    config.ok && selectCapabilities
-      ? await selectCapabilities(config.config.environment.profileId)
-      : caps;
+  const config = executionConfig(folder);
+  if (!config.ok) return config;
+  const selected = selectCapabilities
+    ? await selectCapabilities(config.config.environment.profileId)
+    : caps;
   if (!selected?.configured)
     return problem(
       "simulation-not-configured",
@@ -37,58 +32,63 @@ export async function prepareFolderExecutionInput(
       "prepare",
       "retry-after",
     );
-  return prepareSourceExecutionInput(project, folder, selected, variant);
+  return prepareSourceExecutionInput(project, folder, selected, sweepIndex);
+}
+
+type Prepare = Extract<SimulationOperation, { operation: "prepare" }>;
+
+export function savedFolder(
+  project: CircuitProject,
+  source: { folderId: string; expectedStructureRevision: number },
+) {
+  if (project.structureRevision !== source.expectedStructureRevision) {
+    const failure = problem(
+      "PROJECT_STRUCTURE_REVISION_CONFLICT",
+      "Project structure changed; reconcile the source before preparing again",
+      "prepare",
+      "reprepare",
+    );
+    return {
+      ...failure,
+      error: {
+        ...failure.error,
+        currentRevision: project.structureRevision,
+      },
+    };
+  }
+  const folder = project.simulationFolders.find(
+    (folder) => folder.id === source.folderId,
+  );
+  if (!folder)
+    return problem(
+      "SIMULATION_FOLDER_MISSING",
+      "The requested experiment no longer exists",
+      "prepare",
+    );
+
+  return { ok: true as const, folder };
 }
 
 /** Project and session sources enter exactly the same compiler and preparation path. */
 export async function prepareExecutionInput(
-  op: Extract<SimulationOperation, { operation: "prepare" }>,
+  op: Prepare,
   caps: Capabilities | undefined,
-  getProject: () => CircuitProject,
+  project: CircuitProject,
   files: SimulationFiles,
   selectCapabilities?: (profileId: string) => Promise<Capabilities>,
+  sweepIndex?: number,
 ) {
-  // Capture before any capability/network await. Human edits during discovery
-  // must not change the meaning of an already submitted revision.
-  const project = structuredClone(getProject());
-  const prepare = (
-    folder: ProjectSimulationFolder,
-    variant?: Parameters<typeof prepareSourceExecutionInput>[3],
-  ) =>
-    prepareFolderExecutionInput(
-      project,
-      folder,
-      caps,
-      selectCapabilities,
-      variant,
-    );
   const source = op.source;
   if (source.kind === "project-folder") {
-    if (project.structureRevision !== source.expectedStructureRevision) {
-      const failure = problem(
-        "PROJECT_STRUCTURE_REVISION_CONFLICT",
-        "Project structure changed; reconcile the source before preparing again",
-        "prepare",
-        "reprepare",
-      );
-      return {
-        ...failure,
-        error: {
-          ...failure.error,
-          currentRevision: project.structureRevision,
-        },
-      };
-    }
-    const folder = project.simulationFolders.find(
-      (folder) => folder.id === source.folderId,
+    const found = savedFolder(project, source);
+    if (!found.ok) return found;
+    return prepareFolderExecutionInput(
+      project,
+      found.folder,
+      caps,
+      selectCapabilities,
+      sweepIndex,
     );
-    if (!folder)
-      return problem(
-        "SIMULATION_FOLDER_MISSING",
-        "The requested experiment no longer exists",
-        "prepare",
-      );
-    return prepare(folder, source.variant);
   }
   const read = files.snapshot(source.workspaceId, source.expectedRevision);
   if (!read.ok) return read;
@@ -106,5 +106,5 @@ export async function prepareExecutionInput(
       circuitBindings: [],
     },
   };
-  return prepare(folder);
+  return prepareFolderExecutionInput(project, folder, caps, selectCapabilities);
 }

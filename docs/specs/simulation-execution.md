@@ -262,17 +262,25 @@ type ModelLibrarySelection =
   estimated rawfile over it warns, in MB, that the file is cut there, but never
   blocks. An executor without a limit (such as browser WASM) advertises none and
   gets no warning.
-- The service exposes `prepare`, `start`, `read`, `cancel`, `export`. `start`
-  runs exactly the prepared digest; run ids are bound to their session or
-  Project owner. Unavailable evidence reads as lost; lost runs never rerun.
-- Batches (`prepare-batch`, `start-batch`, `read-batch`, `cancel-batch`) freeze
-  1–16 members at one structure revision and run them sequentially as ordinary
-  Runs; failures do not stop later members; cancel stops the active one and marks
-  queued ones cancelled; `start-batch` follows request-ID idempotency.
-- `prepare-sweep` expands corner, temperature, Design Variable (stable
-  Setup-local ID fanned to all bindings) and exact Instance-parameter axes into
-  the same 1–16 batch of immutable projections ([simulation](simulation.md#runs-and-sweeps)).
-  An ngspice corner changes only the Profile dependency's `.lib` section.
+- `run` and `prepare` capture a saved Project folder at
+  `expectedStructureRevision` or a session workspace at `expectedRevision`.
+  Save electrical settings in the [source](simulation.md#runs-and-sweeps).
+  Reject request overrides including `source.variant` before submission.
+  Request IDs, wait bounds, cancellation and timeouts remain execution controls.
+- `start` runs the frozen preparation identified by ID and digest, even after
+  later edits. Run IDs belong to the session or Project owner. Unavailable
+  evidence reads as lost. Lost runs never rerun.
+- `prepare-batch` freezes 1–16 folder items from one Project snapshot.
+  A folder with a saved sweep requires `prepare-sweep`, including when selected
+  for an ordinary Run or Batch. Supply its folder ID and structure revision.
+  Optional `axes` must match the complete saved plan in order. Expand only
+  saved axes, up to 16 points. An ngspice corner changes only the Profile
+  dependency's `.lib` section.
+- `start-batch` is idempotent by request ID and payload. Members run
+  sequentially, continuing after failure. `cancel-batch` stops the active
+  member and cancels queued ones. `read-batch` retains each folder ID,
+  point coordinates for sweeps, prepared digest and input revision with
+  the member's outcome and available Run ID.
 
 ## Resources and presentation
 
@@ -280,9 +288,8 @@ type ModelLibrarySelection =
 
 - `packages/simulation-service` owns lifecycle and codecs; `SimulationFiles` is
   exposed through the File Resource; adapters never compile decks.
-- `prepare` takes a saved folder (requires `expectedStructureRevision`) or a raw
-  workspace and publishes SHA-256-addressed input artifacts before execution;
-  input/runtime disagreement is repairable.
+- `prepare` publishes SHA-256-addressed input artifacts before execution.
+  Input/runtime disagreement is repairable.
 - `start` is idempotent by request ID and payload (a changed payload is
   rejected). `read` returns running/cancelling/finished/cancelled/lost; late
   success is never relabelled cancelled. `cancel` needs a private run token never

@@ -104,16 +104,35 @@ and `timing.remoteWaitMs` (preparation and GET headers, not body).
 
 ## Batch and history
 
-`prepare-batch` freezes 1–16 saved-setup items at one structure revision.
-`prepare-sweep` takes a legacy Run Plan or explicit corner, temperature,
-variable or exact-parameter axes for ngspice folders; `variableId`
-names one unconditional top-level `.param` declaration. Corners target the Profile's model library; ambiguous
-declarations are rejected first; points never mutate the Project. Both run
-through `start-batch`, `read-batch`, `cancel-batch` and per-run `read`/`export`.
-`read-batch` gives each item's outcome, dataset and diagnostic counts and
-`point` axis values (use `point`, not labels); `signals:["v(vref)"]` adds the OP
-value or final/min/max per item. Native repeated plots are separate records,
-never an implicit Batch.
+`simulation_batch` prepares 1–16 points from one saved Project revision.
+Use `prepare-batch` with `items:[{id,folderId},…]` for separate nominal folders.
+For a version-1 sweep save the entire `runPlan` with `simulation_edit`.
+For example, on a copy of the SKY130 OTA AC folder, use the actual binding
+and Instance IDs for the load.
+
+```json
+{
+  "mode": "sweep",
+  "axes": [
+    {
+      "kind": "parameter",
+      "documentId": "document-ota-5t-testbench",
+      "instanceId": "CL",
+      "parameter": "value",
+      "values": ["1p", "2p", "1p"]
+    }
+  ]
+}
+```
+
+Send `request:{operation:"prepare-sweep",folderId,expectedStructureRevision}`
+using the edit's `source.revision`. See [migration and native loops](../shared/simulation.md#folders-runs-and-results)
+for clients that require axes or used runtime overrides.
+Start the returned `batchId` with `start-batch`. Use `read-batch` or
+`cancel-batch`. Keep each item's `point`, `prepared.inputRevision`,
+`prepared.digest` and `runId` for per-run `read` or `export`. Repeated points
+can share the same input identity. `signals:["v(vref)"]` adds the OP
+value or final/min/max per item.
 
 `simulation_results` `history` pages runs as the
 [handoff](../simulation-result-handoff.md#lifetime) says, with ownership, logical bytes and saved/cache/catalog-only/session-only status;

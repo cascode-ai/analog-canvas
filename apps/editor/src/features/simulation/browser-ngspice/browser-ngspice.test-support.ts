@@ -1,5 +1,14 @@
 import { readFile, readdir } from "node:fs/promises";
-import type { ExecutionInput } from "@icm/simulation-service";
+import {
+  prepareFolderExecutionInput,
+  type Capabilities,
+  type ExecutionInput,
+} from "@icm/simulation-service";
+import {
+  readSimulationExperimentConfig,
+  type CircuitProject,
+  type ProjectSimulationFolder,
+} from "@icm/model";
 import {
   BROWSER_NGSPICE_PROFILE as profile,
   browserProcessFor,
@@ -10,6 +19,29 @@ import type { NgspiceWorker } from "./browser-ngspice-runner";
 import { ngspiceWorkerHost } from "./ngspice-worker-host";
 import createOsdiNgspice from "./vendor/sg13g2/ngspice.mjs";
 import createNgspice from "./vendor/ngspice.mjs";
+
+/** Save the model selection in a separate SPICE folder for each reference. */
+export function prepareCorner(
+  project: CircuitProject,
+  source: ProjectSimulationFolder,
+  caps: Capabilities,
+  corner: string,
+) {
+  const folder = structuredClone(source);
+  const saved = readSimulationExperimentConfig(folder);
+  if (!saved.ok) throw Error(saved.message);
+  const models = caps.profiles.find(
+    ({ id }) => id === saved.config.environment.profileId,
+  )?.dependencies;
+  if (models?.length !== 1) throw Error("Expected one Profile library");
+  const { id, sha256 } = models[0]!;
+  folder.input.dependencies.push({ id, sha256, mountPath: "models.lib" });
+  const entry = folder.input.files.find(
+    (file) => file.path === folder.input.entry,
+  )!;
+  entry.text = entry.text.replace("\n", `\n.lib "models.lib" ${corner}\n`);
+  return prepareFolderExecutionInput(project, folder, caps);
+}
 
 const here = new URL("./", import.meta.url);
 export const repository = new URL("../../../../../../", import.meta.url);

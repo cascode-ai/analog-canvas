@@ -235,7 +235,8 @@ export const AGENT_TRANSPORT_ERRORS: Record<
   SIMULATION_REQUEST_INVALID: {
     status: 409,
     category: "request-rejected",
-    message: "Simulation Resource request does not match its strict schema",
+    message:
+      "Invalid Simulation request. Save electrical changes in SPICE, the drawing or experiment JSON first. Remove variant and other overrides, then submit the saved revision.",
   },
   PROJECT_REQUEST_INVALID: {
     status: 409,

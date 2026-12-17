@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CircuitProjectSchema, createSimulationFolder } from "@icm/model";
 import { currentFiveTransistorOtaCircuitSource } from "../../../apps/editor/src/examples/five-transistor-ota.test-support.js";
 import { CapabilitiesSchema } from "./contract.js";
+import { prepareFolderExecutionInput } from "./prepare-input.js";
 import { prepareSourceExecutionInput } from "./prepare-source.js";
 
 const project = () =>
@@ -46,6 +47,41 @@ describe("source execution preparation", () => {
     expect(prepared.input.entryPath).toBe("run.cir");
     expect(prepared.input.environment.profileId).toBe("sky130-test");
     expect({ circuit, folder }).toEqual(before);
+  });
+
+  it("rejects a runtime projection passed to either public preparation entry", async () => {
+    const circuit = project();
+    const folder = createSimulationFolder({
+      id: "ng",
+      name: "NG",
+      profileId: "sky130-test",
+      documentId: circuit.topDocumentId,
+    });
+    circuit.simulationFolders = [folder];
+    const override = { environment: { temperatureC: 125 } };
+    for (const result of [
+      await Reflect.apply(prepareSourceExecutionInput, undefined, [
+        circuit,
+        folder,
+        caps,
+        override,
+      ]),
+      await Reflect.apply(prepareFolderExecutionInput, undefined, [
+        circuit,
+        folder,
+        caps,
+        undefined,
+        override,
+      ]),
+    ]) {
+      expect(result).toMatchObject({
+        ok: false,
+        error: {
+          recovery: "fix-input",
+          message: expect.stringMatching(/save.*SPICE/i),
+        },
+      });
+    }
   });
 
   it("refuses unknown Profiles and invalid experiment configurations before preparation", async () => {

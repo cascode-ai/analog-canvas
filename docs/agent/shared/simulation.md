@@ -29,8 +29,17 @@ Results the human should see need a `project-folder` source: create it with
 `upsert_simulation_folder` in `transact.structureEdits` (MCP
 `simulation_folder`) and save setup v4 files through File `simulation-input`
 `update` with a `project-folder` owner (MCP `simulation_edit`), each at the
-current structure revision. Submit `run`, then `read` to completion;
-`prepare`/`start` is for inspecting or reusing frozen input. Never invent
+current structure revision. A local edit suffices. To migrate from
+`source.variant`, write `.param`, `.temp`, `.lib` and solver options in SPICE,
+change drawn values with a Circuit edit or mapped `circuitEdits`, and save
+Profile settings in the configuration. Use the returned revision. Keep a
+test copy when the original must stay intact.
+
+Submit `run`, then `read` to completion. Use `prepare` and `start` to inspect
+or reuse frozen input. For a saved version-1 sweep use `prepare-sweep` with
+`folderId` and `expectedStructureRevision`. Older clients requiring `axes`
+must echo the saved `runPlan.axes` exactly. For native SPICE save a loop or
+use `prepare-batch` with separately saved folders. Never invent
 Profiles, analyses, output IDs or revisions. Preparation is not execution and
 a started run is not a result. A session runs one simulation at a time
 (`capabilities` `maxActiveRuns`): serialize starts or use a sequential Batch.

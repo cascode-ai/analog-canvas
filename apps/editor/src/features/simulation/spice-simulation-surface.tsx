@@ -16,10 +16,7 @@ import {
   WorkspaceNameInput,
   useWorkspaceInteractions,
 } from "./workspace-interactions";
-import {
-  readSimulationExperimentConfig,
-  type SimulationRunPlanAxis,
-} from "@icm/model";
+import { readSimulationExperimentConfig } from "@icm/model";
 import {
   createSimulationStarter,
   newFolderCellRole,
@@ -451,12 +448,7 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
     if (!authored?.ok) return;
     const selectedConfig = readSimulationExperimentConfig(authored.folder);
     if (selectedConfig.ok && selectedConfig.config.runPlan.mode === "sweep") {
-      await executeSweep(
-        selectedConfig.config.runPlan.axes,
-        start,
-        authored,
-        inspect,
-      );
+      await executeSweep(start, authored, inspect);
       return;
     }
     lock.current = true;
@@ -555,7 +547,6 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
     }
   };
   const executeSweep = async (
-    axes: readonly SimulationRunPlanAxis[],
     start: boolean,
     authored: Extract<SourceFlush, { ok: true }>,
     inspect = false,
@@ -571,7 +562,6 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
         operation: "prepare-sweep",
         folderId: selectedFolder.id,
         expectedStructureRevision: authored.revision,
-        axes: [...axes],
       });
       receive(preparedReply);
       if (!preparedReply.ok || !("batch" in preparedReply)) return;

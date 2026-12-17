@@ -16,7 +16,6 @@ import { expect, it } from "vitest";
 import { reviewedExternalBindingForMaster } from "@icm/devices";
 import { createDesignNetlistExport } from "@icm/netlist";
 import { createSimulationFolder, type CircuitProject } from "@icm/model";
-import { prepareFolderExecutionInput } from "@icm/simulation-service";
 import conditions from "../../../../../../packages/devices/src/processes/installed/qualification/netlists/gf180mcu/capacitors/conditions.json";
 import profile from "../../../../../../packages/devices/src/processes/installed/profiles/gf180mcu/profile.json";
 import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
@@ -25,7 +24,11 @@ import type {
   BrowserNgspiceWorkerRequest,
 } from "./browser-ngspice-protocol";
 import type { NgspiceWorker } from "./browser-ngspice-runner";
-import { inProcessWorker, repository } from "./browser-ngspice.test-support";
+import {
+  prepareCorner,
+  inProcessWorker,
+  repository,
+} from "./browser-ngspice.test-support";
 import { exported, importCircuit, profileId } from "./gf180mcu.test-support";
 
 type Family = keyof typeof conditions.masters;
@@ -245,13 +248,7 @@ function browserExperiment() {
         ".end",
         "",
       ].join("\n");
-    const prepared = await prepareFolderExecutionInput(
-      project,
-      folder,
-      capabilities,
-      undefined,
-      { environment: { corner } },
-    );
+    const prepared = await prepareCorner(project, folder, capabilities, corner);
     if (!prepared.ok) throw Error(JSON.stringify(prepared.error));
     const { result } = await executor.execute(
       prepared.input,
