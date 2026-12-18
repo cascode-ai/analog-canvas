@@ -801,6 +801,179 @@ test("signed out, the wall and the editor's Gallery panel show every circuit", a
   await expect(panel.getByTestId("examples-panel-search")).toBeVisible();
 });
 
+test("the Gallery omits both Discord links when the host removes the invite", async ({
+  page,
+}) => {
+  await mockGallery(page, [ENTRY]);
+  await page.addInitScript(() => {
+    document.addEventListener(
+      "readystatechange",
+      () =>
+        document.querySelector('meta[name="canvas-discord-invite"]')?.remove(),
+      { once: true },
+    );
+  });
+  await page.goto("/");
+  await expect(page.getByTestId(`gallery-tile-${ENTRY.id}`)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Discord/ })).toHaveCount(0);
+});
+
+const discordInvite = "https://discord.gg/JbqbMqq4eb";
+
+test("both Discord links open the approved invite in a new tab and keep the Gallery open", async ({
+  page,
+  context,
+}) => {
+  await mockProviders(page, ALL_PROVIDERS);
+  await signIn(page, null);
+  await mockGallery(page, [ENTRY]);
+  await context.route("https://discord.gg/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "Discord invitation" }),
+  );
+  await page.goto("/");
+  const original = page.url();
+  const discord = page.getByRole("link", { name: "Discord", exact: true });
+  for (const link of [
+    page.getByRole("link", { name: /Ask in #circuits/ }),
+    discord,
+  ]) {
+    await expect(link).toHaveAttribute("href", discordInvite);
+    await expect(link).toHaveAttribute("target", "_blank");
+    const [tab] = await Promise.all([
+      context.waitForEvent("page"),
+      link.click(),
+    ]);
+    await expect(tab).toHaveURL(discordInvite);
+    await expect(tab.getByText("Discord invitation")).toBeVisible();
+    expect(await tab.evaluate(() => window.opener === null)).toBe(true);
+    expect(await tab.evaluate(() => document.referrer)).toBe("");
+    await tab.close();
+    await expect(page).toHaveURL(original);
+    await expect(page.getByTestId(`gallery-tile-${ENTRY.id}`)).toBeVisible();
+  }
+  await page.getByTestId("gallery-view-shelf").click();
+  await expect(discord).toHaveCount(0);
+  await page.goto("/mine");
+  await expect(page.getByTestId("gallery-repository-link")).toBeVisible();
+  await expect(discord).toHaveCount(0);
+});
+
+test("the first desktop visit offers a Discord question once, even if ignored", async ({
+  page,
+}) => {
+  await mockGallery(page, [ENTRY]);
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await page.goto("/");
+  const tile = page.getByTestId(`gallery-tile-${ENTRY.id}`);
+  await expect(tile).toBeVisible();
+  const ask = page.getByRole("link", { name: /Ask in #circuits/ });
+  await expect(ask).toBeVisible();
+  await expect(ask).toHaveAttribute("href", discordInvite);
+  const top = (await tile.boundingBox())!.y;
+  await page.setViewportSize({ width: 959, height: 720 });
+  await expect(ask).toBeHidden();
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await expect(ask).toBeVisible();
+  await page.reload();
+  await expect(tile).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Discord", exact: true }),
+  ).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  expect((await tile.boundingBox())!.y).toBe(top);
+});
+
+test("dismissing the Discord question by keyboard returns focus to the permanent link", async ({
+  page,
+}) => {
+  await mockGallery(page, [ENTRY]);
+  await page.goto("/");
+  const ask = page.getByRole("link", { name: /Ask in #circuits/ });
+  await ask.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Dismiss Discord invitation" }),
+  ).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(ask).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Discord", exact: true }),
+  ).toBeFocused();
+});
+
+test.describe("Discord on a phone", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("the whole link stays within the header without a second invitation", async ({
+    page,
+  }) => {
+    await mockProviders(page, ALL_PROVIDERS);
+    await signIn(page, null);
+    await mockGallery(page, [ENTRY]);
+    await page.goto("/");
+    const discord = page.getByRole("link", { name: "Discord", exact: true });
+    await expect(page.getByTestId("account-signin")).toBeVisible();
+    await expect(discord).toHaveText("Discord");
+    await expect(page.getByText(/Ask in #circuits/)).toHaveCount(0);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(discord).toBeInViewport({ ratio: 1 });
+      const box = (await discord.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(32);
+      expect(box.y + box.height).toBeLessThanOrEqual(
+        (await page.getByTestId("gallery-view-gallery").boundingBox())!.y,
+      );
+    }
+
+    await signIn(
+      page,
+      sessionUser({
+        switchedFrom: { displayName: "Alexandra Montgomery-Williams" },
+      }),
+    );
+    await page.reload();
+    await expect(page.getByTestId("account-switch-back")).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(discord).toBeInViewport({ ratio: 1 });
+    const film = (await page.getByTestId("gallery-film-link").boundingBox())!;
+    const account = (await page.getByTestId("account-name").boundingBox())!;
+    expect(film.x + film.width).toBeLessThanOrEqual(account.x);
+  });
+});
+
+test("Discord leaves the brand clear of Editor beside a wide switch-back name", async ({
+  page,
+}) => {
+  await signIn(
+    page,
+    sessionUser({
+      displayName: "Claude Opus 5.5",
+      switchedFrom: { displayName: "电路".repeat(20) },
+    }),
+  );
+  await mockGallery(page, [ENTRY]);
+  await page.setViewportSize({ width: 1121, height: 720 });
+  await page.goto("/");
+  await expect(page.getByTestId("account-switch-back")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Discord", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  const mark = (await page
+    .locator(".gallery-home-link .app-brand-mark")
+    .boundingBox())!;
+  const editor = (await page
+    .getByTestId("gallery-editor-switch")
+    .boundingBox())!;
+  expect(mark.x + mark.width).toBeLessThanOrEqual(editor.x);
+  const film = (await page.getByTestId("gallery-film-link").boundingBox())!;
+  const account = (await page.getByTestId("account-name").boundingBox())!;
+  expect(film.x + film.width).toBeLessThanOrEqual(account.x);
+});
+
 test("the account chip sits on the header line, ellipsizes a long name, and the credit never runs under it", async ({
   page,
 }) => {

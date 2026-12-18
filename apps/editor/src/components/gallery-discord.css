@@ -1,0 +1,172 @@
+.gallery-discord-link,
+.gallery-discord-invitation a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: var(--icm-control-h);
+  color: #444bc4;
+  font-size: var(--icm-font-md);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.gallery-discord-link {
+  padding: 0 11px 0 10px;
+  border-radius: 999px;
+  background: #eef0ff;
+}
+
+.gallery-discord-link:hover {
+  background: #e0e3ff;
+}
+
+.gallery-discord-invitation a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The invitation only uses the gap between the tabs and the wall controls. */
+.gallery-discord-space {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: center;
+  margin-bottom: 6px;
+  container-type: inline-size;
+}
+
+.gallery-discord-invitation {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  color: #595952;
+  white-space: nowrap;
+}
+
+.gallery-discord-invitation button {
+  display: grid;
+  place-items: center;
+  width: var(--icm-control-h);
+  height: var(--icm-control-h);
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--icm-text-muted);
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.gallery-discord-invitation button:hover {
+  color: var(--icm-text);
+  background: var(--icm-surface-hover);
+}
+
+.gallery-discord-link:focus-visible,
+.gallery-discord-invitation :focus-visible {
+  outline: 2px solid #444bc4;
+  outline-offset: 2px;
+}
+
+@container (width < 350px) {
+  .gallery-discord-invitation {
+    display: none;
+  }
+}
+
+@media (width < 960px) {
+  .gallery-discord-space {
+    display: none;
+  }
+}
+
+/* Keep the middle links beside a long account name, only on the public wall. */
+@media (861px <= width <= 1120px) {
+  .gallery-chrome:has(.gallery-discord-link) {
+    gap: 8px;
+  }
+
+  .gallery-actions:has(.gallery-discord-link) {
+    gap: 6px;
+  }
+
+  .gallery-chrome:has(.gallery-discord-link) .gallery-credit-group > * + * {
+    margin-left: 8px;
+  }
+
+  .gallery-actions:has(.gallery-discord-link) .account-name {
+    max-width: clamp(100px, 100vw - 890px, 15.75rem);
+  }
+}
+
+@media (901px <= width <= 980px) {
+  .gallery-actions:has(.gallery-discord-link) .bug-report-label {
+    display: none;
+  }
+
+  .gallery-actions:has(.gallery-discord-link) .bug-report-link {
+    width: var(--icm-control-h);
+    padding: 0;
+  }
+}
+
+.gallery-actions:has(.gallery-discord-link) .account-switch-back {
+  max-width: 15.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A switched account keeps the return arrow and the button's accessible name. */
+@media (max-width: 1120px) {
+  .gallery-actions:has(.gallery-discord-link) .account-switch-back {
+    width: var(--icm-control-h);
+    height: var(--icm-control-h);
+    margin: 0;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .gallery-actions:has(.gallery-discord-link) .account-switch-back::before {
+    content: "↩" / "";
+    font-size: var(--icm-font-lg);
+  }
+}
+
+@media (max-width: 620px) {
+  .gallery-discord-link {
+    position: relative;
+    height: var(--icm-control-h-lg);
+  }
+
+  .gallery-discord-link::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .gallery-chrome:has(.gallery-discord-link) {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+
+  .gallery-chrome:has(.gallery-discord-link) :is(.app-brand, .gallery-actions) {
+    gap: 4px;
+  }
+
+  .gallery-actions:has(.gallery-discord-link) .account-signin summary {
+    padding-inline: 7px;
+  }
+
+  .gallery-chrome:has(.gallery-discord-link)
+    :is(.gallery-editor-link, .gallery-film-link, .gallery-discord-link) {
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: var(--icm-font-sm);
+  }
+}
