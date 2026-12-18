@@ -1183,3 +1183,205 @@ meas ${axis} vout_at_90 FIND v(out) AT = ${second}
     ]);
   },
 );
+
+it("excludes a thesis title even when the model quotes only the rate line", () => {
+  const description =
+    "Design of circuit blocks in a 10\nbit SAR ADC at 100 MS/s\nA thesis presented to the university.";
+  const card = checkedGalleryCard(
+    { publication: "Reference bias", description, structured: [] },
+    {
+      readings: [
+        {
+          source: "author",
+          label: "Sample rate",
+          value: "100",
+          unit: "MS/s",
+          conditions: [],
+          quote: "bit SAR ADC at 100 MS/s",
+        },
+      ],
+    },
+  );
+  expect(card?.card).toBeUndefined();
+});
+
+it.each([
+  "Reference: “A 100 MS/s converter”, ISSCC 2024.",
+  "This block is used in a 100 MS/s converter.",
+  "The parent system runs at 100 MS/s.",
+  "The SAR ADC operates at 100 MS/s.",
+  "A bias generator for a 100 MS/s ADC.",
+])("keeps only the block's own claim alongside %s", (context) => {
+  const description = context + " This bias circuit draws 12 µA.";
+  const result = checkedGalleryCard(
+    { publication: "Bias circuit", description, structured: [] },
+    {
+      readings: [
+        {
+          source: "author",
+          label: "Rate",
+          value: "100",
+          unit: "MS/s",
+          quote: "100 MS/s",
+        },
+        {
+          source: "author",
+          label: "Current",
+          value: "12",
+          unit: "µA",
+          quote: description,
+        },
+      ],
+    },
+  );
+  expect(result?.card?.metrics).toEqual(["Current 12 µA"]);
+});
+
+it("repairs saved author cards on both public surfaces without changing the publication", async () => {
+  const env = environment();
+  const cookie = await makerOf(env);
+  const sql = env.gallerySql;
+  const description =
+    "A 100 MS/s converter\nA thesis submitted to the university.";
+  const id = await submitOne(env, "Bias circuit", { cookie });
+  const quote = "A 100 MS/s converter";
+  const digest = galleryCardEvidenceDigest({
+    publication: "Bias circuit",
+    description,
+    structured: [],
+  });
+  const reading = {
+    source: "author",
+    label: "Rate",
+    value: "100",
+    unit: "MS/s",
+    quote,
+    conditions: [],
+  };
+  sql.exec(
+    "UPDATE gallery_entries SET description=? WHERE id=?",
+    description,
+    id,
+  );
+  sql.exec(
+    "UPDATE gallery_card_summaries SET ready_at=NULL,card=?,proof=?,evidence_digest=? WHERE id=?",
+    JSON.stringify({
+      source: "author",
+      metrics: ["Rate 100 MS/s"],
+      conditions: [],
+      metricReadings: [{ label: "Rate", value: "100 MS/s" }],
+    }),
+    JSON.stringify({ readings: [reading] }),
+    digest,
+    id,
+  );
+  sql.exec("DELETE FROM data_migrations WHERE id='2026-12-18-author-subject'");
+  const detail = async () =>
+    (
+      await route(
+        env,
+        new Request(ORIGIN + "/api/gallery/" + id + "?publicCard=1"),
+      )
+    ).json();
+  const before = await detail();
+  expect(before.measurement.source).toBe("From description");
+  new GalleryDO(env.galleryStoreStates.get("gallery")!);
+  const after = await detail();
+  expect(after.measurement).toBeUndefined();
+  expect(after.entry).toMatchObject({
+    description,
+    revisionId: before.entry.revisionId,
+    cardSummaryReady: true,
+  });
+  expect(after.projectText).toBe(before.projectText);
+  const peer = await routeGalleryCardModel(
+    new Request(
+      ORIGIN +
+        "/api/resource-actions/card-summary?entryId=" +
+        id +
+        "&digest=" +
+        digest,
+    ),
+    {
+      ...env,
+      RESOURCE_REGION: "overseas" as const,
+      GALLERY_AI: { run: vi.fn() },
+    },
+  );
+  expect(await peer?.json()).toMatchObject({ readings: [] });
+  new GalleryDO(env.galleryStoreStates.get("gallery")!);
+  expect((await detail()).measurement).toBeUndefined();
+  // Recovery must be able to replay the original selection after code rollback.
+  expect(
+    sql.exec("SELECT proof FROM gallery_card_summaries WHERE id=?", id).one(),
+  ).toEqual({ proof: JSON.stringify({ readings: [reading] }) });
+  const wall = await (
+    await route(env, new Request(ORIGIN + "/api/gallery"))
+  ).json();
+  expect(
+    wall.entries.find((e: { id: string }) => e.id === id).card,
+  ).toBeUndefined();
+});
+
+it.each([
+  ["SAR ADC", "The published ADC runs at 100 MS/s."],
+  ["SAR ADC", "This converter samples at 100 MS/s."],
+  ["ADC", "Reference: A 100 MS/s ADC. This ADC operates at 100 MS/s."],
+  ["ADC", "This ADC operates at 100 MS/s, see IEEE reference [1]."],
+])("keeps an explicit claim about %s in %s", (publication, description) => {
+  expect(
+    checkedGalleryCard(
+      { publication, description, structured: [] },
+      {
+        readings: [
+          {
+            source: "author",
+            label: "Rate",
+            value: "100",
+            unit: "MS/s",
+            quote: "100 MS/s",
+          },
+        ],
+      },
+    )?.card?.metrics,
+  ).toEqual(["Rate 100 MS/s"]);
+});
+
+it.each([
+  ["Bias generator", "The SAR ADC has a sample rate of 100 MS/s.", false],
+  ["Bias generator", "The cited paper reports 100 MS/s.", false],
+  ["ADC bias generator", "The ADC operates at 100 MS/s.", false],
+  ["SAR ADC", "This ADC achieves 100 MS/s (see IEEE JSSC).", true],
+  [
+    "Bias generator",
+    "The parent system operates at 100 MS/s. This block draws 20 µA.",
+    false,
+  ],
+  ["ADC stage", "The entire ADC runs at 100 MS/s.", false],
+  ["Two-stage pipelined ADC", "This ADC samples at 100 MS/s.", true],
+  ["Bias generator", "The sampling rate of the host is 100 MS/s.", false],
+  ["SAR ADC", "This ADC achieves 100 MS/s, as reported in IEEE JSSC.", true],
+  ["ADC stage", "The ADC sampling rate is 100 MS/s.", false],
+  ["DAC", "The ADC runs at 100 MS/s.", false],
+  [
+    "SAR ADC",
+    "This ADC runs at 100 MS/s according to IEEE measurements.",
+    true,
+  ],
+])("checks the subject of %s in %s", (publication, description, valid) => {
+  const result = checkedGalleryCard(
+    { publication, description, structured: [] },
+    {
+      readings: [
+        {
+          source: "author",
+          label: "Rate",
+          value: "100",
+          unit: "MS/s",
+          quote: description,
+        },
+      ],
+    },
+  );
+  expect(result?.card?.metrics ?? []).toEqual(valid ? ["Rate 100 MS/s"] : []);
+});
