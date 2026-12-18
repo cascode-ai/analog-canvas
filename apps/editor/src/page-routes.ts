@@ -24,6 +24,13 @@ const NAMED_PAGES = [
 
 const NAMED_PAGE = new RegExp(`^/(?:${NAMED_PAGES.join("|")})?/?$`, "u");
 const GALLERY_ENTRY_PATH = /^\/g\/([A-Za-z0-9_-]{1,64})\/?$/u;
+export function validPortfolioHandle(name: string) {
+  return /^[A-Za-z0-9_-]{3,30}$/u.test(name);
+}
+export function portfolioHandle(path: string) {
+  const name = /^\/@([^/]+)\/?$/u.exec(path)?.[1];
+  return name && validPortfolioHandle(name) ? name : null;
+}
 export function galleryRevisionOfPath(path: string) {
   const match =
     /^\/g\/([A-Za-z0-9_-]{1,64})\/r\/([A-Za-z0-9_-]{1,64})\/?$/u.exec(path);
@@ -58,6 +65,7 @@ export function isEditorPath(pathname: string): boolean {
 export function isAppPagePath(pathname: string): boolean {
   return (
     isNamedPagePath(pathname) ||
+    !!portfolioHandle(pathname) ||
     isEditorPath(pathname) ||
     !!galleryRevisionOfPath(pathname)
   );

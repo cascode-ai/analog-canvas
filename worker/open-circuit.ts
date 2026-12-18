@@ -57,6 +57,8 @@ type Grant = NonNullable<ReturnType<typeof confirmed>> & {
 type Ledger = {
   sources?: GalleryOrigin[];
   original: string;
+  /** Private inherited account, independent of the grant signer and later owner. */
+  originalActor?: string | null;
   current: string | null;
   drawing?: string | null;
   details?: string | null;
@@ -107,6 +109,14 @@ export function recordGrant(
     testbenches: null,
     history: [],
   };
+  // A first update can still preserve the pre-transfer owner of an older
+  // creation grant. Never reconstruct an earlier owner from a later update.
+  if (
+    !("originalActor" in ledger) &&
+    (grant.target === "new" ||
+      (ledger.history.length === 1 && ledger.history[0]?.target === "new"))
+  )
+    ledger.originalActor = prior.owner_user_id ?? null;
   if (sources.length)
     ledger.sources = Array.from(
       new Map(

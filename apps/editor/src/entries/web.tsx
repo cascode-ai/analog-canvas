@@ -44,6 +44,7 @@ import { requestSignIn } from "../components/sign-in-request";
 import { isPhoneViewing } from "../phone-viewing";
 import {
   galleryRevisionOfPath,
+  portfolioHandle,
   galleryEntryIdOfPath,
   isEditorPath,
 } from "../page-routes";
@@ -246,6 +247,7 @@ export function mountWebEditor() {
     ),
   );
 
+  const PortfolioPage = lazy(() => import("../components/portfolio"));
   const GalleryFeed = lazy(
     guardedRouteChunk(() =>
       import("../components/gallery-feed").then((module) => ({
@@ -393,6 +395,13 @@ export function mountWebEditor() {
   function Root() {
     const path = window.location.pathname;
     const stats = useVisitStats(path);
+    const handle = portfolioHandle(path);
+    if (handle)
+      return (
+        <Suspense fallback={<div>Loading portfolio…</div>}>
+          <PortfolioPage visitStats={stats} username={handle} />
+        </Suspense>
+      );
     const revision = galleryRevisionOfPath(path);
     if (revision)
       return (

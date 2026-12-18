@@ -1,0 +1,132 @@
+.credit-author,
+.tree-next,
+.tree-revision,
+.circuit-tree button,
+.credit-reuse {
+  font: inherit;
+  border: 0;
+  color: inherit;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.credit-author:hover,
+.credit-author:focus-visible,
+.tree-next:hover,
+.tree-revision:hover,
+.credit-reuse:hover {
+  color: var(--icm-accent);
+}
+.credit-author:focus-visible::after,
+.credit-author:hover::after {
+  content: " " attr(title);
+  font-weight: 500;
+}
+.credit-reuse {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 3px;
+  min-height: 24px;
+  min-width: 24px;
+  margin-left: 5px;
+  text-decoration: none;
+}
+.credit-filter {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 2px 5px;
+}
+.credit-filter:hover {
+  color: var(--icm-accent);
+}
+.circuit-tree {
+  background: white;
+  color: var(--icm-text);
+  border: 1px solid var(--icm-border);
+  border-radius: 10px;
+  padding: 15px 18px;
+  margin: 8px 0;
+  line-height: 1.6;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  max-height: 45dvh;
+  overflow-y: auto;
+  outline-offset: 2px;
+}
+.gallery-reading .has-feedback > .circuit-tree {
+  grid-column: 1/-1;
+}
+.gallery-reading .gallery-tile-wrap.has-feedback:has(.circuit-tree) {
+  max-height: none;
+}
+.circuit-tree header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.circuit-tree button {
+  margin-left: auto;
+  color: var(--icm-accent);
+  font-size: 12px;
+}
+.tree-group {
+  margin: 10px 0 0 6px;
+  border-left: 1px solid var(--icm-border);
+  padding-left: 15px;
+}
+.tree-group h4 {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+.tree-current {
+  margin: 10px 0 0;
+  padding: 6px 10px;
+  background: #eef6f4;
+  border-left: 3px solid #388572;
+  border-radius: 3px;
+}
+.tree-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 10px;
+  color: var(--icm-text-muted);
+}
+.tree-next {
+  font-weight: 550;
+  color: var(--icm-accent);
+  text-decoration: none;
+}
+.tree-revision,
+.tree-row div {
+  font-size: 12px;
+  color: var(--icm-text-muted);
+}
+.circuit-tree:focus {
+  outline: 2px solid #bcddf9;
+}
+.tree-revision {
+  white-space: nowrap;
+}
+.tree-row + .tree-row {
+  margin-top: 4px;
+}
+@media (max-width: 700px) {
+  .tree-row {
+    padding: 4px 0;
+  }
+  .tree-next {
+    font-size: 14px;
+  }
+  .tree-row div {
+    flex-basis: 100%;
+  }
+}

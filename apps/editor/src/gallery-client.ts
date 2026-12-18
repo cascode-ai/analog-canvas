@@ -232,6 +232,7 @@ export interface GalleryRelatedEntry {
 
 export interface GalleryFeedEntry
   extends GalleryCardFields, Partial<GalleryDiscovery> {
+  reuseCount?: number;
   publicationRevision?: number;
   revisionId?: string;
   /** When a maintainer pinned it; the wall shows it first (#2758). */

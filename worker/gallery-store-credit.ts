@@ -1,0 +1,219 @@
+import { AI_SEATS } from "./auth";
+import { gallerySourceOfEntryId } from "./gallery-sources";
+import type { GalleryRevisionCache } from "./gallery-store-wall-cache";
+import type { SqlStorage } from "./gallery-store";
+import { activeReviews } from "./gallery-store-reviews";
+import { publicName } from "./open-circuit";
+import type { GalleryOrigin } from "./gallery-lineage";
+
+// A curator can sign the publication of a child attributed to its parent's
+// account (#2658). Only AI seats can take over another seat's work (#1499).
+// A legacy seat without a creation grant has no reliable pre-transfer actor.
+const seats = AI_SEATS.map(({ userId }) => "'" + userId + "'").join(",");
+const publisher = "json_extract(e.open_circuit,'$.history[0].publisher')";
+const creator = `CASE WHEN json_extract(e.open_circuit,'$.history[0].target')='new'
+ THEN CASE WHEN json_type(e.open_circuit,'$.originalActor') IS NOT NULL
+ THEN json_extract(e.open_circuit,'$.originalActor')
+ WHEN ${publisher} IN (${seats}) THEN ${publisher}
+ WHEN e.owner_user_id IN (${seats}) AND json_array_length(e.open_circuit,'$.history')>1 THEN NULL
+ ELSE e.owner_user_id END
+ WHEN e.submitter_provider IN ('email','github','google') AND e.owner_user_id NOT IN
+ (${seats}) THEN e.owner_user_id END`;
+const origins = `gallery_entries e, json_each(e.open_circuit,'$.sources') s`;
+const source = "json_extract(s.value,'$.entryId')";
+
+export function reuseCounts(
+  sql: SqlStorage,
+  ids: string[],
+  cache?: GalleryRevisionCache<Record<string, number>>,
+): Record<string, number> {
+  if (!ids.length || ids.every((id) => gallerySourceOfEntryId(id))) return {};
+  // Visibility and open_circuit change the same revision on either writer.
+  const count = () =>
+    Object.fromEntries(
+      sql
+        .exec<{ src: string; n: number }>(
+          `SELECT ${source} AS src, COUNT(DISTINCT e.id) AS n
+ FROM gallery_entries e INDEXED BY idx_gallery_entries_card, json_each(e.open_circuit,'$.sources') s
+ WHERE e.status='public' GROUP BY src`,
+        )
+        .toArray()
+        .map((row) => [row.src, row.n]),
+    );
+  return cache ? cache.read(sql, "reuse", count) : count();
+}
+
+type Work = {
+  id: string;
+  name: string;
+  author: string;
+  actor: string | null;
+  revisionId: string | null;
+};
+const work = `e.id,e.name,CASE WHEN (${creator}) IS NOT e.owner_user_id
+ AND json_extract(e.open_circuit,'$.history[0].target')='new'
+ THEN COALESCE(json_extract(e.open_circuit,'$.original'),e.author)
+ ELSE e.author END AS author,${creator} AS actor,
+ CASE WHEN json_extract(e.open_circuit,'$.drawing') IS NOT NULL
+ THEN json_extract(e.open_circuit,'$.current') END AS revisionId`;
+
+export function cardCredits(sql: SqlStorage, ids: string[]) {
+  const input = JSON.stringify(ids);
+  const cards = sql
+    .exec<Work>(
+      `SELECT ${work} FROM gallery_entries e WHERE e.status='public'
+ AND e.id IN (SELECT value FROM json_each(?))`,
+      input,
+    )
+    .toArray();
+  const fixes = sql
+    .exec<{ id: string; actor: string; author: string }>(
+      `SELECT e.id,f.editor_id AS actor,f.editor_name AS author
+ FROM entry_fixes f JOIN gallery_entries e ON e.id=f.entry_id WHERE e.status='public'
+ AND f.kind='edit' AND e.id IN (SELECT value FROM json_each(?)) ORDER BY f.created_at,f.id`,
+      input,
+    )
+    .toArray();
+  return cards.map((card) => ({
+    ...card,
+    fixers: [
+      ...new Map(
+        fixes
+          .filter((f) => f.id === card.id)
+          .map((f) => [f.actor || f.author, f]),
+      ).values(),
+    ],
+  }));
+}
+
+type Edge = Work & {
+  kind: GalleryOrigin["kind"];
+  revision: string;
+  contributor: string;
+};
+function group(edges: Edge[]) {
+  const groups = new Map<
+    string,
+    Work & {
+      kinds: string[];
+      revisions: { id: string; kind: string; author: string }[];
+    }
+  >();
+  for (const { kind, revision, contributor, ...card } of edges) {
+    const item = groups.get(card.id) ?? {
+      ...card,
+      kinds: [] as string[],
+      revisions: [] as { id: string; kind: string; author: string }[],
+    };
+    if (!item.kinds.includes(kind)) item.kinds.push(kind);
+    if (!item.revisions.some((r) => r.id === revision && r.kind === kind))
+      item.revisions.push({
+        id: revision,
+        kind,
+        author: publicName(contributor),
+      });
+    groups.set(card.id, item);
+  }
+  return [...groups.values()];
+}
+const edge = `json_extract(s.value,'$.revisionId') AS revision,json_extract(s.value,'$.kind') AS kind,
+json_extract(s.value,'$.contributor') AS contributor`;
+export function circuitTree(sql: SqlStorage, id: string) {
+  const current = sql
+    .exec<Work & { sources: string | null }>(
+      `SELECT ${work},json_extract(e.open_circuit,'$.sources') AS sources FROM gallery_entries e
+ WHERE e.id=? AND e.status='public'`,
+      id,
+    )
+    .toArray()[0];
+  if (!current) return null;
+  const { sources, ...card } = current;
+  const up = sql
+    .exec<Edge>(
+      `SELECT ${work},${edge} FROM json_each(?) s JOIN gallery_entries e
+ ON e.id=${source} WHERE e.status='public' ORDER BY s.key`,
+      sources,
+    )
+    .toArray();
+  const down = sql
+    .exec<Edge>(
+      `SELECT ${work},${edge} FROM ${origins} WHERE e.status='public' AND ${source}=? ORDER BY e.id,s.key`,
+      id,
+    )
+    .toArray();
+  return {
+    current: card,
+    upstream: group(up),
+    downstream: group(down),
+    unavailable: up.length < JSON.parse(sources ?? "[]").length,
+  };
+}
+
+export function portfolioWorks(sql: SqlStorage, actor: string) {
+  const circuits = sql
+    .exec<Work & { owned: number }>(
+      `SELECT ${work},e.owner_user_id=? AS owned FROM gallery_entries e
+ WHERE e.status='public' AND (${creator})=? ORDER BY e.created_at DESC,e.id`,
+      actor,
+      actor,
+    )
+    .toArray();
+  const reuses = sql
+    .exec<{
+      id: string;
+      name: string;
+      sourceId: string;
+      sourceName: string;
+      revision: string;
+    }>(
+      `WITH originals AS (
+ SELECT e.id,e.name FROM gallery_entries e WHERE e.status='public' AND (${creator})=?)
+ SELECT e.id,e.name,o.id AS sourceId,o.name AS sourceName,MIN(json_extract(s.value,'$.revisionId')) AS revision
+ FROM ${origins} JOIN originals o ON o.id=${source}
+ WHERE e.status='public' AND (${creator})<>? GROUP BY e.id,o.id ORDER BY e.created_at DESC,e.id,o.id`,
+      actor,
+      actor,
+    )
+    .toArray();
+  return { circuits, reuses };
+}
+type RecordTarget = { id: string; name: string; recordId: string; at: string };
+export function technicalCredit(sql: SqlStorage, actor: string) {
+  const other = `e.status='public' AND COALESCE((${creator}),e.owner_user_id) IS NOT ?`;
+  const fixes = sql
+    .exec<RecordTarget & { fromRevision: string; toRevision: string }>(
+      `SELECT e.id,e.name,f.id AS recordId,f.created_at AS at,
+ f.from_revision AS fromRevision,f.to_revision AS toRevision,f.devices,f.wires,f.labels
+ FROM entry_fixes f JOIN gallery_entries e ON f.entry_id=e.id
+ WHERE f.editor_id=? AND f.kind='edit' AND ${other}`,
+      actor,
+      actor,
+    )
+    .toArray();
+  const reviews = sql
+    .exec<RecordTarget & { revision: string; kind: string }>(
+      `SELECT e.id,e.name,r.id AS recordId,r.created_at AS at,
+ r.preview_revision AS revision,r.verdict AS kind,r.note FROM ${activeReviews} r JOIN gallery_entries e ON r.entry_id=e.id
+ WHERE r.reviewer_id=? AND r.visibility='public' AND r.verdict IN ('issue','pass') AND ${other}
+ ORDER BY r.created_at DESC,r.id`,
+      actor,
+      actor,
+    )
+    .toArray();
+  const seen = new Set<string>();
+  return {
+    fixes,
+    reviews: reviews.filter((r) => !seen.has(r.id) && seen.add(r.id)),
+  };
+}
+export function ownedWorks(sql: SqlStorage, actor: string) {
+  return sql
+    .exec<{ id: string }>(
+      `SELECT e.id FROM gallery_entries e WHERE e.status='public'
+ AND e.owner_user_id=? AND (${creator})=?`,
+      actor,
+      actor,
+    )
+    .toArray()
+    .map((row) => row.id);
+}

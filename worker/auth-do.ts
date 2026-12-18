@@ -42,6 +42,13 @@ import {
 } from "./project-region-scope";
 import { isBoardPagePath } from "./board-paths";
 import { SITE_USAGE_CONTACT } from "../apps/editor/src/usage-policy-note";
+import {
+  accountPortfolio,
+  installPortfolios,
+  lookupPortfolio,
+  pinPortfolio,
+} from "./portfolio-identity";
+import { readBody as readPortfolioBody } from "./regional-auth-contract";
 import { RegionalAuthority } from "./regional-auth-authority";
 import {
   regionalArenaUser,
@@ -705,6 +712,7 @@ export class AuthDO {
     this.sql.exec("DROP TABLE IF EXISTS account_blocks");
     this.sql.exec("DROP TABLE IF EXISTS trap_reads");
     this.ensureAiSeats(state);
+    installPortfolios(this.sql);
     if (this.regional) {
       const bylines = new ProfileBylines(this.sql);
       this.profileBylines = bylines;
@@ -720,6 +728,16 @@ export class AuthDO {
       request = canonical;
     }
     const url = new URL(request.url);
+    if (
+      url.origin === "https://auth" &&
+      url.pathname === "/internal/portfolio" &&
+      request.method === "POST"
+    ) {
+      const input = await readPortfolioBody(request);
+      return this.state.storage.transactionSync(() =>
+        lookupPortfolio(this.sql, input),
+      );
+    }
     const actionRpc =
       url.origin === "https://auth" &&
       request.method === "POST" &&
@@ -867,6 +885,38 @@ export class AuthDO {
     }
     if (route === "logout" && method === "POST") {
       return this.logout(request, url);
+    }
+    if (route === "portfolio" && (method === "GET" || method === "POST")) {
+      if (method === "POST" && !sameOrigin(request))
+        return noStoreJson({ error: "forbidden" }, 403);
+      const input =
+        method === "POST" ? await readPortfolioBody(request) : undefined;
+      const user = await this.sessionUser(request);
+      if (!user) return noStoreJson({ error: "unauthorized" }, 401);
+      if (input && "pinned" in input) {
+        const { id, pinned } = input;
+        if (
+          typeof id !== "string" ||
+          typeof pinned !== "boolean" ||
+          Object.keys(input).length !== 2
+        )
+          return noStoreJson({ error: "invalid-pin" }, 400);
+        const result = await this.env.GALLERY?.getByName("gallery").fetch(
+          "https://gallery/portfolio-owned",
+          { method: "POST", body: JSON.stringify({ actor: user.id }) },
+        );
+        if (!result?.ok)
+          return noStoreJson({ error: "gallery-unavailable" }, 503);
+        const owned = (await result.json()) as string[];
+        return this.state.storage.transactionSync(() =>
+          pinPortfolio(this.sql, user.id, id, pinned, owned),
+        );
+      }
+      if (user.seat && method === "POST")
+        return noStoreJson({ error: "ai-account" }, 409);
+      return this.state.storage.transactionSync(() =>
+        accountPortfolio(this.sql, user.id, input),
+      );
     }
     if (route === "profile" && method === "POST") {
       return this.renameProfile(request);

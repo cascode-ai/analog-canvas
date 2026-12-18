@@ -138,5 +138,8 @@ export function lineage(sql: SqlStorage, row: EntryRow) {
     revisionId: ledger.drawing ? (ledger.current ?? undefined) : undefined,
     sources,
     derivatives,
+    ...(derivatives.length
+      ? { reuseCount: new Set(derivatives.map((d) => d.entryId)).size }
+      : {}),
   };
 }

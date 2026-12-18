@@ -4,6 +4,7 @@
  * request, and its link to open elsewhere. Neither page loads the editor;
  * someone who wants it anyway opens it for this tab.
  */
+import { CircuitTree, useByline, AuthorLink, Fixers } from "./gallery-credit";
 import { CiteLink } from "./cite-link";
 import "../styles/gallery-entry.css";
 import "../styles/phone-circuit.css";
@@ -134,13 +135,25 @@ export function PhoneCircuitView({
 }) {
   // The wall's date, "Oct 19, 2026" (#2164).
   const day = dateLabel(entry.createdAt);
+  const credit = useByline(entry.id);
   const dataset = gallerySourceOfEntryId(entry.id);
   return (
     <main className="phone-circuit" data-testid="phone-circuit">
       <h1>{entry.name}</h1>
       <p className="phone-circuit-meta">
-        {entry.author ? `${entry.author} · ` : ""}
-        {entry.fixedBy?.length ? `fixed by ${entry.fixedBy.join(", ")} · ` : ""}
+        {entry.author ? (
+          <>
+            <AuthorLink person={credit ?? entry} />
+            <Fixers
+              people={
+                credit?.fixers ??
+                entry.fixedBy?.map((author) => ({ author })) ??
+                []
+              }
+            />{" "}
+            ·{" "}
+          </>
+        ) : null}
         {day}
         {dataset ? ` · ${dataset.license}` : ""}
         {entry.netlistable ? " · Netlist" : ""}
@@ -180,6 +193,14 @@ export function PhoneCircuitView({
       </div>
       {entry.description ? (
         <p className="phone-circuit-description">{entry.description}</p>
+      ) : null}
+      {!dataset ? (
+        <CircuitTree
+          id={entry.id}
+          focus={
+            typeof window !== "undefined" && window.location.hash === "#tree"
+          }
+        />
       ) : null}
       {entry.hasSimulationMaterials && (
         <GallerySimulationMaterials key={entry.id} id={entry.id} />

@@ -240,7 +240,7 @@ interface ReviewRow {
 const COUNTED_REVIEW =
   "r.visibility = 'public' AND (r.verdict <> 'issue' OR r.resolved_at IS NULL)";
 
-const activeReviews = `(SELECT a.* FROM entry_reviews a
+export const activeReviews = `(SELECT a.* FROM entry_reviews a
  WHERE a.inactive=0 AND (a.verdict <> 'pass' OR a.visibility <> 'public' OR NOT EXISTS (
    SELECT 1 FROM entry_reviews p
    WHERE p.entry_id=a.entry_id AND p.preview_revision=a.preview_revision

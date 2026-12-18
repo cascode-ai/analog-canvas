@@ -1,0 +1,107 @@
+import { useEffect, useState } from "react";
+import "./portfolio.css";
+
+const fields = [
+  ["username", "Public username", 30],
+  ["bio", "Bio", 240],
+  ["affiliation", "Affiliation", 80],
+  ["website", "Website", 250],
+  ["github", "GitHub profile", 100],
+] as const;
+const path = "/api/auth/portfolio";
+type Details = Record<string, string>;
+export function PortfolioSettings({ seat }: { seat: boolean }) {
+  const [saved, set] = useState<Details>();
+  const [busy, saving] = useState(false);
+  const [notice, report] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(path, { signal: controller.signal })
+      .then(async (response) => {
+        const data = (await response.json()) as Details;
+        if (response.ok && data.username) set(data);
+        else report("Portfolio unavailable.");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) report("Portfolio unavailable.");
+      });
+    return () => controller.abort();
+  }, []);
+  async function save(form: HTMLFormElement) {
+    saving(true);
+    report("");
+    try {
+      const result = await fetch(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      });
+      if (result.ok) {
+        set(await result.json());
+        report("Portfolio saved.");
+      } else
+        report(
+          result.status === 409
+            ? "This username is already reserved."
+            : result.status === 400
+              ? "Check the username and public fields. Use HTTPS links and a GitHub profile URL."
+              : "Could not save the portfolio.",
+        );
+    } catch {
+      report("Could not save the portfolio.");
+    } finally {
+      saving(false);
+    }
+  }
+  return (
+    <section
+      className="account-page-section portfolio-settings"
+      aria-label="Public portfolio"
+    >
+      <h3>Public portfolio</h3>
+      {saved && <a href={"/@" + saved.username}>@{saved.username}</a>}
+      {saved && !seat ? (
+        <form
+          key={saved.username}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save(event.currentTarget);
+          }}
+        >
+          <p className="account-page-note">
+            Your display name and these details are public. Use 3–30 letters
+            (A–Z), digits, underscores or hyphens for your username. Old links
+            keep working.
+          </p>
+          {fields.map(([key, label, max]) => (
+            <label key={key}>
+              {label}
+              <input
+                name={key}
+                type={key === "github" || key === "website" ? "url" : "text"}
+                maxLength={max}
+                required={key === "username"}
+                placeholder={
+                  key === "github"
+                    ? "https://github.com/username"
+                    : key === "website"
+                      ? "https://"
+                      : undefined
+                }
+                defaultValue={saved[key] ?? ""}
+              />
+            </label>
+          ))}
+          <button
+            className="account-page-primary"
+            disabled={busy}
+            type="submit"
+          >
+            Save portfolio
+          </button>
+        </form>
+      ) : null}
+      {notice && <p role="status">{notice}</p>}
+    </section>
+  );
+}

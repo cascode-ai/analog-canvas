@@ -23,6 +23,11 @@ import {
   readGalleryPresentation,
 } from "./gallery-presentation";
 import { createDesignNetlistExport } from "@icm/netlist";
+import {
+  treeResponse,
+  bylinesResponse,
+  portfolioResponse,
+} from "./gallery-portfolio";
 import { publicMeasurement } from "./gallery-measurement";
 import { parseProject } from "@icm/project-protocol";
 import { type CircuitProject } from "@icm/model";
@@ -597,6 +602,26 @@ export async function routeGalleryRequest(
     return Response.json(payload, { status });
   }
 
+  if (request.method === "GET") {
+    try {
+      if (segments.length === 2 && segments[0] === "portfolio")
+        return await portfolioResponse(
+          env,
+          segments[1] ?? "",
+          (await readSession())?.id,
+          Math.max(0, Number(url.searchParams.get("offset")) || 0),
+        );
+      if (segments.length === 1 && segments[0] === "bylines")
+        return await bylinesResponse(
+          env,
+          (url.searchParams.get("ids") ?? "").split(","),
+        );
+      if (segments.length === 2 && segments[1] === "tree")
+        return await treeResponse(env, segments[0] ?? "");
+    } catch {
+      return Response.json({ error: "credit-unavailable" }, { status: 503 });
+    }
+  }
   // Reference datasets (#1510). Each lives in a store of its own: a request
   // reaches it by the import route, its entry's id, or the wall's `source`.
   // Nothing writes there but the Owner's import.

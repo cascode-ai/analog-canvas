@@ -20,6 +20,8 @@ it("names every page the app serves, and nothing else (#2159)", () => {
     "/privacy",
     "/changelog",
     "/account",
+    "/@Kai_1",
+    "/@kai-1/",
     "/mine",
     "/datasets",
     "/review",
@@ -31,6 +33,9 @@ it("names every page the app serves, and nothing else (#2159)", () => {
   ])
     expect(isAppPagePath(path), path).toBe(true);
   for (const path of [
+    "/@ab",
+    "/@a.b",
+    "/@abc/extra",
     "/no-such-page",
     "/favicon.ico",
     "/editor/extra",
