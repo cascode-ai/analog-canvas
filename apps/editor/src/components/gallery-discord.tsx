@@ -1,15 +1,13 @@
 import { useEffect, useState } from "react";
 
 import { DiscordMark } from "./product-navigation";
-import { needsNavigationTip } from "./navigation-tip";
 const VISITED = "icm.gallery.discord.visited";
 
 export function useGalleryDiscord(href: string | null | undefined) {
-  const [deferInvitation] = useState(needsNavigationTip);
   const [inviting, setInviting] = useState(false);
 
   useEffect(() => {
-    if (!href || deferInvitation) {
+    if (!href) {
       setInviting(false);
       return;
     }
@@ -23,7 +21,7 @@ export function useGalleryDiscord(href: string | null | undefined) {
     } catch {
       // Without a memory of visits, offer just the permanent link.
     }
-  }, [href, deferInvitation]);
+  }, [href]);
 
   if (!href) return null;
   const external = { href, target: "_blank", rel: "noopener noreferrer" };

@@ -3483,10 +3483,6 @@ test("returns to the same Gallery position before a held refresh, scoped to its 
     });
     const y = await shell.evaluate((el) => el.scrollTop);
     expect(y).toBeGreaterThan(200);
-    // The first-visit tip can disappear on return. The same card must
-    // remain at the same viewport position even when scrollTop changes.
-    const cardTop = () => card.evaluate((el) => el.getBoundingClientRect().top);
-    const before = await cardTop();
     held = new Promise((resolve) => {
       release = resolve;
     });
@@ -3525,7 +3521,9 @@ test("returns to the same Gallery position before a held refresh, scoped to its 
         await expect(card).toHaveCount(0);
       } else {
         await expect(card).toBeVisible();
-        await expect.poll(cardTop).toBeCloseTo(before, 0);
+        await expect
+          .poll(() => shell.evaluate((el) => el.scrollTop))
+          .toBeCloseTo(y, 0);
       }
     } finally {
       failRefresh = leaving === "shelf";
@@ -3688,12 +3686,6 @@ test("brand discovery keeps the wall open and Share only offers routes", async (
   await page.goto("/");
   const brand = page.getByRole("button", { name: "Analog Canvas menu" });
   await expect(brand).toBeVisible({ timeout: 2000 });
-  await page.getByRole("button", { name: "Dismiss navigation tip" }).click();
-  await page.reload();
-  await expect(brand).toBeVisible();
-  await expect(page.getByText(/Plugins and Changelog are under/)).toHaveCount(
-    0,
-  );
   await brand.press("Enter");
   await expect(
     page.getByRole("link", { name: "Plugins", exact: true }),

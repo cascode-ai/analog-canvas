@@ -1,3 +1,4 @@
+import { AgentMark } from "./product-navigation";
 import { SITE_PLUGINS_PATH, SITE_REPOSITORY_URL } from "./site-resource-links";
 import { useId, useState } from "react";
 export function GalleryGuides({ editorHref }: { editorHref: string }) {
@@ -23,19 +24,8 @@ export function GalleryGuides({ editorHref }: { editorHref: string }) {
         aria-label="Agent"
         title="Explore with an Agent"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="19"
-          height="19"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <rect x="4" y="6" width="16" height="14" rx="4" />
-          <path d="M12 2v4M9 12v2m6-2v2M2 12h2m16 0h2" />
-        </svg>
+        <AgentMark />
+        <span className="gallery-agent-label">Agent</span>
       </button>
       <div
         className="product-panel"

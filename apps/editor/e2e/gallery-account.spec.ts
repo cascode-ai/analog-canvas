@@ -824,9 +824,6 @@ test("both Discord links open the approved invite in a new tab and keep the Gall
   page,
   context,
 }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem("icm.navigation.seen", "1"),
-  );
   await mockProviders(page, ALL_PROVIDERS);
   await signIn(page, null);
   await mockGallery(page, [ENTRY]);
@@ -866,9 +863,6 @@ test("both Discord links open the approved invite in a new tab and keep the Gall
 test("the first desktop visit offers a Discord question once, even if ignored", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem("icm.navigation.seen", "1"),
-  );
   await mockGallery(page, [ENTRY]);
   await page.setViewportSize({ width: 1024, height: 720 });
   await page.goto("/");
@@ -894,9 +888,6 @@ test("the first desktop visit offers a Discord question once, even if ignored", 
 test("dismissing the Discord question by keyboard returns focus to the permanent link", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem("icm.navigation.seen", "1"),
-  );
   await mockGallery(page, [ENTRY]);
   await page.goto("/");
   const ask = page.getByRole("link", { name: /Ask in #circuits/ });
@@ -927,7 +918,7 @@ test.describe("Discord on a phone", () => {
     await page.goto("/");
     const discord = page.getByRole("link", { name: "Discord", exact: true });
     await expect(page.getByTestId("account-signin")).toBeVisible();
-    await expect(discord).toHaveText("Discord");
+    await expect(discord).toBeVisible();
     await expect(page.getByText(/Ask in #circuits/)).toHaveCount(0);
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
@@ -997,7 +988,7 @@ test("Discord leaves the brand clear of Editor beside a wide switch-back name", 
   expect(share.x + share.width).toBeLessThanOrEqual(account.x);
 });
 
-test("the account chip sits on the header line, ellipsizes a long name, and the credit never runs under it", async ({
+test("the account mark sits on the header line, carries the name, and the credit never runs under it", async ({
   page,
 }) => {
   await mockProviders(page, { github: true, google: false, email: false });
@@ -1011,55 +1002,40 @@ test("the account chip sits on the header line, ellipsizes a long name, and the 
 
   await page.setViewportSize({ width: 760, height: 720 });
   await page.goto("/");
-  const chip = page.getByTestId("account-name");
-  await expect(chip).toBeVisible();
+  const mark = page.getByTestId("account-name");
+  await expect(mark).toBeVisible();
 
-  // The name rides the same centre line as every other control in the row.
-  // Zeroed vertical padding is what puts it there: the chip opts out of the
-  // row's shared control rule so its ellipsis works, and that rule was also
-  // what kept its line box the full height of the control.
-  const centred = await chip.evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const text = range.getBoundingClientRect();
-    return text.top + text.height / 2 - (box.top + box.height / 2);
-  });
-  expect(Math.abs(centred)).toBeLessThanOrEqual(1);
+  // The header shows the round initial alone; the name stays the link's
+  // accessible name and its tooltip, at any length.
+  await expect(mark).toHaveAccessibleName("Zhishuai Zhang");
+  await expect(mark).toHaveAttribute("title", /^Zhishuai Zhang · /);
+  const markBox = (await mark.boundingBox())!;
+  expect(markBox.width).toBe(markBox.height);
 
+  // From half a screen down to 561px the controls keep one row, Report bug
+  // keeps its words down to 631px, and the credit takes the row below.
   const share = page.getByRole("button", {
     name: "Share to Gallery",
     exact: true,
   });
-  const chipBox = (await chip.boundingBox())!;
-  const buttonBox = (await share.boundingBox())!;
-  expect(
-    Math.abs(
-      chipBox.y + chipBox.height / 2 - (buttonBox.y + buttonBox.height / 2),
-    ),
-  ).toBeLessThanOrEqual(1);
-
-  // An ordinary two-part name fits whole at this width.
-  expect(
-    await chip.evaluate(
-      (element) => element.scrollWidth <= element.clientWidth,
-    ),
-  ).toBe(true);
-
-  // A name that cannot fit ends in an ellipsis rather than a sliced letter,
-  // which only holds while the chip is not a flex container.
-  const overflowing = await chip.evaluate((element) => {
-    element.textContent = "A Considerably Longer Display Name";
-    const style = getComputedStyle(element);
-    return {
-      clipped: element.scrollWidth > element.clientWidth,
-      textOverflow: style.textOverflow,
-      display: style.display,
-    };
-  });
-  expect(overflowing.clipped).toBe(true);
-  expect(overflowing.textOverflow).toBe("ellipsis");
-  expect(overflowing.display).not.toContain("flex");
+  for (const width of [640, 760, 853]) {
+    await page.setViewportSize({ width, height: 720 });
+    const [shareBox, accountBox, bugBox, creditBox] = await Promise.all([
+      share.boundingBox(),
+      mark.boundingBox(),
+      page.getByTestId("gallery-report-bug").boundingBox(),
+      page.locator(".gallery-credit-group").boundingBox(),
+    ]);
+    const middle = (box: typeof shareBox) => box!.y + box!.height / 2;
+    expect(Math.abs(middle(accountBox) - middle(shareBox))).toBeLessThanOrEqual(
+      1,
+    );
+    expect(Math.abs(middle(bugBox) - middle(shareBox))).toBeLessThanOrEqual(1);
+    expect(creditBox!.y).toBeGreaterThanOrEqual(shareBox!.y + shareBox!.height);
+    await expect(
+      page.getByTestId("gallery-report-bug").locator(".bug-report-label"),
+    ).toBeVisible();
+  }
 
   // The Owner's header holds a badge too.
   user = { ...user, isAdmin: true };

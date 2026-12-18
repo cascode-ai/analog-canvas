@@ -345,20 +345,11 @@ body {
   line-height: 1;
 }
 
-/* Owner credit: paired with analytics at gallery center and kept in editor chrome. */
+/* Owner credit: the middle of both headers, with analytics in the Gallery. */
 .tokenzhang-credit {
   display: inline-flex;
   align-items: center;
   gap: var(--icm-space-1);
-  white-space: nowrap;
-}
-
-/* One line, even if long: "Presented by [Z] TokenZhang" never wraps. */
-.app-chrome-actions .tokenzhang-credit {
-  align-items: center;
-  gap: var(--icm-space-1);
-  max-height: var(--icm-menubar-h);
-  line-height: 1.1;
   white-space: nowrap;
 }
 
@@ -392,16 +383,6 @@ body {
   border-radius: 3px;
 }
 
-.app-chrome-actions .tokenzhang-link-icon {
-  width: 12px;
-  height: 12px;
-}
-
-@media (max-width: 900px) {
-  .tokenzhang-link-label {
-    display: none;
-  }
-}
 .analytics-loading {
   display: grid;
   min-height: 100vh;

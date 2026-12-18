@@ -1,40 +1,72 @@
+/* The shared header's brand, routes and site links. Like the Editor's
+   .app-action, the Gallery's Share and Agent and the account mark, they
+   are borderless, one height, grey under the pointer; at rest only Share
+   to Gallery is filled. */
 .product-brand,
 .product-routes,
-.product-routes > *,
-.gallery-share,
-.gallery-agent {
+.product-routes > * {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex: none;
   border: 0;
   background: transparent;
   color: inherit;
-  font: 600 13px system-ui;
+  font: inherit;
+  font-size: var(--icm-font-md);
+  font-weight: 500;
   white-space: nowrap;
   text-decoration: none;
-  border-radius: 7px;
+  border-radius: var(--icm-radius-sm);
   padding: 0 9px;
   height: var(--icm-control-h);
 }
-.product-brand,
-.gallery-share,
-.gallery-agent {
-  cursor: pointer;
-}
 .product-brand {
-  padding: 0 3px;
+  padding: 0 6px 0 3px;
   font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
 }
 .product-routes {
   border-left: 1px solid var(--icm-border);
   border-radius: 0;
   padding-right: 0;
 }
-.product-routes [aria-current],
+/* The Editor's menus follow the routes: a second rule sets them apart. */
+.app-chrome-main .product-routes {
+  padding-right: 6px;
+  border-right: 1px solid var(--icm-border);
+}
+.product-routes > * {
+  position: relative;
+  color: var(--icm-text-muted);
+}
+/* The current page reads by its colour and a bar under it, so the pale
+   fill stays Share's alone. Each header moves the bar to its lower edge
+   while the routes' row is its only row. */
+.product-routes > [aria-current] {
+  color: var(--icm-accent);
+}
+.product-routes > [aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 9px 0;
+  height: 2px;
+  border-radius: 1px;
+  background: currentcolor;
+}
+/* Grey under the pointer or while open; the app-wide button hover sets the
+   same grey, so the text never turns blue on it. */
 .product-brand:hover,
-.product-routes a:hover,
-.gallery-agent:hover,
+.product-brand:has(+ .product-menu:popover-open),
+.product-routes a:hover {
+  color: var(--icm-text);
+  background: var(--icm-surface-hover);
+}
+.product-routes a[aria-current]:hover {
+  color: var(--icm-accent);
+  background: transparent;
+}
 .product-panel a:hover {
   color: var(--icm-accent);
   background: var(--icm-accent-soft);
@@ -71,7 +103,7 @@
   outline: 2px solid var(--icm-accent);
   outline-offset: 1px;
 }
-@media (max-width: 1240px) {
+@media (max-width: 1260px) {
   .product-brand strong {
     display: none;
   }
@@ -82,40 +114,38 @@
     padding-inline: 5px;
     font-size: 12px;
   }
+  .product-routes > [aria-current]::after {
+    inset-inline: 5px;
+  }
 }
+/* The site links: a rule apart from the actions, then quiet grey icons.
+   Report bug keeps its red mark, and its words at half a screen. */
 .community-links {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   flex: none;
+  padding-left: 6px;
+  border-left: 1px solid var(--icm-border);
+}
+.community-links > a {
+  border-color: transparent;
+  color: var(--icm-text-muted);
+  background: transparent;
+}
+.community-links > a:hover {
+  border-color: transparent;
+  color: var(--icm-text);
+  background: var(--icm-surface-hover);
 }
 .gallery-discord-link {
-  display: inline-flex;
+  display: inline-grid;
   flex: none;
-  align-items: center;
-  gap: 6px;
+  place-items: center;
+  width: var(--icm-control-h);
   height: var(--icm-control-h);
-  color: #444bc4;
-  font-size: var(--icm-font-md);
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  padding: 0 11px 0 10px;
-  border-radius: 999px;
-  background: #eef0ff;
+  border-radius: var(--icm-radius-sm);
 }
-
-.gallery-discord-link:hover {
-  background: #e0e3ff;
-}
-
-@media (max-width: 1399px) {
-  .community-links :is(.bug-report-label, .gallery-discord-link span) {
-    display: none;
-  }
-  .community-links :is(.bug-report-link, .gallery-discord-link) {
-    padding: 0;
-    justify-content: center;
-    width: var(--icm-control-h);
-  }
+.gallery-discord-link path {
+  fill: currentcolor;
 }
