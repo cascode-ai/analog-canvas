@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import "./gallery-discord.css";
 
 const VISITED = "icm.gallery.discord.visited";
 
