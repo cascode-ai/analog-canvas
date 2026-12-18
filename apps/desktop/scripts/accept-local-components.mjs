@@ -154,9 +154,11 @@ export async function acceptLocalComponents({
     .getByRole("menuitem", { name: "Restore", exact: true })
     .click();
   await expect(entry).toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
   await library
-    .getByLabel("Import local component")
-    .setInputFiles(definitionPath);
+    .getByRole("button", { name: "Import definition", exact: true })
+    .click();
+  await (await chooser).setFiles(definitionPath);
   // The imported copy shares its name and this computer's authorship, so
   // both records read as one row with their count.
   await expect(recordCount(library, 2, "local_gain")).toBeVisible();
