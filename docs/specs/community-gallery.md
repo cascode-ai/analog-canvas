@@ -119,6 +119,16 @@ restrictive CSP.
 
 ## Public surface
 
+### Discord
+
+- With an invite code in the `canvas-discord-invite` meta tag, the public
+  wall alone shows a Discord link beside GitHub. It keeps its name on phones.
+- On the first visit per browser with an invite configured, a desktop with
+  room between the tabs and order controls also shows a dismissible question.
+  It scrolls away with the tabs. Its link and the header link open the same
+  invite in a new tab. Phones, return visits and browsers without usable
+  local storage get only the header link.
+
 ### List
 
 `GET /api/gallery` → `{entries, nextCursor}`, matching public entries in

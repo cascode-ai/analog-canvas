@@ -31,6 +31,7 @@ import {
 
 import { ACCOUNT_CHANGED_EVENT, readSessionUser } from "./account";
 import { GalleryChrome } from "./gallery-chrome";
+import { useGalleryDiscord } from "./gallery-discord";
 import { GalleryTagSidebar } from "./gallery-tag-sidebar";
 import { Masonry } from "./masonry";
 import { GallerySourceNote, useGalleryDatasets } from "./gallery-datasets";
@@ -131,6 +132,7 @@ function countAttentionKinds(
  * worker), so the landing page is never blank.
  */
 interface GalleryFeedProps {
+  discordInviteCode?: string | undefined;
   visitStats?: { pv: number; uv: number } | null | undefined;
   preload?: GalleryLandingPreload | undefined;
   filingNumber?: string | undefined;
@@ -163,12 +165,16 @@ export function GalleryFeed(props: GalleryFeedProps) {
 }
 
 function GalleryWallView({
+  discordInviteCode,
   visitStats,
   preload,
   filingNumber,
 }: GalleryFeedProps) {
   const { filters, setFilters, updateFilters, serverSearch } =
     useGalleryFilters();
+  const discord = useGalleryDiscord(
+    filters.view === "gallery" ? discordInviteCode : undefined,
+  );
   const {
     view,
     tier: tierFilter,
@@ -596,7 +602,9 @@ function GalleryWallView({
       <GalleryChrome
         subtitle={view === "shelf" ? "My shelf" : undefined}
         visitStats={visitStats}
-      />
+      >
+        {discord?.link}
+      </GalleryChrome>
 
       <div className="gallery-view-tabs">
         <div
@@ -632,6 +640,7 @@ function GalleryWallView({
             </button>
           ))}
         </div>
+        {discord?.invitation}
         {view === "gallery" ? (
           <GalleryOrderMenu order={order} onChoose={chooseOrder} />
         ) : null}
