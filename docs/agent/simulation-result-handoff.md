@@ -8,7 +8,8 @@ Send one `simulation_results` request for a terminal Run.
 { "request": { "operation": "record", "runId": "<runId>" } }
 ```
 
-Over HTTP send the inner request with the Simulation envelope. For a pending
+Over HTTP send the inner request with the Simulation envelope. To discover
+support, include `"includeRunRecord":true` in Circuit `capabilities`. For a pending
 Run use `simulation_run` / `read` to wait. A rejected Prepare has no Run ID.
 
 - `record.input` identifies the saved request, bindings, sweep index and point,

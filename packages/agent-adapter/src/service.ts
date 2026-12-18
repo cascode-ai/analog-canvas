@@ -611,6 +611,15 @@ export function createAgentCircuitService(
           options.permissions.semanticControl &&
           host?.semanticControlAvailable?.(),
         );
+        const simulation =
+          !simulationResource || request.includeRunRecord
+            ? simulationResource
+            : {
+                ...simulationResource,
+                operations: simulationResource.operations.filter(
+                  (operation) => operation !== "record",
+                ),
+              };
         const productionPermissions = {
           ...options.permissions,
           snapshot: snapshotPermission,
@@ -659,9 +668,7 @@ export function createAgentCircuitService(
               ? {
                   resources: {
                     file: fileResource,
-                    ...(simulationResource
-                      ? { simulation: simulationResource }
-                      : {}),
+                    ...(simulation ? { simulation } : {}),
                     ...(projectResource ? { project: projectResource } : {}),
                   },
                 }

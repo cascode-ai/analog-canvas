@@ -24,6 +24,10 @@ not Document state or an operation.
 
 - `capabilities` reports operations, permissions, edit kinds,
   `commandKinds`, `transactionForms`, resource capabilities and server limits.
+  Ask for `includeRunRecord: true` to include `record` in the Simulation
+  operation list. The default preserves clients with the earlier closed enum.
+  A client may retry a rejected extension once without the field. This
+  negotiation changes discovery only.
   Requests are bounded by bytes (`maxRequestBytes`) and the
   [Edit Engine transaction ceiling](edit-engine.md#operations-and-state-transitions),
   never by a smaller Agent count of edits, actions, wires, parts or selected

@@ -82,6 +82,8 @@ export const AgentLimitsSchema = z.strictObject({
 });
 const AgentCapabilitiesRequestSchema = RequestBaseSchema.extend({
   operation: z.literal("capabilities"),
+  // Existing clients validate the operation list against a closed enum.
+  includeRunRecord: z.boolean().optional(),
 });
 /** Named non-Circuit resource advertised by a live browser Agent session. */
 export const AgentFileResourceCapabilitySchema = z.strictObject({
