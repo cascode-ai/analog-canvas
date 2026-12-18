@@ -414,6 +414,11 @@ export function mountWebEditor() {
           ) : (
             <GalleryFeed
               visitStats={stats}
+              discordInviteCode={
+                document.querySelector<HTMLMetaElement>(
+                  'meta[name="canvas-discord-invite"]',
+                )?.content
+              }
               filingNumber={
                 document.querySelector<HTMLMetaElement>(
                   'meta[name="canvas-icp-filing"]',

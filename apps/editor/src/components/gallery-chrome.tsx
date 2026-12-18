@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { AccountMenu } from "./account";
 import { BugReportLink } from "./bug-report-link";
 import {
@@ -13,10 +14,12 @@ import {
  * original header exactly (test ids included).
  */
 export function GalleryChrome({
+  children,
   subtitle,
   visitStats,
   editorHref = "/editor",
 }: {
+  children?: ReactNode;
   subtitle?: string | undefined;
   visitStats?: { pv: number; uv: number } | null | undefined;
   editorHref?: string;
@@ -150,6 +153,7 @@ export function GalleryChrome({
             />
           </svg>
         </a>
+        {children}
       </nav>
     </header>
   );
