@@ -17,6 +17,7 @@ const NAMED_PAGES = [
   "datasets",
   "review",
   "film",
+  "new",
   "plugins",
   "devices",
 ] as const;

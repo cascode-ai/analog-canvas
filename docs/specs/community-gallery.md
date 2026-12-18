@@ -129,6 +129,8 @@ restrictive CSP.
   Analytics in the Gallery. Right, aligned to the edge: Simulate (Editor),
   Agent, Share to Gallery, the site links, then the account's initial.
   Controls shared by both pages keep the same place.
+- On the Gallery homepage, **New** follows Editor and opens the skippable
+  [quick tour](../user/getting-started.md) at `/new`.
 - At rest, Share to Gallery is the header's only filled button. The current
   page is marked by colour and an underline.
 - A header too narrow for one row keeps its controls on the first row and

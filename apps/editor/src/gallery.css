@@ -2744,6 +2744,40 @@ div.gallery-contributor-status {
 .gallery-chrome .app-brand {
   margin-right: auto;
 }
+.gallery-tour {
+  display: inline-flex;
+  align-items: center;
+  height: var(--icm-control-h);
+  padding: 0 9px;
+  border: 1px solid currentcolor;
+  border-radius: 100px;
+  color: #156cc5;
+  font: 600 13px system-ui;
+  text-decoration: none;
+}
+.gallery-tour:hover {
+  background: var(--icm-surface-hover);
+}
+/* Keep New and the actions on one row before the phone layout takes over. */
+@media (min-width: 561px) and (max-width: 780px) {
+  .gallery-chrome:has(.gallery-tour) {
+    padding-inline: 4px;
+    .app-brand,
+    .gallery-actions,
+    .product-routes {
+      gap: 2px;
+    }
+    .product-routes,
+    .product-routes > *,
+    .gallery-tour,
+    .gallery-actions :is(.gallery-share, .gallery-agent) {
+      padding-inline: 5px;
+    }
+    .product-routes > [aria-current]::after {
+      inset-inline: 5px;
+    }
+  }
+}
 /* A one-row Gallery header carries the current page's bar on its edge. */
 @media (min-width: 1041px) {
   .gallery-chrome .product-routes > [aria-current]::after {

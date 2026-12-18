@@ -1018,7 +1018,9 @@ test("the account mark sits on the header line, carries the name, and the credit
     name: "Share to Gallery",
     exact: true,
   });
-  for (const width of [640, 760, 853]) {
+  const tour = page.getByRole("link", { name: "New", exact: true });
+  await expect(tour).toHaveAttribute("href", "/new");
+  for (const width of [631, 640, 700, 760, 853]) {
     await page.setViewportSize({ width, height: 720 });
     const [shareBox, accountBox, bugBox, creditBox] = await Promise.all([
       share.boundingBox(),
@@ -1027,6 +1029,9 @@ test("the account mark sits on the header line, carries the name, and the credit
       page.locator(".gallery-credit-group").boundingBox(),
     ]);
     const middle = (box: typeof shareBox) => box!.y + box!.height / 2;
+    expect(
+      Math.abs(middle(await tour.boundingBox()) - middle(shareBox)),
+    ).toBeLessThanOrEqual(1);
     expect(Math.abs(middle(accountBox) - middle(shareBox))).toBeLessThanOrEqual(
       1,
     );

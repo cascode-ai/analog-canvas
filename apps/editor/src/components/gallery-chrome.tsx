@@ -7,11 +7,13 @@ import {
 import { GalleryGuides } from "./gallery-guides";
 
 export function GalleryChrome({
+  showTour = false,
   subtitle,
   editorNotice = false,
   visitStats,
   editorHref = "/editor",
 }: {
+  showTour?: boolean;
   editorNotice?: boolean;
   subtitle?: string | undefined;
   visitStats?: { pv: number; uv: number } | null | undefined;
@@ -21,6 +23,11 @@ export function GalleryChrome({
     <header className="gallery-chrome" aria-label={subtitle}>
       <div className="app-brand">
         <ProductNavigation {...(editorNotice ? {} : { editorHref })} />
+        {showTour && (
+          <a className="gallery-tour" href="/new" title="Quick tour">
+            New
+          </a>
+        )}
       </div>
       <div className="gallery-credit-group">
         <PresenterCredit />
