@@ -26,15 +26,20 @@ Normal delivery:
    evidence reuse follow [validation timing](testing/README.md#validation-timing).
    Fulfil the affected [Gallery regression checks](testing/README.md#gallery-census)
    and attach the aggregate results or record missing private evidence.
-3. Follow the [PR evidence template](../.github/pull_request_template.md#evidence).
-   Count remote evidence toward a local gap only when the matching check
-   actually ran on the relevant candidate under the
-   [evidence reuse rules](testing/README.md#validation-timing).
+3. Maintainers follow up on CI and complete the [PR evidence](../.github/pull_request_template.md#evidence)
+   through live acceptance. Record base and head SHAs, working-copy changes,
+   platform, tools, local results, retries, reasons for skips, unavailable
+   resources and unstarted checks. Document new failures and fixes, baseline
+   failures reproduced at a named SHA and their disposition. For each local
+   gap, link the job, candidate SHA and checks that actually ran under the
+   [evidence reuse rules](testing/README.md#validation-timing). Name an owner
+   and next action for each remaining gap. Include Merge Danger (reversibility
+   and blast radius).
 4. Push, open/update the PR and queue the exact pushed SHA:
    `gh pr merge <number> --match-head-commit <pushed-sha>`.
 5. On a failed check, inspect logs, repair, revalidate and queue again.
-6. Inspect the deployment for the merge SHA and verify the changed live
-   behavior. Close accepted tasks; close a parent only after its whole scope is
+6. Record the merge SHA, deployment outcome and observed live behavior in
+   the PR, including any outstanding checks and their owners. Close accepted tasks; close a parent only after its whole scope is
    accepted. Use PR references where auto-close would precede acceptance.
 
 Prepare any release version before merging. Keep required checks blocking.
