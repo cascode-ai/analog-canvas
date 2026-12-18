@@ -801,40 +801,56 @@ test("signed out, the wall and the editor's Gallery panel show every circuit", a
   await expect(panel.getByTestId("examples-panel-search")).toBeVisible();
 });
 
-async function configureDiscord(page: Page) {
+test("the Gallery omits both Discord links when the host removes the invite", async ({
+  page,
+}) => {
+  await mockGallery(page, [ENTRY]);
   await page.addInitScript(() => {
     document.addEventListener(
       "readystatechange",
-      () => {
-        const meta = document.createElement("meta");
-        meta.name = "canvas-discord-invite";
-        meta.content = "GalleryExample";
-        document.head.append(meta);
-      },
+      () =>
+        document.querySelector('meta[name="canvas-discord-invite"]')?.remove(),
       { once: true },
     );
   });
-}
+  await page.goto("/");
+  await expect(page.getByTestId(`gallery-tile-${ENTRY.id}`)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Discord/ })).toHaveCount(0);
+});
 
-test("the public Gallery alone links to the configured Discord invite", async ({
+const discordInvite = "https://discord.gg/JbqbMqq4eb";
+
+test("both Discord links open the approved invite in a new tab and keep the Gallery open", async ({
   page,
+  context,
 }) => {
   await mockProviders(page, ALL_PROVIDERS);
   await signIn(page, null);
   await mockGallery(page, [ENTRY]);
-  const discord = page.getByRole("link", { name: "Discord", exact: true });
-  await page.goto("/");
-  await expect(page.getByTestId("gallery-view-gallery")).toBeVisible();
-  await expect(discord).toHaveCount(0);
-
-  await configureDiscord(page);
-  await page.reload();
-  await expect(discord).toHaveAttribute(
-    "href",
-    "https://discord.gg/GalleryExample",
+  await context.route("https://discord.gg/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "Discord invitation" }),
   );
-  await expect(discord).toHaveAttribute("target", "_blank");
-  await expect(discord).toHaveAttribute("rel", /noreferrer/);
+  await page.goto("/");
+  const original = page.url();
+  const discord = page.getByRole("link", { name: "Discord", exact: true });
+  for (const link of [
+    page.getByRole("link", { name: /Ask in #circuits/ }),
+    discord,
+  ]) {
+    await expect(link).toHaveAttribute("href", discordInvite);
+    await expect(link).toHaveAttribute("target", "_blank");
+    const [tab] = await Promise.all([
+      context.waitForEvent("page"),
+      link.click(),
+    ]);
+    await expect(tab).toHaveURL(discordInvite);
+    await expect(tab.getByText("Discord invitation")).toBeVisible();
+    expect(await tab.evaluate(() => window.opener === null)).toBe(true);
+    expect(await tab.evaluate(() => document.referrer)).toBe("");
+    await tab.close();
+    await expect(page).toHaveURL(original);
+    await expect(page.getByTestId(`gallery-tile-${ENTRY.id}`)).toBeVisible();
+  }
   await page.getByTestId("gallery-view-shelf").click();
   await expect(discord).toHaveCount(0);
   await page.goto("/mine");
@@ -845,7 +861,6 @@ test("the public Gallery alone links to the configured Discord invite", async ({
 test("the first desktop visit offers a Discord question once, even if ignored", async ({
   page,
 }) => {
-  await configureDiscord(page);
   await mockGallery(page, [ENTRY]);
   await page.setViewportSize({ width: 1024, height: 720 });
   await page.goto("/");
@@ -853,10 +868,7 @@ test("the first desktop visit offers a Discord question once, even if ignored", 
   await expect(tile).toBeVisible();
   const ask = page.getByRole("link", { name: /Ask in #circuits/ });
   await expect(ask).toBeVisible();
-  await expect(ask).toHaveAttribute(
-    "href",
-    "https://discord.gg/GalleryExample",
-  );
+  await expect(ask).toHaveAttribute("href", discordInvite);
   const top = (await tile.boundingBox())!.y;
   await page.setViewportSize({ width: 959, height: 720 });
   await expect(ask).toBeHidden();
@@ -874,7 +886,6 @@ test("the first desktop visit offers a Discord question once, even if ignored", 
 test("dismissing the Discord question by keyboard returns focus to the permanent link", async ({
   page,
 }) => {
-  await configureDiscord(page);
   await mockGallery(page, [ENTRY]);
   await page.goto("/");
   const ask = page.getByRole("link", { name: /Ask in #circuits/ });
@@ -899,7 +910,6 @@ test.describe("Discord on a phone", () => {
   test("the whole link stays within the header without a second invitation", async ({
     page,
   }) => {
-    await configureDiscord(page);
     await mockProviders(page, ALL_PROVIDERS);
     await signIn(page, null);
     await mockGallery(page, [ENTRY]);
@@ -938,7 +948,6 @@ test.describe("Discord on a phone", () => {
 test("Discord leaves the brand clear of Editor beside a wide switch-back name", async ({
   page,
 }) => {
-  await configureDiscord(page);
   await signIn(
     page,
     sessionUser({
