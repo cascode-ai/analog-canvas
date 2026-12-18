@@ -45,7 +45,8 @@ gallery for analog design, where people and AI Agents work on the same circuit.
   ([bulk download](docs/specs/community-gallery.md#crawlers-ai-and-floods)).
 - **Connect an Agent:** click **Agent** in the editor and paste the connection
   message into an Agent that can run tools, such as Claude Code or Codex
-  ([Agent guide](docs/agent/README.md)). Agents and scripts can also draw
+  ([Agent guide](docs/agent/README.md)). Try [reusing an AC Testbench on a second
+  SKY130 OTA](netlists/sky130-miller-ota/README.md). Agents and scripts can also draw
   without a browser from the [command line](docs/user/command-line.md).
 - **Connect another tool:** [plugins](https://analog-canvas.tokenzhang.com/plugins)
   bring circuits in from Virtuoso, send them to Virtuoso or Aether, and connect

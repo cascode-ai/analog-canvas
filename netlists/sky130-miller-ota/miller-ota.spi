@@ -1,0 +1,23 @@
+* SKY130 LVT single-ended two-stage OTA with series RC Miller compensation
+* The continuous models take unitless L and W in micrometres.
+.subckt miller_ota vdd vss ibias vinn vinp vout
+XINM mirror vinn tail vss sky130_fd_pr__nfet_01v8_lvt l=1 w=24 nf=4
+XINP stage vinp tail vss sky130_fd_pr__nfet_01v8_lvt l=1 w=24 nf=4
+XLEFT mirror mirror vdd vdd sky130_fd_pr__pfet_01v8_lvt l=1.5 w=18 nf=3
+XRIGHT stage mirror vdd vdd sky130_fd_pr__pfet_01v8_lvt l=1.5 w=18 nf=3
+XREF ibias ibias vss vss sky130_fd_pr__nfet_01v8_lvt l=2 w=12 nf=2
+XTAIL tail ibias vss vss sky130_fd_pr__nfet_01v8_lvt l=2 w=24 nf=4
+XGAIN vout stage vdd vdd sky130_fd_pr__pfet_01v8_lvt l=1.5 w=72 nf=12
+XSINK vout ibias vss vss sky130_fd_pr__nfet_01v8_lvt l=2 w=48 nf=8
+RZ stage comp 2.2k
+CC comp vout 1.2p
+.ends miller_ota
+
+* Target fixture for borrowing measurements
+VSUP supply 0 DC 1.8
+VPLUS drive_p 0 DC 0.95 AC 1
+VMINUS drive_m 0 DC 0.95
+IREF supply ref DC 22u
+CTARGET sense 0 2p
+XAMP supply 0 ref drive_m drive_p sense miller_ota
+.end
