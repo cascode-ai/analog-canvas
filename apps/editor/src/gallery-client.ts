@@ -1,5 +1,5 @@
 import { GALLERY_READER_HEADER } from "./gallery-reader-scope";
-import { gallerySearchQuery } from "./gallery-search";
+import { gallerySearchQuery, type GalleryDiscovery } from "./gallery-search";
 import { GALLERY_PINNED_LIMIT } from "./gallery-presentation-order";
 import type { GalleryOrder } from "./gallery-order";
 import type { GalleryCardFields } from "../../../worker/gallery-card";
@@ -230,7 +230,9 @@ export interface GalleryRelatedEntry {
   name: string;
 }
 
-export interface GalleryFeedEntry extends GalleryCardFields {
+export interface GalleryFeedEntry
+  extends GalleryCardFields, Partial<GalleryDiscovery> {
+  publicationRevision?: number;
   revisionId?: string;
   /** When a maintainer pinned it; the wall shows it first (#2758). */
   pinnedAt?: string;
@@ -517,10 +519,11 @@ export interface GalleryFeedQuery {
   /** The community's circuits alone, without the datasets' (#1697). */
   hideDatasets?: boolean;
   /**
-   * Words the server searches names, bylines, descriptions and tags for,
+   * Words the server searches public text and technical fields for,
    * before it pages, so an older match comes back on the first page.
    */
   q?: string;
+  fields?: readonly string[];
   author?: string | null;
   ownerUserId?: string | null;
   tags?: readonly string[];
@@ -574,6 +577,7 @@ function galleryFeedParams(query: GalleryFeedQuery): URLSearchParams {
   else if (query.hideDatasets) params.set("source", "community");
   const search = gallerySearchQuery(query.q ?? "");
   if (search) params.set("q", search);
+  if (query.fields) params.set("fields", query.fields.join(","));
   if (query.attention) params.set("attention", "1");
   if (query.attention && query.attentionKind)
     params.set("reason", query.attentionKind);

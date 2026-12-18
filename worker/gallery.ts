@@ -1,3 +1,4 @@
+import { validGalleryFields } from "../apps/editor/src/gallery-search";
 import { galleryRights } from "./usage-policy";
 import {
   GALLERY_READER_HEADER,
@@ -234,6 +235,11 @@ function requestedParts(url: URL): string[] {
  * beside it, so every filter the wall gains narrows those counts too.
  */
 function wallFilters(url: URL) {
+  const fields = url.searchParams.has("fields")
+    ? url.searchParams.getAll("fields").flatMap((value) => value.split(","))
+    : undefined;
+  if (fields && !validGalleryFields(fields))
+    return Response.json({ error: "invalid-fields" }, { status: 400 });
   const rawTier = url.searchParams.get("tier");
   const tier =
     url.searchParams.get("verified") === "1"
@@ -278,7 +284,7 @@ function wallFilters(url: URL) {
     liked: url.searchParams.get("liked") === "1",
     // Sizes by part count; several mean any of them.
     parts: requestedParts(url),
-    // Words over names, bylines, descriptions and tags.
+    fields,
     q: url.searchParams.get("q"),
   };
 }
@@ -685,6 +691,7 @@ export async function routeGalleryRequest(
     // thumbed; signed out it simply carries the counts.
     const viewer = await readSession();
     const filters = wallFilters(url);
+    if (filters instanceof Response) return filters;
     if (filters.attention && !viewer)
       return Response.json({ error: "unauthorized" }, { status: 401 });
     const listing = {
@@ -815,6 +822,7 @@ export async function routeGalleryRequest(
     // personal two, and Sim before its mark is public, need the session;
     // the public counts stay a plain read.
     const filters = wallFilters(url);
+    if (filters instanceof Response) return filters;
     const viewer =
       filters.attention || filters.liked || filters.sim
         ? await readSession()

@@ -275,6 +275,16 @@ Tool descriptions cover each action; these are the extra rules.
   human's tab. A closed target fails `WORKSPACE_NOT_FOUND`: list and bind
   again, never redirect an edit. `new`/`rename` return the `workspaceId`;
   `rename` defaults to the bound copy.
+- Search the public Gallery online with
+  `gallery_circuits({action:"list",query:"sky130 OTA ac ugf",tier:"all"})`.
+  Every word must match across name, description, author, tags, process,
+  devices, analyses or measurements. Restrict matching with
+  `query:"nfet_01v8",fields:["devices"]`. Technical identifiers match by
+  components without typo correction. Repeat filters and pass `nextCursor`
+  as `cursor` after the first page's total. For proof use
+  `action:"read",galleryEntryId:id,publicCard:true,netlistFormat:null`.
+  Compare the revision and inspect the saved test by `measurement.folderId`.
+  A configured analysis or measurement name proves neither a run nor a pass.
 - To cite a drawing, use `gallery_circuits` with `action:"cite"`, `galleryEntryId`
   and the full `entry.revisionId` from `read`. If missing, report unconfirmed
   identity. Only `current` and `previous` return citation text, BibTeX, URL,

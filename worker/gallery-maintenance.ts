@@ -707,6 +707,16 @@ export async function refreshGalleryCardsForStores(
         legacy?: { candidates: number; completed: number; withCard: number };
       };
     }>(store ? withGalleryStore(env, store) : env, "refresh-gallery-cards", {});
+    // Yield the writer between bounded batches. Pending rows survive restarts.
+    const target = store ? withGalleryStore(env, store) : env;
+    for (let page = 0; page < 128; page++) {
+      const result = await callGallery<{ more: boolean }>(
+        target,
+        "refresh-discovery",
+        {},
+      );
+      if (result.status !== 200 || !result.payload?.more) break;
+    }
     const model = batch.payload?.model;
     if (model && (model.saved || model.retrying))
       console.info("Gallery card backfill", storeKey(store), model);

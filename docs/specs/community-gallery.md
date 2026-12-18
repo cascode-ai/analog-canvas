@@ -312,11 +312,21 @@ diagrams`.
   (`Remove Liked for 12 circuits or the 2 tags for 4.`). Several tags or
   sizes go as one, since a circuit with any of them matches.
 - Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed.
-  It matches name, byline, description and tags (never Project or preview)
-  with `apps/editor/src/gallery-search.ts`: case-insensitive containment, else
-  each word within one Latin-letter edit (words under four letters exact). It
-  narrows before cursor and counts and is echoed as `search`; a response without
-  it did not search, and clients fall back to local narrowing.
+  Every word must match across `name,author,description,tags,process,devices,analyses,measurements`.
+  Restrict both list and tag searches with comma-separated `fields` (unknown or empty fields return 400).
+  Human text keeps case-insensitive containment and one Latin-letter edit for
+  words of at least four letters. Technical names match case-insensitively at
+  identifier boundaries within one value, so `ugf` finds `measure_ac_ugf`.
+  Search narrows before counts and cursor and echoes as `search`. The browser
+  uses the same rule on loaded rows until the answer arrives.
+- List entries carry four deduplicated arrays when indexed. `devices` follows
+  the drawing's top Cell to leaf bindings. `process` combines recognized
+  drawing processes and shared Profiles. `analyses` and `measurements` use
+  shared test directives and visible measurement names from applicable
+  checks. Ambiguous branches and hidden readings supply no names. These
+  fields establish neither execution nor a passing result. Even for a
+  privileged reader only public inputs enter this projection. Changes
+  invalidate it atomically. Scheduled batches fill historical rows.
 - `GET /api/gallery/tags`: tags with counts under every filter (including `tier` / `verified`) except tags.
   Family groups are presentation only; unknown tags stay under Custom & legacy.
   `GET /api/gallery/authors`: the unfiltered ranking.

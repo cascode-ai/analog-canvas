@@ -1,12 +1,25 @@
 /**
  * The one Gallery search rule, shared by the Gallery server, which answers a
  * search over every public circuit, and the browser, which narrows what has
- * already loaded while the answer is on its way. Metadata only: a circuit's
- * name, byline, description and tags, never its Project Code.
+ * already loaded while the answer is on its way. Search only public metadata.
  */
 
+const descriptive = ["name", "author", "description", "tags"] as const;
+const technical = ["process", "devices", "analyses", "measurements"] as const;
+const fields = [...descriptive, ...technical];
+
+export function validGalleryFields(input: unknown): input is string[] {
+  return (
+    Array.isArray(input) &&
+    input.length > 0 &&
+    input.length <= fields.length &&
+    input.every((field) => fields.includes(field))
+  );
+}
+
 /** What a search reads of one circuit. */
-export interface GallerySearchableEntry {
+export type GalleryDiscovery = Record<(typeof technical)[number], string[]>;
+export interface GallerySearchableEntry extends Partial<GalleryDiscovery> {
   name: string;
   author: string;
   description?: string | null;
@@ -76,32 +89,43 @@ function gallerySearchTokenMatches(query: string, candidate: string): boolean {
 }
 
 /**
- * Whether one entry answers a search over its name, author, description and
- * tags. Exact case-insensitive containment wins first; otherwise every query
- * word may tolerate one small Latin-letter typo.
+ * Human text retains containment and typo tolerance. Technical terms
+ * match only at identifier boundaries.
  */
 export function galleryEntryMatchesQuery(
   entry: GallerySearchableEntry,
   query: string,
+  selected?: readonly string[],
 ): boolean {
   const normalizedQuery = normalizeGallerySearchText(gallerySearchQuery(query));
   if (!normalizedQuery) return true;
-  const fields = [
-    entry.name,
-    entry.author,
-    entry.description,
-    ...(entry.tags ?? []),
-  ]
+  const text = descriptive
+    .filter((key) => !selected || selected.includes(key))
+    .flatMap((key) => entry[key] ?? [])
     .filter((field): field is string => Boolean(field))
     .map(normalizeGallerySearchText)
     .filter(Boolean);
-  if (fields.some((field) => field.includes(normalizedQuery))) return true;
-  const candidates = fields.flatMap((field) => field.split(" "));
-  return normalizedQuery
-    .split(" ")
-    .every((token) =>
-      candidates.some((candidate) =>
-        gallerySearchTokenMatches(token, candidate),
-      ),
-    );
+  if (text.some((field) => field.includes(normalizedQuery))) return true;
+  const candidates = text.flatMap((field) => field.split(" "));
+  const identifiers = technical
+    .filter((key) => !selected || selected.includes(key))
+    .flatMap((key) => entry[key] ?? [])
+    .map((value) => " " + normalizeGallerySearchText(value) + " ");
+  // Keep a qualified identifier together. Its suffix must occur in one device.
+  return gallerySearchQuery(query)
+    .split(/\s+/u)
+    .every((word) => {
+      const term = normalizeGallerySearchText(word);
+      return (
+        !term ||
+        identifiers.some((id) => id.includes(" " + term + " ")) ||
+        term
+          .split(" ")
+          .every((token) =>
+            candidates.some((candidate) =>
+              gallerySearchTokenMatches(token, candidate),
+            ),
+          )
+      );
+    });
 }

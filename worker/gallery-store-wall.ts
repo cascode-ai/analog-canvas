@@ -1,3 +1,4 @@
+import { discoveryOf } from "./gallery-store-discovery";
 import { AI_SEATS } from "./auth";
 // The public wall: its feed and filters, search, the counts beside them, the
 // catalog, contributors, the Owner's Data tab, and likes.
@@ -18,6 +19,7 @@ import { HAS_TESTBENCH } from "./gallery-testbench";
 import { galleryTagGroup } from "../apps/editor/src/gallery-taxonomy";
 import { GALLERY_PINNED_LIMIT } from "../apps/editor/src/gallery-presentation-order";
 import {
+  validGalleryFields,
   gallerySearchQuery,
   galleryEntryMatchesQuery,
   normalizeGallerySearchText,
@@ -378,6 +380,13 @@ function searchRevision(sql: SqlStorage): number {
     .one().revision;
 }
 
+function searchKey(search: string, body: Record<string, unknown>): string {
+  return JSON.stringify([
+    search.split(/\s+/u).map(normalizeGallerySearchText),
+    body.fields,
+  ]);
+}
+
 /**
  * The public circuits a search answers, as a JSON array of IDs. Read from
  * metadata alone, never Project Code or previews, with the same rule the
@@ -400,14 +409,22 @@ function searchMatches(
       sql,
       (cache = new GalleryRevisionCache<string>(searchRevision)),
     );
-  const matches = cache.read(sql, normalizeGallerySearchText(search), () =>
-    matchingPublicIds(sql, search),
+  const matches = cache.read(sql, searchKey(search, body), () =>
+    matchingPublicIds(
+      sql,
+      search,
+      validGalleryFields(body.fields) ? body.fields : undefined,
+    ),
   );
   searchMatchesByRequest.set(body, matches);
   return matches;
 }
 
-function matchingPublicIds(sql: SqlStorage, search: string): string {
+function matchingPublicIds(
+  sql: SqlStorage,
+  search: string,
+  fields?: string[],
+): string {
   // Off the card index alone: a row's description and tags sit beside or
   // behind its Project and preview (about 100 kB), and a plan reading them
   // off the rows walks that text for every public entry (#2160).
@@ -418,8 +435,9 @@ function matchingPublicIds(sql: SqlStorage, search: string): string {
       author: string;
       description: string | null;
       tags: string | null;
+      facts: string | null;
     }>(
-      `SELECT e.id, e.name, e.author, e.description, e.tags
+      `SELECT e.id, e.name, e.author, e.description, e.tags, (SELECT facts FROM gallery_discovery WHERE id=e.id) AS facts
          FROM gallery_entries e INDEXED BY idx_gallery_entries_card
         WHERE e.status = 'public'`,
     )
@@ -433,8 +451,10 @@ function matchingPublicIds(sql: SqlStorage, search: string): string {
             author: row.author,
             description: row.description,
             tags: unwrapTags(row.tags),
+            ...discoveryOf(row.facts),
           },
           search,
+          fields,
         ),
       )
       .map((row) => row.id),
@@ -584,7 +604,7 @@ function statisticsKey(
     simSeat: body.simSeat === true,
     liked: body.liked === true,
     parts: requestedComponentRanges(body.parts).map((range) => range.key),
-    search: normalizeGallerySearchText(search ?? ""),
+    search: searchKey(search ?? "", body),
     words: search ? searchRevision(sql) : null,
     viewerId,
     likedIds,
@@ -725,12 +745,14 @@ export function list(
           likes: number;
           liked_by_viewer: number;
           simulation_passes: number;
+          facts: string | null;
           publication_revision: number;
           has_reference: number;
           parts: number;
         }
       >(
         `SELECT e.id, e.name, e.author, e.description, e.created_at,
+           (SELECT facts FROM gallery_discovery WHERE id=e.id) AS facts,
            e.owner_user_id,
            e.schema_version, e.tags, e.curation_json, e.netlistable, e.preview_revision,
            e.preview_width, e.preview_height, e.component_count,
@@ -920,6 +942,7 @@ export function list(
               subcomponentCount: subcomponents.length,
             }
           : {}),
+        ...discoveryOf(row.facts),
         ...publicCard(sql, row.id, row.hidden_readings),
         ...(feedback.has(row.id) ? { feedback: feedback.get(row.id) } : {}),
         publicationRevision: row.publication_revision,

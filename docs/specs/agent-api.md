@@ -213,6 +213,16 @@ sequence numbers are local to each reader.
     `includeSimulation: true` also requests the visibility, card and mark
     fields and the saved check on full reads. Gallery reads request direct source and derivative fields with `includeLineage: true`. Older strict adapters receive
     the original response shape.
+    Public `list-gallery` accepts `query` (Web `q`, up to 200 code units) and
+    optional `fields` as an array of [Gallery field names](community-gallery.md).
+    Web filters use `source`, `author` or `ownerUserId`, `tags`, `parts`,
+    `netlistable`, `ai`, `subcomponents`, `withoutReference`, `sim`, `liked`,
+    `attention` and `attentionKind` with the same reader permissions.
+    Keep them, `tier`, `order` and shuffle `seed` with `nextCursor`.
+    The first page has `total`, later pages return null. Search options or
+    `includeDiscovery:true` request indexed arrays and available revision
+    identifiers. Omit both for the original list shape. Search options are
+    unavailable on the separate `ai-seats` list.
     On `read-gallery-entry`, `publicCard: true` requests the
     [opened Gallery card](community-gallery.md) with public permissions.
     MCP `gallery_circuits` accepts this option on `read`. Pass

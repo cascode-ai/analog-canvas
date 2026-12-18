@@ -193,6 +193,7 @@ import {
   retiredAccount,
   validAccountId,
 } from "./retired-accounts";
+import { installDiscovery, refreshDiscovery } from "./gallery-store-discovery";
 import { installGalleryCards, refreshGalleryCards } from "./gallery-store-card";
 import {
   galleryCardModel,
@@ -532,6 +533,7 @@ export class GalleryDO {
     `);
     this.state.storage.transactionSync(() => {
       installGalleryCards(this.sql);
+      installDiscovery(this.sql);
       if (this.env?.RESOURCE_REGION === "cn")
         migrateNativeGalleryCardJobs(this.sql);
       requeueAhujaWorkingPoint(this.sql);
@@ -704,11 +706,13 @@ export class GalleryDO {
       ].includes(operation)
     ) {
       this.refreshPublicationCards();
-    }
+    } else if (operation === "set-status" || operation === "lifecycle-command")
+      refreshDiscovery(this.sql, 24);
     return result;
   }
 
   refreshPublicationCards(): void {
+    refreshDiscovery(this.sql, 24);
     refreshGalleryCards(this.sql, 24);
     if (this.state.waitUntil)
       this.state.waitUntil(
@@ -1065,6 +1069,12 @@ export class GalleryDO {
         return this.maintenancePage(body, "marks", () =>
           refreshNetlistable(this.sql, body),
         );
+      case "refresh-discovery": {
+        const limit = 32;
+        return Response.json({
+          more: refreshDiscovery(this.sql, limit, true) === limit,
+        });
+      }
       case "refresh-gallery-cards":
         return Response.json({
           updated: refreshGalleryCards(this.sql, 64, true),

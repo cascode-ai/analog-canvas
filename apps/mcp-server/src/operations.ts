@@ -45,6 +45,7 @@ import {
   AGENT_MCP_VERSION,
   AgentFileDownloadOptionsSchema,
   AgentGalleryEntryFields,
+  AgentGallerySearch,
   GALLERY_FEEDBACK_FLAGS,
   NetlistProcessSchema,
   AgentLocalModelTypesSchema,
@@ -133,7 +134,11 @@ async function readGallery(
     const response = await session.client.projectResource({
       ...request,
       includeRights: true,
-      ...(request.operation === "list-gallery" ? {} : { includeLineage: true }),
+      ...(request.operation === "list-gallery"
+        ? request.scope
+          ? {}
+          : { includeDiscovery: true }
+        : { includeLineage: true }),
     });
     return response.ok &&
       response.operation === "read-gallery-entry" &&
@@ -146,6 +151,25 @@ async function readGallery(
       error.code !== "INVALID_REQUEST"
     )
       throw error;
+    if (request.operation === "list-gallery" && !request.scope) {
+      // The preceding relay supports rights but predates discovery. Never
+      // silently drop search criteria when negotiating capabilities.
+      if (Object.keys(AgentGallerySearch.shape).some((key) => key in request))
+        throw error;
+      try {
+        return await session.client.projectResource({
+          ...request,
+          includeRights: true,
+          requestId: crypto.randomUUID(),
+        });
+      } catch (retry) {
+        if (
+          !(retry instanceof AgentSessionError) ||
+          retry.code !== "INVALID_REQUEST"
+        )
+          throw retry;
+      }
+    }
     return session.client.projectResource({
       ...request,
       requestId: crypto.randomUUID(),
@@ -278,6 +302,7 @@ const GalleryCircuitsArgs = z.discriminatedUnion("action", [
   }),
   z.strictObject({
     action: z.literal("list"),
+    ...AgentGallerySearch.shape,
     cursor: z.string().min(1).optional(),
     limit: z.number().int().min(1).max(60).optional(),
     scope: z
@@ -1300,15 +1325,13 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     handle: async (args, session) => {
       const parsed = GalleryCircuitsArgs.parse(args);
       if (parsed.action === "list") {
+        const { action: _action, ...listing } = parsed;
         return readGallery(session, {
           apiVersion: AGENT_API_VERSION,
           requestId: crypto.randomUUID(),
           operation: "list-gallery",
           includeSimulation: true,
-          ...(parsed.cursor ? { cursor: parsed.cursor } : {}),
-          ...(parsed.limit === undefined ? {} : { limit: parsed.limit }),
-          ...(parsed.scope ? { scope: parsed.scope } : {}),
-          ...(parsed.status ? { status: parsed.status } : {}),
+          ...listing,
         });
       }
       if (parsed.action === "cite")

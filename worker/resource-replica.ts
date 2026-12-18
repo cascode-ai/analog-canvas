@@ -1071,7 +1071,7 @@ export class ResourceReplica {
           : undefined;
       const restoreWall =
         this.kind === "gallery" && !erased && root
-          ? retainWallOnReplica(this.sql, event.id)
+          ? retainWallOnReplica(this.sql, event.id, root)
           : undefined;
       // Replace one resource and its retained children, never a whole store.
       this.invalidate(event.id, erased ? undefined : root);

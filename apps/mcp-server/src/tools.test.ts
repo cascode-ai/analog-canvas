@@ -67,12 +67,36 @@ describe("mcp tool surface", () => {
       await callTool("gallery_circuits", args, session);
       expect(resource).toHaveBeenCalledTimes(2);
       expect(resource.mock.calls[0]![0]).toHaveProperty("includeRights", true);
-      expect(resource.mock.calls[1]![0]).not.toHaveProperty("includeRights");
+      if (args.action === "list") {
+        expect(resource.mock.calls[1]![0]).toHaveProperty(
+          "includeRights",
+          true,
+        );
+        expect(resource.mock.calls[1]![0]).not.toHaveProperty(
+          "includeDiscovery",
+        );
+      } else
+        expect(resource.mock.calls[1]![0]).not.toHaveProperty("includeRights");
       expect(resource.mock.calls[1]![0].requestId).not.toEqual(
         resource.mock.calls[0]![0].requestId,
       );
     },
   );
+  it("still lists on readers predating both discovery and rights", async () => {
+    const { session } = await toolSession();
+    const invalid = new AgentSessionError(
+      "INVALID_REQUEST",
+      "Old reader",
+      "request-rejected",
+      400,
+    );
+    const resource = vi
+      .spyOn(session.client, "projectResource")
+      .mockRejectedValue(invalid);
+    await callTool("gallery_circuits", { action: "list" }, session);
+    expect(resource).toHaveBeenCalledTimes(3);
+    expect(resource.mock.calls[2]![0]).not.toHaveProperty("includeRights");
+  });
   it("classifies invalid arguments without dispatching or echoing submitted values", async () => {
     const { session, http } = await toolSession();
     const result = await callTool(

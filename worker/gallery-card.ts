@@ -189,6 +189,29 @@ export function simulationCardFromReadings(
   };
 }
 
+export function applicableGalleryRun(
+  check: SimulationCheck | null,
+  folder: ProjectSimulationFolder,
+  index: number,
+  includeReports: boolean,
+) {
+  const run =
+    includeReports && check?.origin === "author"
+      ? check.folderId === folder.id && check.inputRevision
+        ? check.folders[0]
+        : undefined
+      : check?.rule === SIMULATION_CHECK_RULE_VERSION ||
+          (includeReports && check?.applicability === "reassessed")
+        ? check.folders?.[index]
+        : undefined;
+
+  return run &&
+    run.name === simulationCheckFolderName(folder.name) &&
+    (run.status === "pass" || run.status === "fail")
+    ? run
+    : undefined;
+}
+
 export function simulationCardEvidence(
   project: CircuitProject,
   check: SimulationCheck | null,
@@ -215,20 +238,8 @@ export function simulationCardEvidence(
           : [],
       ),
     );
-    const run =
-      includeReports && check?.origin === "author"
-        ? check.folderId === folder.id && check.inputRevision
-          ? check.folders[0]
-          : undefined
-        : check?.rule === SIMULATION_CHECK_RULE_VERSION ||
-            (includeReports && check?.applicability === "reassessed")
-          ? check.folders?.[index]
-          : undefined;
-    if (
-      run &&
-      run.name === simulationCheckFolderName(folder.name) &&
-      (run.status === "pass" || run.status === "fail")
-    ) {
+    const run = applicableGalleryRun(check, folder, index, includeReports);
+    if (run) {
       readings.push(
         ...testbenchReadings(
           "measured",

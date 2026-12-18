@@ -33,7 +33,15 @@ const sampleAt = new RegExp(
 );
 const ground = /^(?:0|gnd|vss)$/u;
 const temperatureSetting = /^\s*(?:\.temp\b|\.?options?\b.*\btemp\s*=)/iu;
-const analysisKinds = new Set(["ac", "dc", "op", "tran", "noise", "pz", "tf"]);
+export const analysisKinds = new Set([
+  "ac",
+  "dc",
+  "op",
+  "tran",
+  "noise",
+  "pz",
+  "tf",
+]);
 type Analysis = {
   kind: string;
   args: string[];
@@ -94,7 +102,7 @@ function distinct(values: (string | undefined)[]): string | undefined {
   return available.length === 1 ? available[0] : undefined;
 }
 
-function topLevel(graph: SimulationSourceGraph): Statement[] {
+export function topLevel(graph: SimulationSourceGraph): Statement[] {
   const statements: Statement[] = [];
   let depth = 0;
   for (const { statement } of graph.statements) {
@@ -192,7 +200,7 @@ function acRange(args: string[]): string | undefined {
   return "AC " + spiceQuantity(from!, "Hz") + "–" + spiceQuantity(to!, "Hz");
 }
 
-function syntaxOf(statement: Statement) {
+export function syntaxOf(statement: Statement) {
   if (statement.kind === "directive")
     return { command: statement.name.toLowerCase(), args: statement.arguments };
   if (statement.kind === "control_command")
