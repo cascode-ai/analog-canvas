@@ -1,6 +1,8 @@
 import {
-  ProductNavigation,
+  AgentMark,
   CommunityLinks,
+  PresenterCredit,
+  ProductNavigation,
 } from "../components/product-navigation";
 import {
   type ReactNode,
@@ -381,10 +383,16 @@ export function EditorAppChrome({
           </details>
         </div>
 
+        {/* The presenter credit takes the middle of the row, as in the
+            Gallery header. */}
+        <PresenterCredit
+          linked={externalLinksEnabled}
+          onOpenExternalLink={onOpenExternalLink}
+        />
+
         <div className="app-chrome-actions">
-          {/* Simulation, Agent, and Share are the right-side actions on both
-              wide and half-width layouts. Keeping them in one fixed group
-              leaves File, Edit, and Circuit anchored beside the brand. */}
+          {/* One right-aligned group, ordered as the Gallery's: the work
+              actions, Share, the site links, then the account. */}
           {simulationAction ? (
             <button
               type="button"
@@ -429,25 +437,14 @@ export function EditorAppChrome({
                 agentAction.execute();
               }}
             >
-              <svg
-                className="app-action-icon"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <path
-                  d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6Z"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinejoin="round"
-                />
-              </svg>
-
+              <AgentMark className="app-action-icon" />
+              <span className="app-action-label">Agent</span>
               {agentAction.connection ? (
                 <span className="app-action-light" aria-hidden="true" />
               ) : null}
             </button>
           ) : null}
+          {hostActions}
           {communityEnabled ? (
             <button
               type="button"
@@ -461,56 +458,20 @@ export function EditorAppChrome({
               Share to Gallery
             </button>
           ) : null}
-          {/* Who is signed in, as the Gallery shows it; Sign in otherwise. */}
-          {!import.meta.env?.ICM_DESKTOP && identityEnabled ? (
-            <EditorAccountMenu signInReturnTo={signInReturnTo} />
-          ) : null}
-          {hostActions}
           {onOpenExternalLink ? (
             <CommunityLinks
               surface="editor"
               onOpenExternalLink={onOpenExternalLink}
             />
           ) : null}
-          <div className="tokenzhang-credit">
-            <span className="tokenzhang-credit-kicker">Presented by</span>
-            <a
-              className="tokenzhang-link"
-              data-native-external-link={
-                onOpenExternalLink ? "owner" : undefined
-              }
-              href={
-                externalLinksEnabled || onOpenExternalLink
-                  ? "https://tokenzhang.com"
-                  : undefined
-              }
-              onClick={
-                onOpenExternalLink
-                  ? (event) => {
-                      event.preventDefault();
-                      onOpenExternalLink("owner");
-                    }
-                  : undefined
-              }
-              target="_blank"
-              rel="noreferrer"
-              aria-label="TokenZhang"
-              title="TokenZhang"
-            >
-              <img
-                className="tokenzhang-link-icon"
-                src="/tokenzhang-favicon.png"
-                alt=""
-                width={12}
-                height={12}
-              />
-              <span className="tokenzhang-link-label">TokenZhang</span>
-            </a>
-          </div>
+          {!import.meta.env?.ICM_DESKTOP && communityEnabled ? (
+            <CommunityLinks surface="editor" />
+          ) : null}
+          {/* Who is signed in, as the Gallery shows it; Sign in otherwise. */}
+          {!import.meta.env?.ICM_DESKTOP && identityEnabled ? (
+            <EditorAccountMenu signInReturnTo={signInReturnTo} />
+          ) : null}
         </div>
-        {!import.meta.env?.ICM_DESKTOP && communityEnabled && (
-          <CommunityLinks surface="editor" />
-        )}
       </div>
       <DrawingToolbar {...drawingToolbar} />
       {projectTabs}

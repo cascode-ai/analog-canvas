@@ -124,6 +124,18 @@ restrictive CSP.
 - Analog Canvas opens resources. Gallery and Editor stay visible. Leaving the
   Editor through Gallery uses the unsaved-work guard. Keep presenter credit,
   Analytics and the circuit count's contributor controls outside the menu.
+- The Gallery and Editor headers share one order. Left: Analog Canvas,
+  Gallery and Editor, then the Editor's menus. Middle: presenter credit, with
+  Analytics in the Gallery. Right, aligned to the edge: Simulate (Editor),
+  Agent, Share to Gallery, the site links, then the account's initial.
+  Controls shared by both pages keep the same place.
+- At rest, Share to Gallery is the header's only filled button. The current
+  page is marked by colour and an underline.
+- A header too narrow for one row keeps its controls on the first row and
+  centres the whole presenter credit on the second; narrower still, the
+  Editor's credit and actions share the second row under its menus. Labels
+  give way before controls, and Report bug keeps its words at half a screen
+  and wider.
 - Gallery **Share to Gallery** offers contribution routes. Gallery Agent offers public
   search examples and setup links. Neither grants access or publishes.
 - Editor **Share to Gallery** opens the publication dialog. **Publish to Gallery** and
@@ -134,9 +146,7 @@ restrictive CSP.
 
 - With an invite code in the `canvas-discord-invite` meta tag, the Web header
   shows Discord alongside GitHub and the issue and email report links.
-- Show a dismissible navigation tip on the first Gallery wall visit. Defer
-  the Discord invitation while it is visible.
-  On the first eligible visit per browser with an invite, a desktop with
+- On the first eligible visit per browser with an invite, a desktop with
   room between the tabs and order controls also shows a dismissible question.
   It scrolls away with the tabs. Its link and the header link open the same
   invite in a new tab. Phones, return visits and browsers without usable

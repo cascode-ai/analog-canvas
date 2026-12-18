@@ -1352,11 +1352,11 @@
   align-items: center;
   gap: 6px;
   height: var(--icm-control-h);
-  padding: 0 12px;
-  border: 1px solid var(--icm-border);
+  padding: 0 10px;
+  border: 1px solid transparent;
   border-radius: var(--icm-radius-sm);
   color: var(--icm-text);
-  background: var(--icm-surface);
+  background: transparent;
   font: inherit;
   font-size: var(--icm-font-md);
   font-weight: 500;
@@ -1368,21 +1368,19 @@
   white-space: nowrap;
 }
 
-.app-action:hover {
-  border-color: var(--icm-border-hover);
+.app-action:hover:not(:disabled) {
+  border-color: transparent;
   background: var(--icm-surface-hover);
 }
 
 /* A paired Agent lights the Agent button: green while connected, amber while
    the connection is paused or its link is down. */
 .app-action-agent[data-connection="live"] {
-  border-color: rgb(22 163 74 / 45%);
   color: #15803d;
   background: rgb(22 163 74 / 8%);
 }
 
 .app-action-agent[data-connection="live"]:hover {
-  border-color: rgb(22 163 74 / 65%);
   background: rgb(22 163 74 / 14%);
 }
 
@@ -1400,8 +1398,8 @@
   box-shadow: 0 0 0 3px rgb(217 119 6 / 18%);
 }
 
-.app-action[aria-pressed="true"] {
-  border-color: var(--icm-accent);
+.app-action[aria-pressed="true"],
+.app-action[aria-pressed="true"]:hover:not(:disabled) {
   color: var(--icm-accent);
   background: var(--icm-accent-tint);
 }
@@ -1430,30 +1428,65 @@
   background: var(--icm-accent);
 }
 
-/* The site links stay in view, compact: Report bug is its icon. */
-.app-chrome-actions .bug-report-label {
-  display: none;
-}
-
-.app-chrome-actions .bug-report-link {
-  width: var(--icm-control-h);
-  padding: 0;
+/* One line, even if long: "Presented by [Z] TokenZhang" never wraps. It
+   takes the room between the menus and the actions and centres in it. */
+.app-chrome-main > .tokenzhang-credit {
+  flex: 1 1 0;
   justify-content: center;
+  min-width: max-content;
+  max-height: var(--icm-menubar-h);
+  line-height: 1.1;
 }
 
-@media (max-width: 1100px) {
-  /* Collapsed chrome keeps just the Z mark; the wording returns with
-     room. */
-  .app-chrome-actions .tokenzhang-credit-kicker,
-  .app-chrome-actions .tokenzhang-link-label {
+/* A one-row Editor header carries the current page's bar on its edge. */
+@media (min-width: 886px) {
+  .app-chrome-main .product-routes > [aria-current]::after {
+    bottom: calc((var(--icm-control-h) - var(--icm-menubar-h)) / 2);
+  }
+}
+
+/* The one-row header gives up words in this order: the brand's,
+   "Presented by", then Simulate's and Agent's (their icons stay). Report bug
+   keeps its words. Narrower, the header takes two rows (end of this file). */
+@media (min-width: 886px) and (max-width: 1160px) {
+  .app-chrome-main .tokenzhang-credit-kicker {
+    display: none;
+  }
+}
+
+@media (max-width: 1080px) {
+  .app-chrome-actions .app-action:not(.app-action-primary) {
+    width: 2.25rem;
+    padding-inline: 0;
+    justify-content: center;
+  }
+
+  .app-chrome-actions .app-action-label {
+    display: none;
+  }
+}
+
+/* On a phone's second row, the credit keeps its mark and Report bug its
+   "!". */
+@media (max-width: 600px) {
+  .app-chrome-main .tokenzhang-credit-kicker,
+  .app-chrome-main .tokenzhang-link-label {
+    display: none;
+  }
+}
+
+@media (max-width: 470px) {
+  .app-chrome-main .bug-report-label {
     display: none;
   }
 
-  .app-chrome-actions .tokenzhang-link-icon {
-    width: 16px;
-    height: 16px;
+  .app-chrome-main .bug-report-link {
+    width: var(--icm-control-h);
+    padding: 0;
   }
+}
 
+@media (max-width: 1100px) {
   .toolbar-button span {
     display: none;
   }
@@ -1493,11 +1526,8 @@
   }
 }
 
-/* Half-screen editor chrome keeps the product mark and Gallery switch, then
-   lets the left menu group remain anchored while the actions stay on the
-   right. Support links are secondary at this width; the account name stays
-   visible while its role and full identity live behind the ellipsis menu. */
-@media (max-width: 900px) {
+/* Half a screen tightens the header's margins, gaps and menu pills. */
+@media (max-width: 940px) {
   .app-chrome-main {
     gap: var(--icm-space-2);
     padding-inline: var(--icm-space-2);
@@ -1506,18 +1536,7 @@
   .app-chrome-main .app-brand {
     gap: var(--icm-space-1);
   }
-}
 
-@media (max-width: 860px) {
-  .app-chrome-main {
-    column-gap: var(--icm-space-2);
-    padding: 0 var(--icm-space-2);
-  }
-}
-
-/* Half-screen windows: tighten every menubar pill so the left menus and
-   right-side actions share one uncut row. */
-@media (max-width: 940px) {
   .command-menu summary,
   .toolbar-button {
     padding-inline: 0.35rem;
@@ -1532,25 +1551,24 @@
   gap: var(--icm-space-1);
 }
 
-.app-chrome-actions .account-name,
 .app-chrome-actions .account-signin > summary {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   min-height: var(--icm-control-h);
   padding: 0 var(--icm-space-2);
-  border: 1px solid var(--icm-border);
+  border: 1px solid transparent;
   border-radius: var(--icm-radius-sm);
   color: var(--icm-text);
-  background: var(--icm-surface);
+  background: transparent;
   font: inherit;
-  font-size: var(--icm-font-sm);
+  font-size: var(--icm-font-md);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
 }
 
-/* Beside an AI account's name: as tall as the name, and as short. */
+/* Beside an AI account's mark: as tall as the mark, and short. */
 .app-chrome-actions .account-switch-back {
   margin-left: 0;
   min-height: var(--icm-control-h);
@@ -1559,46 +1577,13 @@
   text-overflow: ellipsis;
 }
 
-.app-chrome-actions .account-name:hover,
 .app-chrome-actions .account-signin > summary:hover {
   background: var(--icm-surface-hover);
 }
 
-.app-chrome-actions .account-name {
-  max-width: 10rem;
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-
-/* On phone widths the two secondary actions keep their affordance through
-   their icons. The primary Publish label remains explicit. */
 @media (max-width: 760px) {
   .app-chrome-actions {
     gap: var(--icm-space-1);
-  }
-
-  .app-chrome-actions .app-action:not(.app-action-primary) {
-    width: 2.25rem;
-    padding-inline: 0;
-    justify-content: center;
-  }
-
-  .app-chrome-actions .app-action-label {
-    display: none;
-  }
-
-  /* A name is shown whole or not at all: here the round mark alone keeps
-     the account one tap away. */
-  .app-chrome-actions .account-name {
-    max-width: none;
-    padding-inline: 4px;
-    font-size: 0;
-  }
-
-  .app-chrome-actions .account-name::before {
-    margin-right: 0;
-    font-size: 11px;
   }
 }
 
@@ -1619,8 +1604,12 @@
     overflow: visible;
   }
 
+  /* Too narrow for the whole group, its end (site links, account) takes
+     a row of its own rather than leave the screen. */
   .app-chrome-main .app-chrome-actions {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    row-gap: 2px;
     width: auto;
     min-width: 0;
     justify-content: flex-end;
@@ -1663,7 +1652,7 @@
     width: 2rem;
   }
 
-  .app-chrome-actions .tokenzhang-link-icon {
+  .app-chrome-main .tokenzhang-link-icon {
     width: 14px;
     height: 14px;
   }
@@ -1671,7 +1660,7 @@
 
 /* Narrower than any phone, the Z mark and then the Agent button give way. */
 @media (max-width: 315px) {
-  .app-chrome-actions .tokenzhang-credit {
+  .app-chrome-main .tokenzhang-credit {
     display: none;
   }
 }
@@ -1877,7 +1866,7 @@
   }
 }
 @media (max-width: 900px) {
-  .app-chrome-main .app-chrome-actions .app-repository-link {
+  .app-chrome-actions .community-links:has(> [data-native-external-link]) {
     display: none;
   }
 }
@@ -1889,9 +1878,6 @@
   row-gap: 2px;
 }
 @media (max-width: 1499px) {
-  .app-chrome-main:has(.product-routes) .account-name {
-    max-width: 110px;
-  }
   .app-chrome-main:has(.product-routes) .account-switch-back {
     width: 28px;
     padding: 0;
@@ -1902,23 +1888,57 @@
     font-size: 14px;
   }
 }
-.app-chrome-main:has(.product-routes) .community-links {
-  margin-left: auto;
-}
 @media (max-width: 960px) {
   .app-chrome-main:has(.product-routes) .app-chrome-actions {
     gap: 3px;
   }
 }
 
+/* Narrower than one row, as in the Gallery: the controls keep the first row
+   and the whole credit takes a centred second one. */
+@media (max-width: 885px) {
+  .app-chrome-main:has(.product-routes) {
+    row-gap: 3px;
+    padding-block: 4px;
+  }
+
+  .app-chrome-main:has(.product-routes) > .tokenzhang-credit {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
+/* Narrower still, the menus keep the first row, and the credit (left) and
+   the actions (right) share the second, so nothing stands alone. */
+@media (max-width: 799px) {
+  .app-chrome-main:has(.product-routes) {
+    row-gap: 4px;
+  }
+
+  .app-chrome-main:has(.product-routes) > .app-brand {
+    flex-basis: 100%;
+  }
+
+  .app-chrome-main:has(.product-routes) > .tokenzhang-credit {
+    order: 0;
+    flex: none;
+  }
+
+  /* On a phone the actions fold under themselves, never under the credit. */
+  .app-chrome-main:has(.product-routes) .app-chrome-actions {
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+}
+
 @media (max-width: 650px) {
   .app-chrome-main:has(.product-routes) {
-    gap: 2px;
-    padding-block: 3px;
+    column-gap: 2px;
   }
 
   .app-chrome-main .app-brand:has(.product-routes) {
     gap: 1px;
-    flex: none;
   }
 }

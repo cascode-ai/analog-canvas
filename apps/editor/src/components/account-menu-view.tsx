@@ -92,9 +92,10 @@ export default function AccountMenuView({
   };
   const loginHref = loginUrl ? regionalHref() : null;
   if (user) {
-    // The name is the one way into the account: its own page, where the
-    // account is managed. Keep the same browser window so returning can
-    // resume its complete workspace, including unsaved tabs.
+    // The round initial is the one way into the account: its own page, where
+    // the account is managed. The header shows the mark alone; the name stays
+    // its accessible name and tooltip. Keep the same browser window so
+    // returning can resume its complete workspace, including unsaved tabs.
     return (
       <div className="account-menu" data-testid="account-menu">
         <a
@@ -102,7 +103,7 @@ export default function AccountMenuView({
           href="/account"
           data-testid="account-name"
           data-initial={accountInitial(user.displayName)}
-          title="Your account"
+          title={`${user.displayName} · Your account`}
           {...(inEditor ? { rel: "noreferrer" } : {})}
         >
           {user.displayName}

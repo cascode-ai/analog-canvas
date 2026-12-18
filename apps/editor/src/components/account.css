@@ -137,26 +137,48 @@
   text-decoration: underline;
 }
 
-/* The name in the header is the account's one button. Its round mark carries
-   the first letter, so a phone-width header can show the mark alone. */
+/* The account's one button in the header is its round initial. The name
+   stays its text, so it is still the accessible name and the tooltip. */
+.account-name {
+  box-sizing: border-box;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--icm-control-h);
+  height: var(--icm-control-h);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--icm-text);
+  background: transparent;
+  font-size: 0;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.account-name:hover {
+  background: var(--icm-surface-hover);
+}
+
+/* Drawn, not read: the accessible name is the name alone. */
 .account-name::before {
-  content: attr(data-initial);
+  content: attr(data-initial) / "";
   display: inline-grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-right: 7px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   color: var(--icm-accent);
   background: var(--icm-accent-soft);
   font-size: 11px;
   font-weight: 700;
-  line-height: 20px;
-  vertical-align: middle;
+  line-height: 22px;
 }
 
-/* Beside an AI account's name, while the Owner switched this browser to it:
+/* Beside an AI account's mark, while the Owner switched this browser to it:
    one click back to the Owner's own account. */
 .account-switch-back {
   margin-left: 6px;

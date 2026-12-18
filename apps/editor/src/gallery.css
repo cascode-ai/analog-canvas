@@ -34,19 +34,6 @@
   z-index: 2;
 }
 
-@media (max-width: 620px) {
-  .gallery-actions .account-name {
-    max-width: none;
-    padding-inline: 4px;
-    font-size: 0;
-  }
-
-  .gallery-actions .account-name::before {
-    margin-right: 0;
-    font-size: 11px;
-  }
-}
-
 .gallery-chrome .app-brand,
 .app-chrome-main .app-brand,
 .gallery-actions,
@@ -66,7 +53,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--icm-space-2);
 }
 
 .account-menu {
@@ -75,53 +62,12 @@
   gap: 8px;
 }
 
-.account-name {
-  text-decoration: none;
-  padding: 6px 10px;
-  border: 1px solid var(--icm-border);
-  border-radius: var(--icm-radius-sm);
-  color: var(--icm-text);
-  background: var(--icm-surface);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.account-name:hover {
-  background: var(--icm-surface-hover);
-}
-
-.account-name {
-  font-weight: 600;
-  /* The chip is one line always: a long display name ellipsizes instead of
-     wrapping inside the fixed-height control. It stays inline-block on
-     purpose — text-overflow does nothing on a flex container, so the header
-     row's shared inline-flex rule deliberately skips this one control, and a
-     name that outgrows the chip would otherwise be cut mid-letter. */
-  display: inline-block;
-  box-sizing: border-box;
-  height: var(--icm-control-h);
-  /* A flex item will not shrink below its content without this, which is how
-     the chip ended up narrower than its own max-width and clipped anyway. */
-  min-width: 0;
-  max-width: 15.75rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  /* The line box is the whole content box, so the name sits on the row's
-     centre line. The shared control rule this one opts out of also zeroed
-     these; with the 6px back, a 26px line inside a 14px content box pushed
-     the name 6px below every other control in the header. */
-  padding-top: 0;
-  padding-bottom: 0;
-  line-height: calc(var(--icm-control-h) - 2px);
-}
-
 .account-signin summary {
-  padding: 8px 14px;
-  border: 1px solid var(--icm-border);
+  padding: 8px 12px;
+  border: 1px solid transparent;
   border-radius: var(--icm-radius-sm);
   color: var(--icm-text);
-  background: var(--icm-surface);
+  background: transparent;
   font-size: 13px;
   font-weight: 600;
   list-style: none;
@@ -2738,16 +2684,6 @@ div.gallery-contributor-status {
   vertical-align: top;
 }
 
-@media (max-width: 900px) {
-  .gallery-actions .account-name {
-    /* Wide enough for an ordinary two-part display name beside its round
-       mark; the header still holds one row at this width. Anything longer
-       ellipsizes, which only works because the chip stays out of the row's
-       shared flex rule. */
-    max-width: 11.75rem;
-  }
-}
-
 /* Visitor analytics entry (compact, does not crowd menubar commands). */
 .analytics-link {
   display: inline-flex;
@@ -2768,16 +2704,39 @@ div.gallery-contributor-status {
   text-underline-offset: 0.15rem;
 }
 
+/* Share and Agent wear the shared header's controls (product-navigation.css);
+   the Agent is as wide as the Editor's: 10px padding plus a 1px border. */
+.gallery-actions :is(.gallery-share, .gallery-agent) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: var(--icm-control-h);
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--icm-radius-sm);
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: var(--icm-font-md);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gallery-actions
+  .gallery-agent:is(:hover, :has(+ .product-panel:popover-open)) {
+  color: var(--icm-text);
+  background: var(--icm-surface-hover);
+}
 .gallery-actions .gallery-share {
+  padding-inline: 12px;
   color: var(--icm-accent);
   background: var(--icm-accent-soft);
+  font-weight: 600;
 }
 .gallery-actions .gallery-share:hover:not(:disabled) {
   background: var(--icm-accent);
   color: white;
-}
-.gallery-chrome .gallery-discord-link {
-  min-height: 32px;
 }
 .gallery-chrome .gallery-actions {
   margin-left: auto;
@@ -2785,20 +2744,36 @@ div.gallery-contributor-status {
 .gallery-chrome .app-brand {
   margin-right: auto;
 }
+/* A one-row Gallery header carries the current page's bar on its edge. */
+@media (min-width: 1041px) {
+  .gallery-chrome .product-routes > [aria-current]::after {
+    bottom: calc((var(--icm-control-h) - var(--icm-menubar-h)) / 2);
+  }
+}
+/* A touch screen keeps the Discord link a 32px target. */
+@media (pointer: coarse) {
+  .gallery-chrome .gallery-discord-link {
+    min-height: 32px;
+  }
+}
 .gallery-credit-group {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 6px;
   white-space: nowrap;
   flex-wrap: wrap;
 }
-.gallery-chrome
-  .gallery-credit-group
-  :is(.tokenzhang-credit-kicker, .tokenzhang-link-label) {
-  display: inline;
+.gallery-credit-group > .tokenzhang-credit:has(+ .analytics-link)::after {
+  content: "·";
+  margin-left: 2px;
+  color: var(--icm-text-muted);
+  font-size: var(--icm-font-xs);
 }
-@media (max-width: 1150px) {
+/* Narrower than one row, the controls keep the first row and the credit
+   takes a centred second one. The controls give up words as the window
+   narrows: Agent's, then Report bug's. */
+@media (max-width: 1040px) {
   .gallery-chrome:has(.product-brand) {
     height: auto;
     flex-wrap: wrap;
@@ -2814,13 +2789,24 @@ div.gallery-contributor-status {
     row-gap: 0;
   }
 }
-@media (max-width: 620px) {
+@media (max-width: 690px) {
+  .gallery-agent-label {
+    display: none;
+  }
+}
+@media (max-width: 630px) {
+  .gallery-chrome .bug-report-label {
+    display: none;
+  }
+  .gallery-chrome .bug-report-link {
+    width: var(--icm-control-h);
+    padding: 0;
+  }
   .gallery-chrome :is(.app-brand, .gallery-actions, .account-menu),
   .gallery-chrome .product-routes {
     gap: 2px;
   }
-  .gallery-actions .gallery-share,
-  .gallery-agent {
+  .gallery-actions .gallery-share {
     padding-inline: 5px;
     font-size: 12px;
   }
@@ -2867,7 +2853,9 @@ div.gallery-contributor-status {
   }
 }
 
-@media (max-width: 740px) {
+/* A phone: brand and account, then the actions and site links, then the
+   credit. */
+@media (max-width: 560px) {
   .gallery-chrome:has(.product-brand) {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -2903,24 +2891,6 @@ div.gallery-contributor-status {
     grid-column: 1/-1;
     grid-row: 3;
   }
-}
-
-.navigation-tip {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  background: var(--icm-accent-soft);
-  color: var(--icm-accent);
-  padding: 2px 12px;
-  font: 500 12px system-ui;
-}
-.navigation-tip button {
-  color: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  font-size: 16px;
 }
 
 .gallery-actions .account-switch-back {

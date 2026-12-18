@@ -147,8 +147,8 @@ test("compacts the editor header at half width and keeps the account role in its
   await expect(page.getByTestId("account-name")).toBeVisible();
   await expect(page.getByTestId("account-owner")).toBeHidden();
 
-  // One width per editor-chrome.css band the original six covered.
-  for (const width of [320, 390, 480, 720, 1440]) {
+  // One width per editor-chrome.css band, with two half screens.
+  for (const width of [320, 390, 480, 720, 853, 960, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const leftControls = page.locator(
       ".app-brand > :is(.product-brand, .product-routes, .project-menu, .command-menu)",
@@ -167,12 +167,18 @@ test("compacts the editor header at half width and keeps the account role in its
       ).toBeLessThanOrEqual(8);
     }
 
+    // One row down to 886px; then the controls' row over the credit's; then
+    // the menus over the credit and the actions.
     const actions = page.locator(".app-chrome-actions");
     await expect(actions).toBeVisible();
     const chromeMain = await page.locator(".app-chrome-main").boundingBox();
     expect(chromeMain?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
-      width <= 650 ? 110 : width <= 1000 ? 80 : 48,
+      width <= 650 ? 110 : width < 800 ? 80 : width <= 885 ? 60 : 48,
     );
+    // Report bug keeps its words down to phone widths.
+    await expect(
+      page.getByTestId("editor-report-bug").locator(".bug-report-label"),
+    ).toBeVisible({ visible: width > 470 });
     const actionBounds = await actions
       .locator(
         '[data-testid="open-analog-simulation"], [data-testid="open-agent"], [data-testid="publish-gallery-button"]',
@@ -190,8 +196,14 @@ test("compacts the editor header at half width and keeps the account role in its
     expect(actionBounds.at(-1)!.right).toBeLessThanOrEqual(width);
     await expect(actions.getByTestId("publish-gallery-button")).toBeVisible();
     await expect(actions.getByTestId("open-agent")).toBeVisible();
-    await expect(actions.locator(".tokenzhang-link-icon")).toBeVisible();
-    // The name, or at phone widths its round mark alone, opens the account.
+    // The presenter credit keeps the middle of the row, outside the actions.
+    await expect(
+      page.getByRole("link", { name: "TokenZhang", exact: true }),
+    ).toBeVisible();
+    await expect(
+      actions.getByRole("link", { name: "TokenZhang", exact: true }),
+    ).toHaveCount(0);
+    // The round initial opens the account at every width.
     await expect(actions.getByTestId("account-name")).toBeVisible();
     if (width <= 760) {
       await expect(

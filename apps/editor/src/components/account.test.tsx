@@ -115,7 +115,7 @@ describe("AccountMenuView", () => {
     const providers = { github: true, google: false, email: true };
     const markup = markupFor({ providers, user });
     expect(markup).toContain(
-      '<a class="account-name" href="/account" data-testid="account-name" data-initial="A" title="Your account">Ada</a>',
+      '<a class="account-name" href="/account" data-testid="account-name" data-initial="A" title="Ada · Your account">Ada</a>',
     );
     // Nothing else of the account is in the header, deleting least of all.
     for (const absent of [

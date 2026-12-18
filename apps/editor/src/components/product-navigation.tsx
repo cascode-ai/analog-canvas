@@ -102,6 +102,71 @@ export function DiscordMark() {
   );
 }
 
+/** The Agent's four-point star, the same in the Gallery and Editor headers. */
+export function AgentMark({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 16 16"
+      width="14"
+      height="14"
+      aria-hidden="true"
+    >
+      <path
+        d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** "Presented by TokenZhang", the middle of the Gallery and Editor headers.
+ * A native host opens the link itself; an unlinked shell shows it as text. */
+export function PresenterCredit({
+  linked = true,
+  onOpenExternalLink,
+}: {
+  linked?: boolean;
+  onOpenExternalLink?: ((target: "owner") => void) | undefined;
+}) {
+  return (
+    <div className="tokenzhang-credit">
+      <span className="tokenzhang-credit-kicker">Presented by</span>
+      <a
+        className="tokenzhang-link"
+        data-native-external-link={onOpenExternalLink ? "owner" : undefined}
+        href={
+          linked || onOpenExternalLink ? "https://tokenzhang.com" : undefined
+        }
+        onClick={
+          onOpenExternalLink
+            ? (event) => {
+                event.preventDefault();
+                onOpenExternalLink("owner");
+              }
+            : undefined
+        }
+        target="_blank"
+        rel="noreferrer"
+        aria-label="TokenZhang"
+        title="TokenZhang"
+      >
+        <img
+          className="tokenzhang-link-icon"
+          src="/tokenzhang-favicon.png"
+          alt=""
+          width={16}
+          height={16}
+        />
+        <span className="tokenzhang-link-label">TokenZhang</span>
+      </a>
+    </div>
+  );
+}
+
 export function CommunityLinks({
   surface,
   onOpenExternalLink,
@@ -155,7 +220,6 @@ export function CommunityLinks({
           title="Bring a schematic and a question to Discord. Share the answer in Gallery Feedback."
         >
           <DiscordMark />
-          <span>Discord</span>
         </a>
       )}
     </nav>
