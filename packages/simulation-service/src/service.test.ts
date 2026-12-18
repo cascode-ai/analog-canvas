@@ -132,48 +132,95 @@ it("coalesces read-only recovery of known runs without another execution", async
   ).toBeUndefined();
 });
 
-it("retains actual partial collection and Specs when direct-run input persistence fails", async () => {
-  const f = fixture();
-  saveSource(f.project, {
-    entry: "run.sim",
-    files: [{ path: "run.sim", text: deck }],
-    dependencies: [],
-  });
-  vi.mocked(f.executor.execute).mockImplementation(async (input) => ({
-    ...(await result(input)),
-    collectionStatus: "partial",
-  }));
-  vi.spyOn(f.files, "putMany").mockRejectedValue(
-    new Error("ARTIFACT_STORAGE_UNAVAILABLE"),
-  );
-  const run = unwrap(
-    await f.service.handle(
-      {
-        operation: "run",
-        source: {
-          kind: "project-folder",
-          folderId: SETUP_ID,
-          expectedStructureRevision: f.project.structureRevision,
+it.each([false, true])(
+  "retains partial collection when direct-run input persistence fails (oversized metadata %s)",
+  async (oversized) => {
+    const f = fixture();
+    saveSource(f.project, {
+      entry: "run.sim",
+      files: [
+        {
+          path: "run.sim",
+          text: oversized
+            ? deck.replace(
+                "\nop\n",
+                "\ntran 1n" + " ".repeat(512 * 1024) + "1u\n",
+              )
+            : deck,
+        },
+      ],
+      dependencies: [],
+    });
+    vi.mocked(f.executor.execute).mockImplementation(async (input) => ({
+      ...(await result(input)),
+      collectionStatus: "partial",
+    }));
+    vi.spyOn(f.files, "putMany").mockRejectedValue(
+      new Error("ARTIFACT_STORAGE_UNAVAILABLE"),
+    );
+    const run = unwrap(
+      await f.service.handle(
+        {
+          operation: "run",
+          source: {
+            kind: "project-folder",
+            folderId: SETUP_ID,
+            expectedStructureRevision: f.project.structureRevision,
+          },
+        },
+        "direct-partial",
+      ),
+      "run",
+    );
+    const receipt = unwrap(
+      await f.service.handle({ operation: "read", runId: run.id }, "read", {
+        waitMs: 1000,
+      }),
+      "run",
+    );
+    expect(receipt.error?.stage).toBe("export");
+    expect(receipt.details).toMatchObject({
+      collection: "partial",
+      specs: { available: true },
+    });
+    const record = await f.service.handle(
+      { operation: "record", runId: run.id },
+      "record",
+    );
+    expect(record).toMatchObject({
+      record: {
+        input: oversized
+          ? { experiment: null, entry: null }
+          : { experiment: { version: 2 }, entry: "run.sim" },
+        omitted: oversized ? ["experiment-resolution.json"] : [],
+        execution: { status: "completed", collection: "partial" },
+        measurements: [],
+        diagnostics: {
+          problem: { stage: "export", code: "ARTIFACT_STORAGE_UNAVAILABLE" },
+        },
+        evidence: {
+          publication: "failed",
+          issues: oversized
+            ? [
+                {
+                  name: "experiment-resolution.json",
+                  code: "RUN_RECORD_ARTIFACT_LIMIT",
+                },
+              ]
+            : [],
         },
       },
-      "direct-partial",
-    ),
-    "run",
-  );
-  const receipt = unwrap(
-    await f.service.handle({ operation: "read", runId: run.id }, "read", {
-      waitMs: 1000,
-    }),
-    "run",
-  );
-  expect(receipt.error?.stage).toBe("export");
-  expect(receipt.details).toMatchObject({
-    collection: "partial",
-    specs: { available: true },
-  });
-  expect(await f.files.catalog(run.id)).toBeUndefined();
-  expect(f.executor.execute).toHaveBeenCalledOnce();
-});
+    });
+    const json = await f.service.handle(
+      { operation: "record", format: "run.json", runId: run.id },
+      "run.json",
+    );
+    if (!json.ok || !("text" in json)) throw Error("Missing captured export");
+    expect(JSON.parse(json.text).evidence.publication).toBe("failed");
+    expect(await f.files.catalog(run.id)).toBeUndefined();
+    expect(f.executor.execute).toHaveBeenCalledOnce();
+  },
+);
 
 it("recovers failed input persistence without hiding an execution failure or running it again", async () => {
   const f = fixture();
@@ -462,6 +509,45 @@ function fixture(
   const service = new SimulationService(files, executor, () => project, now);
   return { files, executor, service, project, release };
 }
+async function startPrepared(
+  f: ReturnType<typeof fixture>,
+  prepared: { id: string; digest: string },
+) {
+  return unwrap(
+    await f.service.handle(
+      {
+        operation: "start",
+        preparedId: prepared.id,
+        digest: prepared.digest,
+      },
+      "start",
+    ),
+    "run",
+  ).id;
+}
+
+async function readSweepPoint(
+  f: ReturnType<typeof fixture>,
+  prepared: SimulationReply,
+  index: number,
+) {
+  if (!prepared.ok || !("batch" in prepared))
+    throw Error(JSON.stringify(prepared));
+  const point = prepared.batch.items[index];
+  if (!point) throw Error("Missing prepared point");
+  const runId = await startPrepared(f, point.prepared);
+  f.release();
+  await f.service.handle({ operation: "read", runId }, "wait", {
+    waitMs: 2000,
+  });
+  const reply = await f.service.handle(
+    { operation: "record", runId },
+    "record",
+  );
+  if (!reply.ok || !("record" in reply)) throw Error(JSON.stringify(reply));
+  return reply.record;
+}
+
 async function prepareRaw(
   f: ReturnType<typeof fixture>,
   source = deck,
@@ -503,6 +589,53 @@ async function prepareRaw(
   return { prepared, workspaceId: created.workspace.id };
 }
 describe("shared simulation lifecycle", () => {
+  it("recovers a frozen v2 record after reconnect without a live match or execution rights", async () => {
+    const f = fixture();
+    const { prepared } = await prepareRaw(
+      f,
+      "Fixture\nV1 out 0 1\nR1 out 0 1k\n.control\nop\n.endc\n.end\n",
+    );
+    const runId = await startPrepared(f, prepared);
+    const request = { operation: "record", runId };
+    expect(await f.service.handle(request, "pending")).toMatchObject({
+      error: { code: "RUN_PENDING" },
+    });
+    f.release();
+    await f.service.handle({ operation: "read", runId }, "wait", {
+      waitMs: 2000,
+    });
+    const live = SimulationReplySchema.parse(
+      await f.service.handle(request, "live"),
+    );
+    if (!live.ok || !("record" in live)) throw Error("Missing Run record");
+    expect(live.record).toMatchObject({
+      input: {
+        experiment: { version: 2 },
+        bindings: [],
+        preparedDigest: prepared.digest,
+      },
+      measurements: [],
+      diagnostics: { execution: [], output: [] },
+      execution: {
+        status: "completed",
+        environment: { executor: "local-host" },
+      },
+    });
+    const second = await f.service.handle(request, "second");
+    if (!second.ok || !("record" in second)) throw Error("Missing Run record");
+    second.record.evidence.files?.pop();
+    expect(await f.service.handle(request, "again")).toEqual(live);
+    await f.service.clear();
+    const history = await f.service.handle(request, "reconnected");
+    expect(history).toEqual({ ok: true, current: null, record: live.record });
+    const other = fixture();
+    expect(
+      await other.service.handle(request, "different-project"),
+    ).toMatchObject({ error: { code: "RUN_STATE_LOST" } });
+    expect(f.executor.execute).toHaveBeenCalledOnce();
+    expect(other.executor.execute).not.toHaveBeenCalled();
+  });
+
   it("retains failed direct-run input and retries only evidence publication", async () => {
     const f = fixture();
     saveSource(f.project, {
@@ -889,6 +1022,17 @@ describe("shared simulation lifecycle", () => {
       const specRead = await f.files.readArtifact(specFile.id);
       if (!specRead.ok) throw Error("Missing Spec artifact");
       const fullSpecs = JSON.parse(specRead.text);
+      expect(
+        await f.service.handle(
+          { operation: "record", runId: finished.id },
+          "record",
+        ),
+      ).toMatchObject({
+        record: {
+          execution: { status: "completed", collection: "partial" },
+          measurements: fullSpecs.results,
+        },
+      });
       expect(fullSpecs).toMatchObject({
         runId: started.id,
         preparedId: prepared.id,
@@ -1271,6 +1415,248 @@ describe("shared simulation lifecycle", () => {
     },
   );
 
+  it("keeps missing, corrupt and foreign historical evidence unknown without touching raw files", async () => {
+    const f = fixture();
+    const { prepared } = await prepareRaw(f);
+    const runId = await startPrepared(f, prepared);
+    f.release();
+    await f.service.handle({ operation: "read", runId }, "wait", {
+      waitMs: 2000,
+    });
+    const saved = (await f.files.catalog(runId))!;
+    const request = { operation: "record", runId };
+    const seen = new Set<string>();
+    const reconnect = fixture("ngspice", Date.now, {
+      put: async () => {
+        throw Error("Unexpected write");
+      },
+      get: async (id) => {
+        const item = await f.files.readArtifact(id);
+        if (!item.ok) return null;
+        const { artifact: ref, text } = item;
+        seen.add(ref.name);
+        if (ref.name === "specs.json") return null;
+        if (ref.name === "experiment-resolution.json")
+          return { ref, text: text.replace('"version": 2', '"version": 1') };
+        return { ref, text };
+      },
+      catalogs: async () => [{ catalog: saved, storedAt: 1 }],
+    });
+    const reply = await reconnect.service.handle(request, "damaged");
+    expect(reply).toMatchObject({
+      ok: true,
+      current: null,
+      record: {
+        input: { experiment: null, preparedDigest: prepared.digest },
+        resolved: null,
+        execution: { environment: { executor: "local-host" } },
+        measurements: null,
+        evidence: {
+          issues: expect.arrayContaining([
+            {
+              name: "experiment-resolution.json",
+              code: "ARTIFACT_INTEGRITY_FAILED",
+            },
+            { name: "specs.json", code: "ARTIFACT_UNAVAILABLE" },
+          ]),
+        },
+      },
+    });
+    expect([...seen].sort()).toEqual([
+      "evidence-manifest.json",
+      "experiment-resolution.json",
+      "specs.json",
+    ]);
+    const withoutManifest = fixture("ngspice", Date.now, {
+      put: async () => {
+        throw Error("Unexpected write");
+      },
+      get: async (id) => {
+        const file = await f.files.readArtifact(id);
+        if (
+          !file.ok ||
+          file.artifact.role === "manifest" ||
+          file.artifact.role === "specs"
+        )
+          return null;
+        return { ref: file.artifact, text: file.text };
+      },
+      catalogs: async () => [{ catalog: saved, storedAt: 1 }],
+    });
+    expect(
+      await withoutManifest.service.handle(request, "fallback"),
+    ).toMatchObject({
+      current: null,
+      record: {
+        input: { experiment: { version: 2 }, preparedDigest: prepared.digest },
+        resolved: { simulator: "ngspice" },
+        measurements: null,
+        evidence: {
+          issues: [
+            { name: "evidence-manifest.json", code: "ARTIFACT_UNAVAILABLE" },
+            { name: "specs.json", code: "ARTIFACT_UNAVAILABLE" },
+          ],
+        },
+      },
+    });
+    await f.service.clear();
+    await f.files.saveCatalog({
+      ...saved,
+      runId: "foreign",
+      preparedId: "unrelated",
+    });
+    expect(
+      await f.service.handle({ ...request, runId: "foreign" }, "wrong-run"),
+    ).toMatchObject({
+      record: {
+        resolved: null,
+        measurements: null,
+        execution: { environment: null },
+        evidence: {
+          issues: expect.arrayContaining([
+            { name: "evidence-manifest.json", code: "RUN_EVIDENCE_MISMATCH" },
+          ]),
+        },
+      },
+    });
+    expect(f.executor.execute).toHaveBeenCalledOnce();
+  });
+  it("preserves repeated values and native diagnostics even when execution failed", async () => {
+    const f = fixture();
+    const { prepared } = await prepareRaw(
+      f,
+      deck
+        .replace(".control", "* @spec peak <= 2 unit=V\n.control")
+        .replace("op\n", "op\nmeas tran peak MAX v(out)\n"),
+    );
+    vi.mocked(f.executor.execute).mockImplementation(async (input) => ({
+      result: {
+        ...(await ngspiceResult(input)),
+        outcome: { status: "failed" },
+        diagnostics: [{ severity: "error", text: "analysis aborted" }],
+        log: "peak = 1\npeak = 3",
+      },
+    }));
+    const runId = await startPrepared(f, prepared);
+    await f.service.handle({ operation: "read", runId }, "wait", {
+      waitMs: 2000,
+    });
+    const reply = await f.service.handle(
+      { operation: "record", runId },
+      "record",
+    );
+    expect(reply).toMatchObject({
+      record: {
+        execution: { status: "failed" },
+        diagnostics: {
+          execution: [{ severity: "error", text: "analysis aborted" }],
+        },
+        measurements: [
+          {
+            id: "deck.cir:5:1",
+            name: "peak",
+            occurrence: 1,
+            value: 1,
+            unit: "V",
+            reason: "run-incomplete",
+          },
+          {
+            id: "deck.cir:5:2",
+            name: "peak",
+            occurrence: 2,
+            value: 3,
+            unit: "V",
+            reason: "run-incomplete",
+          },
+        ],
+      },
+    });
+  });
+  it("bounds large reports and keeps ordered repeated measurement identities in the referenced file", async () => {
+    const f = fixture();
+    const row = {
+      name: "peak",
+      source: { path: "run.cir", line: 8, text: "* @spec peak > 1 unit=V" },
+      unit: "V",
+      expected: { kind: "limit", operator: ">", value: 1 },
+      value: 1.1,
+      judgment: "pass",
+      reason: "satisfied",
+      detail: "Meets the authored specification.",
+    };
+    const runId = "large";
+    const preparedId = "frozen";
+    const results = Array.from({ length: 350 }, (_, index) => ({
+      ...row,
+      id: "run.cir:8:" + (index + 1),
+      occurrence: index + 1,
+      logLine: index + 15,
+    }));
+    const specs = await f.files.put(
+      "specs.json",
+      "application/json",
+      JSON.stringify({
+        schemaVersion: 1,
+        runId,
+        preparedId,
+        inputDigest: "a".repeat(64),
+        results,
+      }),
+      { role: "specs" },
+    );
+    await f.files.saveCatalog({
+      schemaVersion: 1,
+      runId,
+      preparedId,
+      inputRevision: "saved",
+      execution: "completed",
+      collection: "complete",
+      files: [specs],
+      datasets: [],
+    });
+    const reply = await f.service.handle(
+      { operation: "record", runId },
+      "read",
+    );
+    expect(new Blob([JSON.stringify(reply)]).size).toBeLessThan(64 * 1024);
+    expect(reply).toMatchObject({
+      record: {
+        measurementCount: 350,
+        measurements: null,
+        omitted: ["measurements"],
+        evidence: { files: [specs], fileCount: 1 },
+      },
+    });
+    const full = await f.files.readArtifact(specs.id);
+    if (!full.ok) throw Error(full.error.message);
+    expect(JSON.parse(full.text).results).toEqual(results);
+    const catalog = (await f.files.catalog(runId))!;
+    await f.files.saveCatalog({
+      ...catalog,
+      files: [
+        ...catalog.files,
+        ...Array.from({ length: 200 }, (_, i) => ({
+          ...specs,
+          id: "large-raw-" + i,
+          name: i + ".raw",
+          role: "raw" as const,
+        })),
+      ],
+    });
+    expect(
+      await f.service.handle({ operation: "record", runId }, "directory"),
+    ).toMatchObject({
+      record: {
+        omitted: ["measurements", "evidence.files"],
+        evidence: {
+          fileCount: 201,
+          files: null,
+          continuation: { operation: "catalog", runId, section: "files" },
+        },
+      },
+    });
+    expect(f.executor.execute).not.toHaveBeenCalled();
+  });
   it("reads historical variants through the catalog and history response contracts", async () => {
     const f = fixture();
     const source = {
@@ -1302,50 +1688,120 @@ describe("shared simulation lifecycle", () => {
     expect(SimulationReplySchema.parse(history)).toMatchObject({
       runs: [{ source }],
     });
+    expect(
+      await f.service.handle({ operation: "record", runId }, "record"),
+    ).toMatchObject({
+      current: null,
+      record: {
+        input: { source, experiment: null, bindings: null, hashes: null },
+        resolved: null,
+        measurements: null,
+        diagnostics: { execution: null, output: null },
+        evidence: { files: [] },
+      },
+    });
     expect(f.executor.execute).not.toHaveBeenCalled();
   });
 
-  it("keeps full point coordinates when the combined sweep label exceeds 256 characters", async () => {
+  it("cites the temperature axis and authored options and analyses after an inserted .temp", async () => {
     const f = fixture();
-    const names = ["A", "B", "C", "D"].map((c) => c.repeat(64));
-    const declarations = names
-      .map((name) => ".param " + name + "=0")
-      .join("\n");
+    const text = deck
+      .replace("\n", "\n.option reltol=1e-4\n")
+      .replace("op\n", "op\nmeas tran peak MAX v(out)\n");
     saveSource(f.project, {
-      entry: "tb.cir",
-      files: [
-        {
-          path: "tb.cir",
-          text: deck.replace("\n", "\n" + declarations + "\n"),
-        },
-      ],
+      entry: "run.cir",
+      files: [{ path: "run.cir", text }],
       dependencies: [],
     });
-    saveSweep(
-      f.project.simulationFolders[0]!,
-      names.map((variableId) => ({
-        kind: "variable",
-        variableId,
-        values: ["1"],
-      })),
-    );
+    saveSweep(f.project.simulationFolders[0]!, [
+      { kind: "temperature", values: [27, 125] },
+    ]);
     const prepared = await f.service.handle(
       {
         operation: "prepare-sweep",
         folderId: SETUP_ID,
         expectedStructureRevision: f.project.structureRevision,
       },
-      "long-label",
+      "temperature",
     );
-    expect(prepared).toMatchObject({ ok: true });
-    expect(SimulationReplySchema.parse(prepared)).toMatchObject({
-      batch: {
-        items: [
-          { point: names.map((variableId) => ({ variableId, value: "1" })) },
-        ],
+    const record = await readSweepPoint(f, prepared, 1);
+    expect(record.resolved).toMatchObject({
+      settings: {
+        temp: { value: 125, source: "experiment.json#runPlan.axes.0" },
+        reltol: { value: 1e-4, source: "run.cir:2" },
       },
+      statements: [
+        { path: "run.cir", line: 8, text: "op" },
+        { path: "run.cir", line: 9, text: "meas tran peak MAX v(out)" },
+      ],
     });
   });
+
+  it.each([false, true])(
+    "keeps long sweep coordinates recoverable with bounded Run records (oversized %s)",
+    async (oversized) => {
+      const value = oversized ? "1." + "0".repeat(4010) : "1";
+      const f = fixture();
+      const names = ["A", "B", "C", "D"].map((c) => c.repeat(64));
+      const declarations = names
+        .map((name) => ".param " + name + "=0")
+        .join("\n");
+      saveSource(f.project, {
+        entry: "tb.cir",
+        files: [
+          {
+            path: "tb.cir",
+            text: deck.replace("\n", "\n" + declarations + "\n"),
+          },
+        ],
+        dependencies: [],
+      });
+      saveSweep(
+        f.project.simulationFolders[0]!,
+        names.map((variableId) => ({
+          kind: "variable",
+          variableId,
+          values: [value],
+        })),
+      );
+      const prepared = await f.service.handle(
+        {
+          operation: "prepare-sweep",
+          folderId: SETUP_ID,
+          expectedStructureRevision: f.project.structureRevision,
+        },
+        "long-label",
+      );
+      expect(prepared).toMatchObject({ ok: true });
+      expect(SimulationReplySchema.parse(prepared)).toMatchObject({
+        batch: {
+          items: [
+            { point: names.map((variableId) => ({ variableId, value })) },
+          ],
+        },
+      });
+      const record = await readSweepPoint(f, prepared, 0);
+      expect(new Blob([JSON.stringify(record)]).size).toBeLessThanOrEqual(
+        48 * 1024,
+      );
+      if (oversized) {
+        expect(record.input.sweep).toBeNull();
+        expect(record.omitted).toContain("input.sweep");
+        expect(record.evidence.files).toContainEqual(
+          expect.objectContaining({ name: "experiment-resolution.json" }),
+        );
+        const reply = await f.service.handle(
+          { operation: "record", runId: record.runId, format: "run.json" },
+          "export",
+        );
+        if (!reply.ok || !("text" in reply)) throw Error("Missing export");
+        expect(JSON.parse(reply.text)).toEqual(record);
+      } else
+        expect(record.input.sweep?.point).toMatchObject(
+          names.map((variableId) => ({ variableId, value })),
+        );
+    },
+  );
 
   it("refuses execution-only changes before submission, even on a retry", async () => {
     const f = fixture();

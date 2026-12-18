@@ -13,6 +13,9 @@
         "operation": {
           "type": "string",
           "const": "capabilities"
+        },
+        "includeRunRecord": {
+          "type": "boolean"
         }
       },
       "required": [

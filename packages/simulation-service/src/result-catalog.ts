@@ -1,4 +1,27 @@
-import type { ResultCatalog, Run } from "./contract.js";
+import type {
+  ResultCatalog,
+  Run,
+  SimulationSpecReport,
+  SimulationOutputData,
+} from "./contract.js";
+
+export const jsonBytes = (value: unknown) =>
+  new Blob([JSON.stringify(value)]).size;
+
+/** The full diagnostics live in result.json and outputs.json. */
+export function recordObservations(
+  result: NonNullable<Run["result"]>,
+  specs: SimulationSpecReport,
+  diagnostics: SimulationOutputData["diagnostics"],
+) {
+  return {
+    input: result.metadata.input,
+    measurementCount: specs.results.length,
+    diagnostics:
+      jsonBytes(result.diagnostics) <= 8192 ? result.diagnostics : null,
+    outputDiagnostics: jsonBytes(diagnostics) <= 8192 ? diagnostics : null,
+  };
+}
 
 /** Metadata only: selectors link representations without copying any samples. */
 export function resultCatalog(

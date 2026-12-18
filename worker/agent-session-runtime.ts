@@ -701,6 +701,7 @@ export function simulationOperationScopes(
     case "run":
     case "start":
     case "read":
+    case "record":
     case "catalog":
     case "cancel":
     case "prepare-batch":

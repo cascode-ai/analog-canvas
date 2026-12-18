@@ -469,10 +469,28 @@ export abstract class AgentSessionResources extends AgentSessionTransport {
     options: { force?: boolean } = {},
   ): Promise<AgentCapabilitiesResponse> {
     if (this.capabilitiesCache && !options.force) return this.capabilitiesCache;
-    const response = await this.send({
-      ...baseRequest(this.newRequestId()),
-      operation: "capabilities",
-    });
+    // A previous relay rejects the new field before dispatch. A previous
+    // editor can return the same rejection in the Circuit envelope.
+    const read = (includeRunRecord: boolean) =>
+      this.send({
+        ...baseRequest(this.newRequestId()),
+        operation: "capabilities",
+        ...(includeRunRecord ? { includeRunRecord } : {}),
+      });
+    let response;
+    try {
+      response = await read(true);
+    } catch (error) {
+      if (!(
+        error instanceof AgentSessionError && error.code === "INVALID_REQUEST"
+      ))
+        throw error;
+    }
+    if (
+      !response ||
+      (!response.ok && response.error.code === "INVALID_REQUEST")
+    )
+      response = await read(false);
     const parsed = AgentCapabilitiesResponseSchema.safeParse(response);
     if (!parsed.success) {
       throw new AgentSessionError(

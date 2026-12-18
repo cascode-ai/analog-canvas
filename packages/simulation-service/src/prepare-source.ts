@@ -20,6 +20,7 @@ export async function prepareSourceExecutionInput(
       "prepare",
     );
   let variant;
+  let sweepPoint;
   if (sweepIndex !== undefined) {
     const sweep = savedSweep(project, selected.config);
     if (!sweep.ok) return sweep;
@@ -33,6 +34,7 @@ export async function prepareSourceExecutionInput(
         "prepare",
       );
     variant = point.variant;
+    sweepPoint = { index: sweepIndex, point: point.point };
   }
   const prepared = await prepareNgspiceExecutionInput(
     project,
@@ -58,5 +60,9 @@ export async function prepareSourceExecutionInput(
         "prepare",
       );
   }
-  return { ...prepared, variant };
+  return {
+    ...prepared,
+    variant,
+    experiment: { ...prepared.experiment, sweep: sweepPoint ?? null },
+  };
 }

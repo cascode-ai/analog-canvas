@@ -6,6 +6,7 @@ import {
 import { SimulationResultSchema } from "@icm/spice-run";
 import {
   ObjectLocatorSchema,
+  SimulationCircuitBindingSchema,
   SimulationRunPlanAxisSchema,
   SimulationRunVariantSchema,
   type SimulationRunPlanAxis,
@@ -671,6 +672,11 @@ export const SimulationOperationSchema = z.discriminatedUnion("operation", [
   ),
   z.strictObject({ operation: z.literal("read"), runId: Id }),
   z.strictObject({
+    operation: z.literal("record"),
+    runId: Id,
+    format: z.literal("run.json").optional(),
+  }),
+  z.strictObject({
     operation: z.literal("catalog"),
     runId: Id,
     section: z.enum(["files", "datasets"]).optional(),
@@ -1037,7 +1043,158 @@ export const EvidenceResourceUsageSchema = z.strictObject({
     .optional(),
 });
 export type EvidenceResourceUsage = z.infer<typeof EvidenceResourceUsageSchema>;
+const setting = z.strictObject({
+  value: z.number().nullable(),
+  source: z.string(),
+});
+const configuration = z.looseObject({ version: z.literal([1, 2, 3]) });
+const bindings = z.array(SimulationCircuitBindingSchema);
+const sweep = z.strictObject({
+  index: z.number().int().nonnegative(),
+  point: z.array(SimulationBatchPointSchema),
+});
+const digestCoverage = z.strictObject({
+  netlist: z.enum(["empty", "generated", "budget-empty"]),
+  testbench: z.enum(["files", "budget-entry"]),
+});
+export const ResolutionSchema = z.object({
+  statements: z
+    .array(
+      z.strictObject({
+        path: z.string(),
+        line: z.number().int().positive(),
+        text: z.string(),
+      }),
+    )
+    .optional(),
+  profileId: Id,
+  simulator: z.literal("ngspice"),
+  simulatorSource: z.string(),
+  generatedInclude: z.string().optional(),
+  settings: z.strictObject({
+    temp: setting,
+    reltol: setting,
+    abstol: setting,
+    vntol: setting,
+  }),
+  transients: z.array(
+    z.strictObject({
+      source: z.string(),
+      outputIntervalSeconds: z.number().nullable(),
+      maximumStepSeconds: z.number().nullable(),
+    }),
+  ),
+  models: z.array(
+    z.object({
+      id: Id,
+      mountPath: z.string(),
+      sha256: Digest,
+      section: z.string().nullable(),
+      source: z.string().nullable(),
+    }),
+  ),
+  circuit: z.object({
+    netlist: z.string().optional(),
+    topCellId: Id.optional(),
+    dutInstance: Id.optional(),
+    dutCellId: Id.optional(),
+    parasitics: z.object({ mode: z.enum(["none", "unknown", "embedded"]) }),
+    fixture: z
+      .array(
+        z.object({
+          documentId: Id,
+          instanceId: Id,
+          startOffset: z.number(),
+          endOffset: z.number(),
+          card: z.string(),
+        }),
+      )
+      .optional(),
+  }),
+});
+export const ExperimentResolutionSchema = ResolutionSchema.extend({
+  declared: configuration,
+  configPath: z.string(),
+  entry: z.string(),
+  digestCoverage: digestCoverage.optional(),
+  inputRevision: z.string().optional(),
+  bindings: bindings.optional(),
+  sweep: sweep.nullable().optional(),
+});
+const resultMetadata = SimulationResultSchema.shape.metadata.shape;
+const runRecord = z.strictObject({
+  schemaVersion: z.literal(1),
+  runId: Id,
+  preparedId: Id,
+  input: z.strictObject({
+    source: RecordedSourceSchema.nullable(),
+    inputRevision: z.string(),
+    preparedDigest: Digest.nullable(),
+    entry: z.string().nullable(),
+    configPath: z.string().nullable(),
+    experiment: configuration.nullable(),
+    bindings: bindings.nullable(),
+    hashes: resultMetadata.input.nullable(),
+    digestCoverage: digestCoverage.nullable(),
+    sweep: sweep.nullable(),
+  }),
+  resolved: ResolutionSchema.nullable(),
+  execution: z.strictObject({
+    status: ResultCatalogSchema.shape.execution,
+    collection: ResultCatalogSchema.shape.collection,
+    environment: resultMetadata.environment.nullable(),
+    internalSteps: z.null(),
+    datasetCount: z.number().int().nonnegative(),
+    datasets: z
+      .array(
+        ResultCatalogSchema.shape.datasets.element.pick({
+          analysisIndex: true,
+          analysis: true,
+          pointCount: true,
+        }),
+      )
+      .nullable(),
+  }),
+  measurements: SimulationSpecReportSchema.shape.results.nullable(),
+  measurementCount: z.number().int().nonnegative().nullable(),
+  diagnostics: z.strictObject({
+    problem: ProblemSchema.nullable(),
+    execution: SimulationResultSchema.shape.diagnostics.nullable(),
+    output: SimulationOutputDataSchema.shape.diagnostics.nullable(),
+  }),
+  evidence: z.strictObject({
+    publication: z.enum(["published", "failed"]).nullable(),
+    fileCount: z.number().int().nonnegative(),
+    continuation: z
+      .strictObject({
+        operation: z.literal("catalog"),
+        runId: Id,
+        section: z.literal("files"),
+      })
+      .optional(),
+    files: z.array(ArtifactRefSchema).nullable(),
+    issues: z.array(z.strictObject({ name: z.string(), code: z.string() })),
+  }),
+  omitted: z.array(z.string()),
+});
+export type SimulationRunRecord = z.infer<typeof runRecord>;
 export const SimulationReplySchema = z.union([
+  z.strictObject({
+    ok: z.literal(true),
+    name: z.literal("run.json"),
+    text: z.string(),
+  }),
+  z.strictObject({
+    ok: z.literal(true),
+    record: runRecord,
+    current: z
+      .strictObject({
+        inputStatus: RunSchema.shape.inputStatus.unwrap(),
+        reassessment: SimulationSpecReportSchema.nullable(),
+        reassessmentOmitted: z.literal(true).optional(),
+      })
+      .nullable(),
+  }),
   z.strictObject({
     ok: z.literal(true),
     resources: z.array(EvidenceResourceUsageSchema).max(3),

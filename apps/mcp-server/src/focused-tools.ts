@@ -50,6 +50,7 @@ export const FOCUSED_TOOLS = [
     name: "simulation_results",
     source: "simulation",
     operations: [
+      "record",
       "catalog",
       "history",
       "history-usage",

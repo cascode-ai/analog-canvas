@@ -154,6 +154,12 @@ it("requires no spending grant for static authoring help without relaxing run ac
   expect(scopes({ operation: "catalog", runId: "r" })).toEqual([
     "simulation.run",
   ]);
+  expect(scopes({ operation: "record", runId: "r" })).toEqual([
+    "simulation.run",
+  ]);
+  expect(
+    scopes({ operation: "record", runId: "r", format: "run.json" }),
+  ).toEqual(["simulation.run"]);
   expect(scopes({ operation: "history-usage" })).toEqual(["simulation.run"]);
   expect(scopes({ operation: "history-delete", runId: "r" })).toEqual([
     "simulation.run",

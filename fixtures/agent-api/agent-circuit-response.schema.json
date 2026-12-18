@@ -226,6 +226,7 @@
                           "run",
                           "start",
                           "read",
+                          "record",
                           "catalog",
                           "history",
                           "history-usage",

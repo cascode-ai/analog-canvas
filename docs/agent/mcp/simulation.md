@@ -74,9 +74,12 @@ did not change. For styling, edit and rerun the local plot script.
 
 ## Results
 
-A finished batch can contain failed analyses. Check each item and read its
-run for fresh input status. Use a fresh `read` for evaluation, including after a
-replayed start or a late cancel. Only evaluated criteria on unchanged inputs
+For each terminal Run, call `simulation_results` with
+`request:{operation:"record",runId}` for the frozen inputs, settings, observations,
+verdicts and files. See [Read a Run](../simulation-result-handoff.md#read-a-run)
+for examples, omissions and the captured-only JSON export.
+A finished batch can contain failed analyses. Check each Run with a fresh
+request, including after a replayed start or a late cancel. Only evaluated criteria on unchanged inputs
 and complete evidence support a pass. Missing signals and unruled measurements
 remain unqualified.
 
