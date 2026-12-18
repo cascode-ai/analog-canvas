@@ -43,13 +43,19 @@ export function ProductNavigation({
           </a>
         ))}
 
-        <a
-          href={SITE_REPOSITORY_URL + "#readme"}
-          target="_blank"
-          rel="noreferrer"
-        >
-          About Analog Canvas
-        </a>
+        {[
+          ["#contributing", "Contribute on GitHub"],
+          ["#readme", "About Analog Canvas"],
+        ].map(([fragment, label]) => (
+          <a
+            key={fragment}
+            href={SITE_REPOSITORY_URL + fragment}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {label}
+          </a>
+        ))}
       </nav>
       <nav className="product-routes" aria-label="Workspace">
         <a

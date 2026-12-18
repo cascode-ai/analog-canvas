@@ -134,6 +134,12 @@ test("compacts the editor header at half width and keeps the account role in its
   );
   await brand.click();
   await expect(
+    page.getByRole("link", { name: "Contribute on GitHub", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "https://github.com/cascode-ai/analog-canvas#contributing",
+  );
+  await expect(
     page.getByRole("link", { name: "Watch the film", exact: true }),
   ).toHaveAttribute("href", "/film");
   await page.keyboard.press("Escape");
