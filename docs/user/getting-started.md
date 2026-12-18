@@ -1,5 +1,12 @@
 # Getting Started
 
+Choose **New** on the Gallery homepage for a [quick tour](https://analog-canvas.tokenzhang.com/new).
+Skip to **Reference designs** to download the SKY130 5T OTA at 1 or 2 pF
+or the Miller OTA with the [same AC Testbench](../../netlists/sky130-miller-ota/README.md).
+Open a Project in a new editor tab and run **AC response (TT)** to compare
+the gain at 1 kHz and the first falling 0 dB crossing.
+The Agent replay and sample Gallery discussion never connect or publish.
+
 ## Run from source
 
 ```powershell
@@ -24,7 +31,7 @@ To draw and export from a script, with no browser, use the
 ## The editor
 
 The header has **File**, **Edit** and **Circuit** menus and the **Agent** and
-**Publish** actions; a circuit's Testbench and Specs sit beside its netlist
+**Share to Gallery** actions. A circuit's Testbench and Specs sit beside its netlist
 ([Testbench and simulation](analog-simulation.md)). **File** holds Project
 Info (the circuit's name, description and reference picture, in a floating
 window the status bar also opens) and the file commands; **New Project** replaces the current tab's

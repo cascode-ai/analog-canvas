@@ -14,7 +14,11 @@ export default function LocalExamplesPage({
   const tiles = useMemo(loadBundledGalleryTiles, []);
   return (
     <main className="gallery-shell" data-testid="local-examples-page">
-      <GalleryChrome subtitle="Built-in examples" visitStats={visitStats} />
+      <GalleryChrome
+        showTour
+        subtitle="Built-in examples"
+        visitStats={visitStats}
+      />
       <div className="gallery-main">
         <section className="gallery-wall">
           <Masonry

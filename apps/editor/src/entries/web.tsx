@@ -325,6 +325,10 @@ export function mountWebEditor() {
     ),
   );
 
+  const QuickTour = lazy(
+    guardedRouteChunk(() => import("../features/quick-tour/quick-tour")),
+  );
+
   const FilmPage = lazy(
     guardedRouteChunk(() =>
       import("../components/film-page").then((module) => ({
@@ -504,6 +508,17 @@ export function mountWebEditor() {
           fallback={<div className="analytics-loading">Loading review…</div>}
         >
           <ReviewPage visitStats={stats} />
+        </Suspense>
+      );
+    }
+    if (/^\/new\/?$/.test(path)) {
+      return (
+        <Suspense
+          fallback={
+            <div className="analytics-loading">Loading quick tour…</div>
+          }
+        >
+          <QuickTour />
         </Suspense>
       );
     }

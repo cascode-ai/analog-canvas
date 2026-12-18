@@ -24,6 +24,8 @@ it("names every page the app serves, and nothing else (#2159)", () => {
     "/datasets",
     "/review",
     "/film",
+    "/new",
+    "/new/",
     "/plugins",
     "/plugins/",
   ])

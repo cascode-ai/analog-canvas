@@ -1,7 +1,92 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
-import { chooseComponent } from "./editor-fixtures.js";
+import { chooseComponent, openProjectFile } from "./editor-fixtures.js";
 import { sessionUser, signIn } from "./gallery-fixtures.js";
+
+test("opens the quick tour from New, navigates actions and resumes after skipping", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("link", { name: "New", exact: true }).click();
+  await expect(page).toHaveURL(/\/new$/);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Play").click();
+  await button("Pause").click();
+  await page.getByRole("button", { name: /2 Agent/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Use your local Agent." }),
+  ).toBeVisible();
+  await button("Next action").click();
+  await expect(page.getByText("Edit the load")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  for (const name of [
+    "Reference designs",
+    "Agent setup",
+    "Ask the community",
+  ]) {
+    await button(name).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await button("Skip tour").click();
+  await page.getByRole("button", { name: /Resume/ }).click();
+  await expect(page.getByText("Edit the load")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await page.getByRole("button", { name: /3 Share/ }).click();
+  await button("Finish tour").click();
+  await expect(
+    page.getByRole("link", { name: /Start designing/ }),
+  ).toHaveAttribute("href", "/editor");
+});
+
+test("reopens the quick tour Projects and compares the same loads in the table and SVG", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/new?chapter=2&paused=1");
+  await page.getByRole("button", { name: "View runs" }).click();
+  const dialog = page.getByRole("dialog");
+  const readings = [
+    "41.5925 dB",
+    "36.4209 MHz",
+    "41.5924 dB",
+    "20.2812 MHz",
+    "70.1984 dB",
+    "30.9188 MHz",
+  ];
+  for (const reading of readings)
+    await expect(dialog.getByRole("cell", { name: reading })).toBeVisible();
+  const chart = page.waitForEvent("download");
+  await dialog.getByRole("link", { name: /Download AC plot/ }).click();
+  const svg = await readFile(await (await chart).path(), "utf8");
+  for (const reading of readings.slice(0, 4)) expect(svg).toContain(reading);
+  await dialog.getByRole("button", { name: "Get projects" }).click();
+  const editor = await context.newPage();
+  await editor.goto("/editor");
+  for (const name of ["5T OTA · 1 pF", "5T OTA · 2 pF", "Miller OTA · 1 pF"]) {
+    const download = page.waitForEvent("download");
+    await dialog.getByRole("link", { name: new RegExp(name) }).click();
+    const file = await download;
+    await openProjectFile(
+      editor,
+      await readFile(await file.path()),
+      file.suggestedFilename(),
+    );
+    await expect(
+      editor
+        .getByRole("tab", { selected: true })
+        .filter({ hasText: name })
+        .first(),
+    ).toBeVisible();
+  }
+});
 
 /** Each element's left, right and top edge in the viewport. */
 const edges = (elements: Element[]) =>

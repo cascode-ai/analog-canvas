@@ -1992,6 +1992,8 @@ test("opens the exact saved OTA test from the inline measurement by keyboard", a
   }
   await page.setViewportSize({ width: 1280, height: 850 });
   await card.getByRole("link", { name: "Open this test" }).press("Enter");
+  // The cold Editor navigation and opening the selected test are separate waits.
+  await awaitEditorReady(page);
   await expect(page.getByTitle("Run AC response (TT) / run.cir")).toBeVisible();
 });
 test.describe("simulation card copy", () => {
