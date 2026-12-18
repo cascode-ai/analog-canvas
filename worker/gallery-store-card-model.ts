@@ -91,6 +91,16 @@ export function installGalleryCardModels(sql: SqlStorage): void {
       new Date().toISOString(),
     );
   }
+  if (
+    sql
+      .exec(
+        "INSERT INTO data_migrations(id,applied_at) VALUES ('2026-12-18-author-subject',?) ON CONFLICT(id) DO NOTHING RETURNING id",
+        new Date().toISOString(),
+      )
+      .toArray().length &&
+    installed
+  )
+    repairAuthorCards(sql);
   for (const [name, event, guard] of [
     ["insert", "INSERT", ""],
     [
@@ -122,6 +132,55 @@ export function installGalleryCardModels(sql: SqlStorage): void {
     BEGIN
       UPDATE gallery_card_summaries SET evidence_digest=NULL WHERE id=NEW.id;
     END`);
+}
+
+function recheckAuthorProof(
+  row: { name: string; description: string },
+  proof: unknown,
+) {
+  return checkedGalleryCard(
+    {
+      publication: row.name,
+      description: row.description.slice(0, GALLERY_MAX_DESCRIPTION_LENGTH),
+      structured: [],
+    },
+    proof,
+  );
+}
+
+/** Rebuild only affected display projections. Keep the original proof for replay and recovery. */
+function repairAuthorCards(sql: SqlStorage) {
+  let cursor = "";
+  for (;;) {
+    const rows = sql
+      .exec<{
+        id: string;
+        name: string;
+        description: string;
+        proof: string;
+        count: number;
+      }>(
+        `SELECT m.id,e.name,e.description,m.proof,json_array_length(m.card,'$.metrics') AS count
+       FROM gallery_card_summaries m JOIN gallery_entries e ON e.id=m.id
+       WHERE m.id>? AND m.ready_at IS NULL AND e.status='public' AND json_valid(m.proof)
+         AND json_extract(m.card,'$.source')='author' AND json_array_length(m.card,'$.metrics')>0
+       ORDER BY m.id LIMIT 64`,
+        cursor,
+      )
+      .toArray();
+    if (!rows.length) return;
+    for (const row of rows) {
+      cursor = row.id;
+      const checked = recheckAuthorProof(row, JSON.parse(row.proof));
+      if (checked && checked.proof.readings.length < row.count) {
+        sql.exec(
+          "UPDATE gallery_card_summaries SET card=? WHERE id=?",
+          checked.card ? JSON.stringify(checked.card) : null,
+          row.id,
+        );
+      }
+    }
+  }
 }
 
 /** Restore the local projection after a replica replaces the publication in its transaction. */
@@ -252,8 +311,13 @@ export function savedGalleryCardAnswer(
   digest: string,
 ): Response {
   const saved = sql
-    .exec<{ evidence_digest: string | null; proof: string | null }>(
-      `SELECT m.evidence_digest,m.proof FROM gallery_card_summaries m
+    .exec<{
+      evidence_digest: string | null;
+      proof: string | null;
+      name: string;
+      description: string;
+    }>(
+      `SELECT m.evidence_digest,m.proof,e.name,e.description FROM gallery_card_summaries m
       JOIN gallery_entries e ON e.id=m.id
       WHERE m.id=? AND m.ready_at IS NULL AND e.status='public'`,
       id,
@@ -266,14 +330,23 @@ export function savedGalleryCardAnswer(
   const proof: unknown = JSON.parse(saved.proof);
   if (!isRecord(proof) || !Array.isArray(proof.readings))
     return new Response(null, { status: 404 });
+  // A peer must not import an attribution removed from the local projection.
+  if (
+    proof.readings.some(
+      (item: unknown) => isRecord(item) && item.source === "author",
+    )
+  ) {
+    const checked = recheckAuthorProof(saved, proof);
+    return checked
+      ? Response.json(checked.proof)
+      : new Response(null, { status: 404 });
+  }
   return Response.json({
     readings: proof.readings.flatMap<Record<string, unknown>>((reading) => {
       if (!isRecord(reading)) return [];
       if (reading.source === "measured" || reading.source === "target")
         return [{ source: "structured", id: reading.id }];
-      if (reading.source !== "author") return [];
-      const { label, value, unit, quote, conditions } = reading;
-      return [{ source: "author", label, value, unit, quote, conditions }];
+      return [];
     }),
     process: proof.process,
     feature: proof.feature,
