@@ -63,10 +63,12 @@ export function GallerySidebarScrollArea({
     const aside = asideRef.current;
     const shell = aside?.closest<HTMLElement>(".gallery-shell");
     if (!track || !aside || !shell) return;
+    const header = shell.querySelector<HTMLElement>(".gallery-chrome");
     let lastHeight: number | null = null;
     const clear = () => {
       if (lastHeight === null) return;
       aside.style.removeProperty("--gallery-sidebar-max-height");
+      aside.style.removeProperty("--gallery-header-height");
       lastHeight = null;
     };
     const update = () => {
@@ -78,10 +80,20 @@ export function GallerySidebarScrollArea({
       const trackRect = track.getBoundingClientRect();
       if (trackRect.height <= 0 || shell.clientHeight <= 0) return;
       const shellRect = shell.getBoundingClientRect();
+      const stickyTopOffset =
+        header?.offsetHeight ?? Number.parseFloat(style.top);
+      if (
+        aside.style.getPropertyValue("--gallery-header-height") !==
+        `${stickyTopOffset}px`
+      )
+        aside.style.setProperty(
+          "--gallery-header-height",
+          `${stickyTopOffset}px`,
+        );
       const nextHeight = stickySidebarMaxHeight({
         shellTop: shellRect.top + shell.clientTop,
         shellClientHeight: shell.clientHeight,
-        stickyTopOffset: Number.parseFloat(style.top) || 0,
+        stickyTopOffset,
         trackTop: trackRect.top,
         trackBottom: trackRect.bottom,
       });

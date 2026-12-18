@@ -361,7 +361,7 @@ test("Project Info branches a public revision into an independent editable publi
     dialog.getByRole("checkbox", { name: "Credit Gallery sources" }),
   ).toBeChecked();
   const posted = page.waitForRequest("**/api/gallery/submissions/commit");
-  await dialog.getByRole("button", { name: "Publish as Open Circuit" }).click();
+  await dialog.getByRole("button", { name: "Publish to Gallery" }).click();
   const body = (await posted).postDataJSON();
   expect(body.sourceReceipts).toEqual(["branch-copy"]);
   expect(parseProject(body.projectText).id).not.toBe(

@@ -27,6 +27,8 @@ import {
 import { galleryFocusEntryId } from "../gallery-focus";
 import { isRequestFailure } from "../request-failure";
 import "../styles.css";
+
+import { discordInviteUrl } from "../components/product-navigation";
 import { hasAgentSessionRecovery } from "../agent/session-recovery-presence";
 
 import type { WebEditorApp } from "./web-editor";
@@ -414,11 +416,7 @@ export function mountWebEditor() {
           ) : (
             <GalleryFeed
               visitStats={stats}
-              discordInviteCode={
-                document.querySelector<HTMLMetaElement>(
-                  'meta[name="canvas-discord-invite"]',
-                )?.content
-              }
+              discordInvite={discordInviteUrl()}
               filingNumber={
                 document.querySelector<HTMLMetaElement>(
                   'meta[name="canvas-icp-filing"]',

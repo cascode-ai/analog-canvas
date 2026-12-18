@@ -824,6 +824,9 @@ test("both Discord links open the approved invite in a new tab and keep the Gall
   page,
   context,
 }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("icm.navigation.seen", "1"),
+  );
   await mockProviders(page, ALL_PROVIDERS);
   await signIn(page, null);
   await mockGallery(page, [ENTRY]);
@@ -852,15 +855,20 @@ test("both Discord links open the approved invite in a new tab and keep the Gall
     await expect(page.getByTestId(`gallery-tile-${ENTRY.id}`)).toBeVisible();
   }
   await page.getByTestId("gallery-view-shelf").click();
-  await expect(discord).toHaveCount(0);
+  await expect(discord).toBeVisible();
   await page.goto("/mine");
-  await expect(page.getByTestId("gallery-repository-link")).toBeVisible();
-  await expect(discord).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "GitHub repository", exact: true }),
+  ).toBeVisible();
+  await expect(discord).toHaveAttribute("href", discordInvite);
 });
 
 test("the first desktop visit offers a Discord question once, even if ignored", async ({
   page,
 }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("icm.navigation.seen", "1"),
+  );
   await mockGallery(page, [ENTRY]);
   await page.setViewportSize({ width: 1024, height: 720 });
   await page.goto("/");
@@ -886,6 +894,9 @@ test("the first desktop visit offers a Discord question once, even if ignored", 
 test("dismissing the Discord question by keyboard returns focus to the permanent link", async ({
   page,
 }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("icm.navigation.seen", "1"),
+  );
   await mockGallery(page, [ENTRY]);
   await page.goto("/");
   const ask = page.getByRole("link", { name: /Ask in #circuits/ });
@@ -928,6 +939,16 @@ test.describe("Discord on a phone", () => {
       );
     }
 
+    await page.keyboard.press("Escape");
+    await page.getByTestId("gallery-editor-switch").click();
+    await expect(page.getByTestId("phone-editor-notice")).toBeVisible();
+    await expect(page.getByText("Editor", { exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await page.getByTestId("header-gallery-link").click();
+    await expect(page.getByTestId("gallery-view-gallery")).toBeVisible();
+
     await signIn(
       page,
       sessionUser({
@@ -938,10 +959,10 @@ test.describe("Discord on a phone", () => {
     await expect(page.getByTestId("account-switch-back")).toBeInViewport({
       ratio: 1,
     });
+    await expect(page.getByTestId("gallery-editor-switch")).toBeInViewport({
+      ratio: 1,
+    });
     await expect(discord).toBeInViewport({ ratio: 1 });
-    const film = (await page.getByTestId("gallery-film-link").boundingBox())!;
-    const account = (await page.getByTestId("account-name").boundingBox())!;
-    expect(film.x + film.width).toBeLessThanOrEqual(account.x);
   });
 });
 
@@ -963,15 +984,17 @@ test("Discord leaves the brand clear of Editor beside a wide switch-back name", 
     page.getByRole("link", { name: "Discord", exact: true }),
   ).toBeInViewport({ ratio: 1 });
   const mark = (await page
-    .locator(".gallery-home-link .app-brand-mark")
+    .locator(".product-brand .app-brand-mark")
     .boundingBox())!;
   const editor = (await page
     .getByTestId("gallery-editor-switch")
     .boundingBox())!;
   expect(mark.x + mark.width).toBeLessThanOrEqual(editor.x);
-  const film = (await page.getByTestId("gallery-film-link").boundingBox())!;
+  const share = (await page
+    .getByRole("button", { name: "Share to Gallery", exact: true })
+    .boundingBox())!;
   const account = (await page.getByTestId("account-name").boundingBox())!;
-  expect(film.x + film.width).toBeLessThanOrEqual(account.x);
+  expect(share.x + share.width).toBeLessThanOrEqual(account.x);
 });
 
 test("the account chip sits on the header line, ellipsizes a long name, and the credit never runs under it", async ({
@@ -1004,9 +1027,12 @@ test("the account chip sits on the header line, ellipsizes a long name, and the 
   });
   expect(Math.abs(centred)).toBeLessThanOrEqual(1);
 
-  const reportBug = page.getByTestId("gallery-report-bug");
+  const share = page.getByRole("button", {
+    name: "Share to Gallery",
+    exact: true,
+  });
   const chipBox = (await chip.boundingBox())!;
-  const buttonBox = (await reportBug.boundingBox())!;
+  const buttonBox = (await share.boundingBox())!;
   expect(
     Math.abs(
       chipBox.y + chipBox.height / 2 - (buttonBox.y + buttonBox.height / 2),
@@ -1379,7 +1405,9 @@ test("a member withdraws their own entry from its tile, then restores or deletes
 
   await page.goto("/mine");
   // The standard chrome is present, not a bare paragraph.
-  await expect(page.getByTestId("gallery-editor-link")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Analog Canvas menu" }),
+  ).toBeVisible();
   await expect(page.getByTestId("gallery-editor-switch")).toBeVisible();
   // A rejected circuit says why, and only the Owner can bring it back.
   await expect(page.getByTestId("mine-reason-mine-1")).toContainText(
@@ -1495,7 +1523,8 @@ test("a window back from its account and Privacy at plain /editor keeps its tabs
   await page.getByTestId("account-name").click();
   await expect(page.getByTestId("account-page")).toBeVisible();
   expect(context.pages()).toHaveLength(1);
-  await page.getByTestId("gallery-change-log-link").click();
+  await page.getByRole("button", { name: "Analog Canvas menu" }).click();
+  await page.getByRole("link", { name: "Changelog", exact: true }).click();
   // The account page has the same switch: leave only once Change log is open.
   await expect(page).toHaveURL(/\/changelog$/u);
   await page.getByTestId("gallery-editor-switch").click();

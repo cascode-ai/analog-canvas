@@ -400,3 +400,22 @@ test("paired MCP reads the Netlist panel's RNL export in both dialects", async (
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("Gallery Agent copies a public search and points to Editor setup", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  const agent = page.getByRole("button", { name: "Agent", exact: true });
+  await agent.click();
+  await page.getByRole("button", { name: "Copy example" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    "SKY130 OTAs",
+  );
+  await page.getByRole("link", { name: "Set up Agent in Editor" }).click();
+  await expect(page.getByTestId("open-agent")).toHaveAccessibleName("Agent");
+  await expect(page.getByTestId("agent-copy-instructions")).toHaveCount(0);
+  await page.getByTestId("open-agent").click();
+  await expect(page.getByTestId("agent-copy-instructions")).toBeVisible();
+});

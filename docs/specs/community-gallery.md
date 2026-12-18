@@ -119,11 +119,24 @@ restrictive CSP.
 
 ## Public surface
 
+### Web navigation
+
+- Analog Canvas opens resources. Gallery and Editor stay visible. Leaving the
+  Editor through Gallery uses the unsaved-work guard. Keep presenter credit,
+  Analytics and the circuit count's contributor controls outside the menu.
+- Gallery **Share to Gallery** offers contribution routes. Gallery Agent offers public
+  search examples and setup links. Neither grants access or publishes.
+- Editor **Share to Gallery** opens the publication dialog. **Publish to Gallery** and
+  **Update in Gallery** confirm the Open Circuit action above. Preserve the
+  separate correction flows. A public entry need not appear in Verified.
+
 ### Discord
 
-- With an invite code in the `canvas-discord-invite` meta tag, the public
-  wall alone shows a Discord link beside GitHub. It keeps its name on phones.
-- On the first visit per browser with an invite configured, a desktop with
+- With an invite code in the `canvas-discord-invite` meta tag, the Web header
+  shows Discord alongside GitHub and the issue and email report links.
+- Show a dismissible navigation tip on the first Gallery wall visit. Defer
+  the Discord invitation while it is visible.
+  On the first eligible visit per browser with an invite, a desktop with
   room between the tabs and order controls also shows a dismissible question.
   It scrolls away with the tabs. Its link and the header link open the same
   invite in a new tab. Phones, return visits and browsers without usable

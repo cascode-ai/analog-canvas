@@ -132,7 +132,7 @@ function countAttentionKinds(
  * worker), so the landing page is never blank.
  */
 interface GalleryFeedProps {
-  discordInviteCode?: string | undefined;
+  discordInvite?: string | null;
   visitStats?: { pv: number; uv: number } | null | undefined;
   preload?: GalleryLandingPreload | undefined;
   filingNumber?: string | undefined;
@@ -165,7 +165,7 @@ export function GalleryFeed(props: GalleryFeedProps) {
 }
 
 function GalleryWallView({
-  discordInviteCode,
+  discordInvite,
   visitStats,
   preload,
   filingNumber,
@@ -173,7 +173,7 @@ function GalleryWallView({
   const { filters, setFilters, updateFilters, serverSearch } =
     useGalleryFilters();
   const discord = useGalleryDiscord(
-    filters.view === "gallery" ? discordInviteCode : undefined,
+    filters.view === "gallery" ? discordInvite : null,
   );
   const {
     view,
@@ -602,9 +602,7 @@ function GalleryWallView({
       <GalleryChrome
         subtitle={view === "shelf" ? "My shelf" : undefined}
         visitStats={visitStats}
-      >
-        {discord?.link}
-      </GalleryChrome>
+      />
 
       <div className="gallery-view-tabs">
         <div
@@ -640,7 +638,7 @@ function GalleryWallView({
             </button>
           ))}
         </div>
-        {discord?.invitation}
+        {discord}
         {view === "gallery" ? (
           <GalleryOrderMenu order={order} onChoose={chooseOrder} />
         ) : null}

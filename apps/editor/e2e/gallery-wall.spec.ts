@@ -389,9 +389,8 @@ test("the feed scrolls inside its shell despite the locked app root", async ({
   await page.goto("/");
   await expect(page.getByTestId("gallery-tile-s-0")).toBeVisible();
 
-  // Narrowing the window only narrows: in a window this short the header,
-  // the tab row and the search keep their heights and places, each tab its
-  // one line, and the white search panel still meets the open tab.
+  // Credit and Analytics move below navigation. The rows below keep
+  // their relative geometry and the white search panel meets the open tab.
   const rows = () =>
     page.evaluate(() =>
       [
@@ -409,10 +408,40 @@ test("the feed scrolls inside its shell despite the locked app root", async ({
     );
   await page.setViewportSize({ width: 1200, height: 420 });
   const wide = await rows();
+  expect(wide[0]![1]).toBe(44);
   for (const width of [700, 621, 620, 480, 401]) {
     await page.setViewportSize({ width, height: 420 });
-    expect(await rows(), `at ${width}px`).toEqual(wide);
+    const [header, ...below] = await rows();
+    expect(header![0]).toBe(0);
+    expect(header![1]).toBeLessThanOrEqual(100);
+    for (const link of [
+      "gallery-report-bug",
+      "gallery-report-bug-email",
+      "gallery-repository-link",
+    ])
+      await expect(page.getByTestId(link)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("gallery-analytics")).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(page.getByRole("link", { name: "TokenZhang" })).toBeInViewport(
+      { ratio: 1 },
+    );
+    const delta = header![1]! - wide[0]![1]!;
+    expect(below, `at ${width}px`).toEqual(
+      wide.slice(1).map(([top, ...rest]) => [top! + delta, ...rest]),
+    );
   }
+  await page.setViewportSize({ width: 700, height: 420 });
+  await page.locator(".gallery-shell").evaluate((shell) => {
+    shell.scrollTop = 240;
+  });
+  const sidebar = page.getByTestId("gallery-tag-sidebar");
+  await expect
+    .poll(async () => (await sidebar.boundingBox())!.y)
+    .toBeGreaterThanOrEqual(
+      (await page.locator(".gallery-chrome").boundingBox())!.height,
+    );
+  await sidebar.locator("button:visible").first().click({ trial: true });
   await page.setViewportSize({ width: 520, height: 420 });
 
   const scrolled = await page.locator(".gallery-shell").evaluate((shell) => {
@@ -1081,15 +1110,8 @@ test("a gallery tile opens into itself, then its circuit in the editor", async (
   ).toBeVisible();
   await closeProjectInfo(page);
 
-  // The brand mark is the single way back; a second toolbar link said the
-  // same thing twice.
   await expect(page.getByTestId("toolbar-gallery-link")).toHaveCount(0);
-  await expect(page.locator(".gallery-home-link h1")).toHaveText(
-    "Analog Canvas",
-  );
-  const brandLink = page.locator(".gallery-home-link");
-  await expect(brandLink).toHaveAttribute("href", "/");
-  await brandLink.click();
+  await page.getByTestId("header-gallery-link").click();
   await expect(page.getByTestId("gallery-feed")).toBeVisible();
 });
 
@@ -3461,6 +3483,10 @@ test("returns to the same Gallery position before a held refresh, scoped to its 
     });
     const y = await shell.evaluate((el) => el.scrollTop);
     expect(y).toBeGreaterThan(200);
+    // The first-visit tip can disappear on return. The same card must
+    // remain at the same viewport position even when scrollTop changes.
+    const cardTop = () => card.evaluate((el) => el.getBoundingClientRect().top);
+    const before = await cardTop();
     held = new Promise((resolve) => {
       release = resolve;
     });
@@ -3499,9 +3525,7 @@ test("returns to the same Gallery position before a held refresh, scoped to its 
         await expect(card).toHaveCount(0);
       } else {
         await expect(card).toBeVisible();
-        await expect
-          .poll(() => shell.evaluate((el) => el.scrollTop))
-          .toBeCloseTo(y, 0);
+        await expect.poll(cardTop).toBeCloseTo(before, 0);
       }
     } finally {
       failRefresh = leaving === "shelf";
@@ -3655,4 +3679,36 @@ test("Cite names the inspected revision and rechecks access on download", async 
   await expect(
     page.getByRole("button", { name: "Download Project" }),
   ).toHaveCount(0);
+});
+test("brand discovery keeps the wall open and Share only offers routes", async ({
+  page,
+}) => {
+  await mockGallery(page, [ENTRY]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const brand = page.getByRole("button", { name: "Analog Canvas menu" });
+  await expect(brand).toBeVisible({ timeout: 2000 });
+  await page.getByRole("button", { name: "Dismiss navigation tip" }).click();
+  await page.reload();
+  await expect(brand).toBeVisible();
+  await expect(page.getByText(/Plugins and Changelog are under/)).toHaveCount(
+    0,
+  );
+  await brand.press("Enter");
+  await expect(
+    page.getByRole("link", { name: "Plugins", exact: true }),
+  ).toHaveAttribute("href", "/plugins");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Plugins", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(brand).toBeFocused();
+  await page
+    .getByRole("button", { name: "Share to Gallery", exact: true })
+    .click();
+  const guide = page.getByRole("group", { name: "Share and contribute" });
+  for (const href of ["/editor", "/?view=shelf", "/review"])
+    await expect(guide.locator(`a[href="${href}"]`)).toBeVisible();
+  await expect(page).toHaveURL("/");
 });

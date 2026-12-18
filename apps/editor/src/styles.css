@@ -231,13 +231,6 @@ body {
   padding: 0;
 }
 
-/* The wordmark is the product's name in both views and always shows in full;
-   only the variable-length project/document line yields to a narrow editor
-   chrome. */
-.app-chrome-main .app-brand-copy {
-  max-width: min(12rem, 24vw);
-}
-
 .app-brand-mark {
   width: 22px;
   height: 22px;
@@ -247,9 +240,15 @@ body {
   box-shadow: none;
 }
 
-/* The wordmark is the shared two-way gallery/editor switch. Keep this beside
-   the shared brand primitives: both route bundles render it, and an inline
-   anchor would collapse the otherwise empty brand mark. */
+.app-chrome-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--icm-space-2);
+  margin-left: auto;
+}
+
+/* Offline preview wordmark. */
 .gallery-home-link {
   display: inline-flex;
   align-items: center;
@@ -259,74 +258,13 @@ body {
   text-decoration: none;
 }
 
-.gallery-home-link:hover h1 {
-  color: var(--icm-accent);
-}
-
-.app-brand-copy {
-  min-width: 0;
-  overflow: hidden;
-}
-
-.gallery-home-link h1,
-.app-brand-copy p {
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .gallery-home-link h1 {
+  margin: 0;
+  white-space: nowrap;
   font-size: var(--icm-font-lg);
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: var(--icm-line-tight);
-}
-
-.app-brand-copy p {
-  color: var(--icm-text-muted);
-  font-size: var(--icm-font-xs);
-  line-height: var(--icm-line-tight);
-}
-
-/* The menubar yields before the right-hand chrome does: at narrow widths it
-   scrolls its own row rather than pushing compact support links off-screen. */
-.app-command-surface {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0;
-  min-width: 0;
-  margin-right: auto;
-  overflow: visible;
-}
-
-@media (max-width: 900px) {
-  .app-command-surface {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  /* Scrolling the menubar clips its own dropdowns, which left File and Edit
-     unopenable on a half-screen window. Stop clipping while a menu is open,
-     the same way a toolbar row does. */
-  .app-command-surface:has(.command-menu[open]) {
-    overflow: visible;
-  }
-
-  .app-command-surface::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-.app-chrome-actions {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--icm-space-2);
-  margin-left: auto;
 }
 
 .app-repository-link {
@@ -350,7 +288,8 @@ body {
 }
 
 /* One public support path across Gallery, Editor, Analytics, and crash UI. */
-.bug-report-link {
+.bug-report-link,
+.bug-report-email {
   box-sizing: border-box;
   display: inline-flex;
   flex: 0 0 auto;
@@ -370,7 +309,8 @@ body {
   white-space: nowrap;
 }
 
-.bug-report-link:hover {
+.bug-report-link:hover,
+.bug-report-email:hover {
   border-color: var(--icm-border-hover);
   color: var(--icm-text);
   background: var(--icm-surface-hover);
@@ -378,23 +318,8 @@ body {
 
 /* The way to report without a GitHub account: an email, icon only. */
 .bug-report-email {
-  box-sizing: border-box;
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
   width: var(--icm-control-h);
-  height: var(--icm-control-h);
-  border: 1px solid var(--icm-border);
-  border-radius: var(--icm-radius-sm);
-  color: var(--icm-text-muted);
-  background: transparent;
-}
-
-.bug-report-email:hover {
-  border-color: var(--icm-border-hover);
-  color: var(--icm-text);
-  background: var(--icm-surface-hover);
+  padding: 0;
 }
 
 .bug-report-email svg {
@@ -426,35 +351,6 @@ body {
   align-items: center;
   gap: var(--icm-space-1);
   white-space: nowrap;
-}
-
-/* The gallery header's middle takes the room left between the brand and the
-   actions and centres in it. Floating over the header's centre instead, it
-   ran under a signed-in account chip at every width from half screen to
-   about 1300px. In the row it cannot; whatever does not fit wraps onto a
-   second line the band clips, so the count, then the credit, drops out whole
-   instead of being covered or cut mid-number. */
-.gallery-credit-group {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  align-content: flex-start;
-  justify-content: center;
-  height: var(--icm-control-h);
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-/* A first line that is never empty, so the credit, too, can wrap away. */
-.gallery-credit-group::before {
-  content: "";
-  height: var(--icm-control-h);
-}
-
-.gallery-credit-group > * + * {
-  margin-left: var(--icm-space-3);
 }
 
 /* One line, even if long: "Presented by [Z] TokenZhang" never wraps. */
@@ -502,103 +398,10 @@ body {
 }
 
 @media (max-width: 900px) {
-  .gallery-chrome .gallery-home-link h1 {
-    display: none;
-  }
-
-  .gallery-chrome .app-brand {
-    min-width: 0;
-  }
-
   .tokenzhang-link-label {
     display: none;
   }
-
-  /* Narrow windows keep the verb; the tooltip still says where. */
-  .publish-label-long {
-    display: none;
-  }
-
-  .app-chrome-actions .bug-report-label {
-    display: none;
-  }
-
-  .app-chrome-actions .bug-report-link {
-    width: var(--icm-control-h);
-    padding: 0;
-  }
 }
-
-/* The gallery header centers credit plus analytics as one unit. A signed-in
-   account chip makes the right side wide, so text yields progressively before
-   the whole centered group does. */
-@media (max-width: 1400px) {
-  .gallery-chrome .tokenzhang-credit-kicker {
-    display: none;
-  }
-}
-
-@media (max-width: 1180px) {
-  .gallery-chrome .tokenzhang-link-label {
-    display: none;
-  }
-}
-
-@media (max-width: 860px) {
-  .gallery-credit-group {
-    display: none;
-  }
-}
-
-/* Below the credit group's exit the actions still crowd the brand: the
-   subtitle yields (the tab bar right underneath names the page), the bug
-   link goes icon-only, and the account chip tightens. */
-@media (max-width: 900px) {
-  .gallery-chrome .app-brand-copy {
-    display: none;
-  }
-
-  .gallery-actions .bug-report-label {
-    display: none;
-  }
-
-  .gallery-actions .bug-report-link {
-    width: var(--icm-control-h);
-    padding: 0;
-  }
-
-  .gallery-actions .account-name {
-    /* Wide enough for an ordinary two-part display name beside its round
-       mark; the header still holds one row at this width. Anything longer
-       ellipsizes, which only works because the chip stays out of the row's
-       shared flex rule. */
-    max-width: 11.75rem;
-  }
-}
-
-/* Narrower still the header keeps one row by dropping what it repeats; that
-   rule sits in gallery.css, after the base it overrides. */
-
-/* Visitor analytics entry (compact, does not crowd menubar commands). */
-.analytics-link {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.3rem;
-  color: var(--icm-text-muted);
-  font-size: var(--icm-font-xs);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--icm-line-tight);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.analytics-link:hover {
-  color: var(--icm-accent);
-  text-decoration: underline;
-  text-underline-offset: 0.15rem;
-}
-
 .analytics-loading {
   display: grid;
   min-height: 100vh;

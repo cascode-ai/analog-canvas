@@ -232,7 +232,7 @@ describe("editor shell", () => {
     expect(markup).not.toContain("Up to caller");
   });
 
-  it("links GitHub and the change log directly without a Help surface", () => {
+  it("keeps the presenter, change log and hints beside the product menu", () => {
     const project = createEmptyProject("resource-links", "Resource Links");
     const markup = renderToStaticMarkup(
       <App services={services} project={project} />,
@@ -241,20 +241,9 @@ describe("editor shell", () => {
     expect(markup).not.toContain(">About</button>");
     expect(markup).not.toContain(">Help</button>");
     expect(markup).not.toContain('id="editor-help-dialog"');
-    expect(markup).toContain('data-testid="editor-report-bug"');
-    expect(markup).toContain("Report bug");
-    expect(markup).toContain('data-testid="editor-repository-link"');
-    // GitHub and the credit stay in view in the header.
-    expect(markup).toContain('aria-label="GitHub repository"');
+    expect(markup).toContain('aria-label="Analog Canvas menu"');
     expect(markup).toContain('class="tokenzhang-credit"');
     expect(markup).not.toContain('data-testid="app-more-menu"');
-    expect(markup).toContain(
-      'href="https://github.com/cascode-ai/analog-canvas"',
-    );
-    // The repository opens beside the drawing, never in its place.
-    expect(
-      /<a[^>]*data-testid="editor-repository-link"[^>]*>/u.exec(markup)?.[0],
-    ).toContain('target="_blank"');
     expect(markup).toContain('data-testid="statusbar-change-log"');
     expect(markup).toContain('href="/changelog"');
     expect(markup).toContain('data-testid="statusbar-shortcut-hints"');
@@ -264,18 +253,11 @@ describe("editor shell", () => {
     expect(markup).toContain("Presented by");
     expect(markup).toContain('href="https://tokenzhang.com"');
     expect(markup).toContain('src="/tokenzhang-favicon.png"');
-    const header = markup.slice(0, markup.indexOf("</header>"));
-    expect(header).toContain('data-testid="editor-repository-link"');
-    const repositoryLink = markup.indexOf(
-      'data-testid="editor-repository-link"',
-    );
-    const ownerLink = markup.indexOf('href="https://tokenzhang.com"');
-    expect(ownerLink).toBeGreaterThan(repositoryLink);
     expect(markup).not.toContain('role="dialog"');
     // Agent connects directly from the command row; no one-item menu or
     // connection panel appears before the user clicks it.
     expect(markup).toContain('data-testid="open-agent" title="Connect Agent"');
-    expect(markup).toContain('class="app-action-label">Agent</span>');
+    expect(markup).toContain('aria-label="Agent"');
     expect(markup).not.toContain("<summary>Agent</summary>");
     expect(markup).not.toContain('data-testid="connect-agent-panel"');
   });

@@ -70,7 +70,7 @@ export function PhoneEditorNotice({ visitStats }: { visitStats?: VisitStats }) {
   usePageTitle("Editor");
   return (
     <div className="review-shell">
-      <GalleryChrome subtitle="Editor" visitStats={visitStats} />
+      <GalleryChrome editorNotice subtitle="Editor" visitStats={visitStats} />
       <main className="phone-circuit" data-testid="phone-editor-notice">
         <h1>Drawing needs a computer or a tablet</h1>
         <p className="phone-circuit-description">

@@ -1,0 +1,121 @@
+.product-brand,
+.product-routes,
+.product-routes > *,
+.gallery-share,
+.gallery-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 600 13px system-ui;
+  white-space: nowrap;
+  text-decoration: none;
+  border-radius: 7px;
+  padding: 0 9px;
+  height: var(--icm-control-h);
+}
+.product-brand,
+.gallery-share,
+.gallery-agent {
+  cursor: pointer;
+}
+.product-brand {
+  padding: 0 3px;
+  font-size: 15px;
+}
+.product-routes {
+  border-left: 1px solid var(--icm-border);
+  border-radius: 0;
+  padding-right: 0;
+}
+.product-routes [aria-current],
+.product-brand:hover,
+.product-routes a:hover,
+.gallery-agent:hover,
+.product-panel a:hover {
+  color: var(--icm-accent);
+  background: var(--icm-accent-soft);
+}
+.product-panel {
+  inset: calc(var(--icm-menubar-h) + 2px) 8px auto auto;
+  margin: 0;
+  max-height: calc(100dvh - var(--icm-menubar-h) - 12px);
+  border: 1px solid var(--icm-border);
+  border-radius: 12px;
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  box-shadow: 0 10px 32px #18294026;
+}
+.product-menu {
+  left: 8px;
+  right: auto;
+  width: 235px;
+  padding: 7px;
+}
+.product-panel.product-menu a {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-decoration: none;
+  font: 500 13px system-ui;
+}
+:is(.product-panel a, .product-brand, .product-routes a):focus-visible {
+  outline: 2px solid var(--icm-accent);
+  outline-offset: 1px;
+}
+@media (max-width: 1240px) {
+  .product-brand strong {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .product-routes,
+  .product-routes > * {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+}
+.community-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.gallery-discord-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: var(--icm-control-h);
+  color: #444bc4;
+  font-size: var(--icm-font-md);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  padding: 0 11px 0 10px;
+  border-radius: 999px;
+  background: #eef0ff;
+}
+
+.gallery-discord-link:hover {
+  background: #e0e3ff;
+}
+
+@media (max-width: 1399px) {
+  .community-links :is(.bug-report-label, .gallery-discord-link span) {
+    display: none;
+  }
+  .community-links :is(.bug-report-link, .gallery-discord-link) {
+    padding: 0;
+    justify-content: center;
+    width: var(--icm-control-h);
+  }
+}

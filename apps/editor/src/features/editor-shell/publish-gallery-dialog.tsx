@@ -492,7 +492,7 @@ export function PublishGalleryDialog({
         data-testid="publish-gallery-dialog"
       >
         <header className="publish-gallery-header">
-          <h2 id="publish-gallery-title">Publish circuit</h2>
+          <h2 id="publish-gallery-title">Share to Gallery</h2>
           {!signedOut && (
             <button
               type="button"
@@ -1067,7 +1067,15 @@ export function PublishGalleryDialog({
               }
               onClick={() => void submit()}
             >
-              {busy ? "Publishing…" : dataset ? "Save dataset fix" : action}
+              {busy
+                ? "Publishing…"
+                : dataset
+                  ? "Save dataset fix"
+                  : fixing
+                    ? action
+                    : updating
+                      ? "Update in Gallery"
+                      : "Publish to Gallery"}
             </button>
           )}
         </div>
