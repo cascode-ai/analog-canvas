@@ -847,6 +847,19 @@ describe("newest-first gallery feed", () => {
     // A byline or a description alone.
     expect(names(await list("q=carol"))).toEqual(["Bandgap"]);
     expect(names(await list("q=miller"))).toEqual(["Three-stage loop"]);
+    expect(await list("q=stage&fields=tags")).toMatchObject({
+      entries: [{ name: "Folded cascode" }],
+      total: 1,
+    });
+    expect(await list("q=stage&fields=devices")).toMatchObject({
+      entries: [],
+      total: 0,
+      nextCursor: null,
+    });
+    expect(
+      (await route(env, new Request(ORIGIN + "/api/gallery?fields=unknown")))
+        .status,
+    ).toBe(400);
     // Contributors and pages describe the same answer.
     expect(stage.authors.map((author) => author.author).sort()).toEqual([
       "Alice",

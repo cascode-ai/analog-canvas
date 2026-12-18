@@ -42,6 +42,53 @@ export const GALLERY_FEEDBACK_FLAGS = [
 export const NetlistProcessSchema = z.enum(
   NETLIST_PROFILE_IDS.filter((id) => id !== "custom"),
 );
+export const AgentGallerySearch = z.strictObject({
+  query: z
+    .string()
+    .max(200)
+    .optional()
+    .describe("All words across public metadata. Example: sky130 OTA ac ugf"),
+  fields: z
+    .array(
+      z.enum([
+        "name",
+        "description",
+        "author",
+        "tags",
+        "process",
+        "devices",
+        "analyses",
+        "measurements",
+      ]),
+    )
+    .min(1)
+    .max(8)
+    .optional()
+    .describe(
+      "Restrict matching to these fields. Technical identifiers match on boundaries.",
+    ),
+  tier: z.enum(["verified", "netlist", "all", "auto"]).optional(),
+  order: z
+    .enum(["newest", "oldest", "parts", "fewest", "likes", "random"])
+    .optional(),
+  seed: z
+    .string()
+    .regex(/^[a-z0-9]{1,16}$/u)
+    .optional(),
+  source: z.string().min(1).max(80).optional(),
+  author: z.string().min(1).max(120).optional(),
+  ownerUserId: z.string().min(1).max(256).optional(),
+  ai: z.enum(["ai", "human", "dataset"]).optional(),
+  parts: z.array(z.string().min(1).max(32)).max(16).optional(),
+  subcomponents: z.enum(["only", "hide"]).optional(),
+  withoutReference: z.boolean().optional(),
+  liked: z.boolean().optional(),
+  attention: z.boolean().optional(),
+  attentionKind: z.string().max(120).optional(),
+  tags: z.array(z.string().min(1).max(32)).max(256).optional(),
+  netlistable: z.boolean().optional(),
+  sim: z.boolean().optional(),
+});
 const GalleryEntryStatusSchema = z.enum(["public", "rejected", "recycled"]);
 /**
  * A Gallery entry's fields an Agent may set, at the Gallery's own limits
@@ -173,6 +220,8 @@ export const AgentProjectResourceRequestSchema = z.discriminatedUnion(
     }),
     ProjectRequestBaseSchema.extend({
       operation: z.literal("list-gallery"),
+      ...AgentGallerySearch.shape,
+      includeDiscovery: z.boolean().optional(),
       includeSimulation: z.boolean().optional(),
       includeRights: z.boolean().optional(),
       cursor: z.string().min(1).max(2_048).optional(),
@@ -690,7 +739,16 @@ export const AgentProjectResourceResponseSchema = z.union([
   ProjectResponseBaseSchema.extend({
     operation: z.literal("list-gallery"),
     ok: z.literal(true),
-    entries: z.array(AgentGalleryEntrySummarySchema),
+    entries: z.array(
+      AgentGalleryEntrySummarySchema.extend({
+        process: z.array(z.string()).optional(),
+        devices: z.array(z.string()).optional(),
+        analyses: z.array(z.string()).optional(),
+        measurements: z.array(z.string()).optional(),
+        publicationRevision: z.number().int().optional(),
+        hasSimulationMaterials: z.boolean().optional(),
+      }),
+    ),
     nextCursor: z.string().nullable(),
     total: z.number().int().nonnegative().nullable(),
   }),

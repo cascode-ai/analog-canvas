@@ -62,7 +62,24 @@ export function installWallRevisions(sql: SqlStorage): void {
 export function retainWallOnReplica(
   sql: { exec<T>(query: string, ...args: unknown[]): { toArray(): T[] } },
   id: string,
+  incoming: Readonly<Record<string, string | number | null>>,
 ): (() => void) | undefined {
+  // A replicated replacement can retain membership only when its drawing
+  // and public test inputs match too. Restore the facts in this transaction.
+  const projection = sql
+    .exec<{ facts: string }>(
+      `SELECT d.facts FROM gallery_discovery d
+    JOIN gallery_entries e ON e.id=d.id WHERE d.id=? AND d.pending=0 AND e.project_text IS ?
+    AND e.public_simulation IS ? AND e.hidden_readings IS ?
+    AND (e.public_simulation IS NOT 1 OR (e.testbench_text IS ? AND e.simulation_check_json IS ?))`,
+      id,
+      incoming.project_text,
+      incoming.public_simulation ?? null,
+      incoming.hidden_readings ?? null,
+      incoming.testbench_text ?? null,
+      incoming.simulation_check_json ?? null,
+    )
+    .toArray()[0];
   const read = () =>
     sql
       .exec<Record<string, unknown> & { wall: number; search: number }>(
@@ -82,6 +99,12 @@ export function retainWallOnReplica(
     if (!after || Object.keys(inputs).some((key) => inputs[key] !== after[key]))
       return;
     sql.exec("UPDATE gallery_wall_revision SET revision=? WHERE id=1", wall);
+    if (!projection) return;
+    sql.exec(
+      "UPDATE gallery_discovery SET facts=?,pending=0 WHERE id=?",
+      projection.facts,
+      id,
+    );
     sql.exec(
       "UPDATE gallery_search_revision SET revision=? WHERE id=1",
       search,

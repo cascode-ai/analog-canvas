@@ -141,6 +141,7 @@
   "apps/editor/src/gallery-client.ts",
   "apps/editor/src/gallery-lineage.ts",
   "apps/editor/src/gallery-reader-scope.ts",
+  "apps/editor/src/gallery-revision.ts",
   "apps/editor/src/gallery-search.ts",
   "apps/editor/src/headless/artifacts.ts",
   "apps/editor/src/headless/grade.ts",

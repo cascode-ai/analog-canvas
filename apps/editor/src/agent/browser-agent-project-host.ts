@@ -1,9 +1,10 @@
-import { matchesGalleryRevision } from "../gallery-reader-scope";
+import { matchesGalleryRevision } from "../gallery-revision";
 import { cellReceipt, rememberCopy } from "../gallery-lineage";
 import { aiSeatCursor, readAiSeatCursor } from "../gallery-ai-seat-page";
 import {
   AGENT_API_VERSION,
   AgentGalleryEntryReadSchema,
+  AgentGallerySearch,
   AgentGalleryRevisionSchema,
   AgentGalleryEntrySummarySchema,
   base64EncodeBytes,
@@ -174,7 +175,18 @@ export class BrowserAgentProjectHost {
       );
     }
     if (request.operation === "list-gallery") {
-      if (request.scope === "ai-seats") return this.listAiSeatEntries(request);
+      const discovery =
+        request.includeDiscovery ||
+        Object.keys(AgentGallerySearch.shape).some((key) => key in request);
+      if (request.scope === "ai-seats")
+        return discovery
+          ? this.error(
+              request,
+              "GALLERY_PUBLIC_ONLY",
+              "Search is available on the public Gallery only",
+              "fix-input",
+            )
+          : this.listAiSeatEntries(request);
       if (request.status)
         return this.error(
           request,
@@ -183,6 +195,28 @@ export class BrowserAgentProjectHost {
           "fix-input",
         );
       const page = await loadGalleryFeed(this.options.fetch ?? fetch, {
+        ...(request.query ? { q: request.query } : {}),
+        ...(request.fields ? { fields: request.fields } : {}),
+        ...(request.tier ? { tier: request.tier } : {}),
+        ...(request.order ? { order: request.order } : {}),
+        ...(request.seed ? { seed: request.seed } : {}),
+        ...(request.source ? { source: request.source } : {}),
+        ...(request.author ? { author: request.author } : {}),
+        ...(request.tags ? { tags: request.tags } : {}),
+        ...(request.ownerUserId && { ownerUserId: request.ownerUserId }),
+        ...(request.ai && { ai: request.ai }),
+        ...(request.parts && { parts: request.parts }),
+        ...(request.subcomponents && { subcomponents: request.subcomponents }),
+        ...(request.withoutReference && { withoutReference: true }),
+        ...(request.liked && { liked: true }),
+        ...(request.attention && { attention: true }),
+        ...(request.attentionKind && { attentionKind: request.attentionKind }),
+        ...(request.netlistable === false
+          ? { withoutNetlist: true }
+          : request.netlistable
+            ? { netlistable: true }
+            : {}),
+        ...(request.sim ? { sim: true } : {}),
         ...(request.cursor ? { cursor: request.cursor } : {}),
         ...(request.limit === undefined ? {} : { limit: request.limit }),
       });
@@ -199,13 +233,26 @@ export class BrowserAgentProjectHost {
         requestId: request.requestId,
         operation: request.operation,
         ok: true,
-        entries: page.entries.map((entry) =>
-          this.gallerySummary(
+        entries: page.entries.map((entry) => ({
+          ...this.gallerySummary(
             entry,
             request.includeSimulation,
             request.includeRights,
           ),
-        ),
+          ...(discovery
+            ? {
+                revisionId: entry.revisionId,
+                ...(typeof entry.publicationRevision === "number"
+                  ? { publicationRevision: entry.publicationRevision }
+                  : {}),
+                hasSimulationMaterials: entry.hasSimulationMaterials,
+                process: entry.process,
+                devices: entry.devices,
+                analyses: entry.analyses,
+                measurements: entry.measurements,
+              }
+            : {}),
+        })),
         nextCursor: page.nextCursor,
         total: page.total,
       };

@@ -28,6 +28,8 @@ import {
   personEdits,
   type LiveAgentEditorOptions,
 } from "./live-agent-editor.test-support";
+import { validGalleryFields } from "../gallery-search";
+import { AgentGallerySearch } from "@icm/agent-adapter";
 import otaLibrary from "../../../../netlists/native-ota-library/legacy-source.icproj.json";
 import { dividerProjectText } from "../../../../worker/gallery-simulation-checks.test-support";
 import { AI_SEATS } from "../../../../worker/auth";
@@ -252,6 +254,92 @@ function galleryService(entries: Record<string, CircuitProject>) {
 }
 
 describe("MCP tools on the live editor", () => {
+  it("searches the public Gallery through the Agent before paging and reads the chosen revision", async () => {
+    const env = environment();
+    const cookie = await adminOf(env);
+    expect(
+      validGalleryFields(
+        AgentGallerySearch.shape.fields.unwrap().element.options,
+      ),
+    ).toBe(true);
+    const ids = [];
+    for (const name of ["First OTA", "Second OTA"]) {
+      ids.push(
+        await submitOne(env, name, {
+          cookie,
+          text: dividerProjectText(name, "vmid > 0.4"),
+          publicSimulation: true,
+        }),
+      );
+    }
+    await submitOne(env, "Third OTA", { cookie });
+    const editor = await connected({
+      projectHost: { fetch: editorFetchAs(env, cookie) },
+    });
+    const args = {
+      action: "list",
+      query: "OTA dc vmid",
+      parts: ["0-10"],
+      ai: "human",
+      subcomponents: "hide",
+      withoutReference: true,
+      fields: ["name", "analyses", "measurements"],
+      tier: "all",
+      order: "oldest",
+      limit: 1,
+    };
+    const web = await (
+      await editorFetchAs(
+        env,
+        cookie,
+      )(
+        "/api/gallery?q=OTA+dc+vmid&fields=name,analyses,measurements&tier=all&order=oldest&parts=0-10&ai=0&subcomponents=0&reference=0&limit=1",
+      )
+    ).json();
+    const first = await editor.tool("gallery_circuits", args);
+    expect(first.total).toBe(web.total);
+    expect(first.nextCursor).toBe(web.nextCursor);
+    expect(
+      (await editor.tool("gallery_circuits", { ...args, ai: "ai" })).total,
+    ).toBe(0);
+    expect(first).toMatchObject({
+      total: 2,
+      entries: [
+        {
+          id: ids[0],
+          analyses: ["dc"],
+          measurements: ["vmid"],
+          process: ["sky130"],
+          devices: ["resistor", "voltage-source"],
+        },
+      ],
+    });
+    const second = await editor.tool("gallery_circuits", {
+      ...args,
+      cursor: first.nextCursor,
+    });
+    expect(second).toMatchObject({
+      total: null,
+      nextCursor: null,
+      entries: [{ id: ids[1] }],
+    });
+    const read = await editor.tool("gallery_circuits", {
+      action: "read",
+      galleryEntryId: ids[0],
+      publicCard: true,
+      netlistFormat: null,
+    });
+    expect(first.entries[0].revisionId).toEqual(read.entry.revisionId);
+    expect(read.measurement.folderId).toBe("divider-dc");
+    expect(
+      await editor.tool("gallery_circuits", { ...args, fields: ["devices"] }),
+    ).toMatchObject({ total: 0, entries: [] });
+    expect(
+      (await editor.call("gallery_circuits", { ...args, fields: ["bogus"] }))
+        .isError,
+    ).toBe(true);
+  });
+
   it("reads only the cited Gallery revision and rechecks withdrawal on retry", async () => {
     const env = environment();
     const cookie = await adminOf(env);
