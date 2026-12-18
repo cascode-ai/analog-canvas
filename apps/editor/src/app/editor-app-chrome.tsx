@@ -1,17 +1,19 @@
 import {
+  ProductNavigation,
+  CommunityLinks,
+} from "../components/product-navigation";
+import {
   type ReactNode,
   type ComponentProps,
   type MouseEvent,
   useContext,
 } from "react";
 
-import { BugReportLink } from "../components/bug-report-link";
 import { ProjectMenu } from "./project-menu";
 import { AccountMenu, AccountStatePreload } from "../components/account";
 import { DrawingToolbar } from "../features/editor-shell/drawing-toolbar";
 import { EditorTestTelemetry } from "../features/editor-shell/editor-test-telemetry";
 import { FileCommandMenu } from "../features/editor-shell/file-command-menu";
-import { SITE_REPOSITORY_URL } from "../components/site-resource-links";
 import { ToolIcon } from "../features/editor-shell/tool-icon";
 import type { SelectionAlignmentMode } from "../features/selection/align-selection";
 import { dismissOpenCommandMenus } from "./editor-runtime-helpers";
@@ -159,65 +161,35 @@ export function EditorAppChrome({
     alignmentActions.length > 0;
   // A plain click leaves through the editor's own guard for unsaved work; a
   // modified click opens the Gallery in another tab as any link would.
-  const leaveThrough =
-    (leave: () => void) =>
-    (event: MouseEvent<HTMLAnchorElement>): void => {
-      if (
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      ) {
-        return;
-      }
-      event.preventDefault();
-      if (communityEnabled) leave();
-    };
-  const openGallery = leaveThrough(onOpenGallery);
+  function openGallery(event: MouseEvent<HTMLAnchorElement>) {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    onOpenGallery();
+  }
   return (
     <header className="app-chrome">
       <div className="app-chrome-main">
         <div className="app-brand">
-          <a
-            className="gallery-home-link"
-            href={communityEnabled ? "/" : undefined}
-            aria-label={
-              communityEnabled
-                ? "Back to the gallery"
-                : "Analog Canvas desktop preview"
-            }
-            title={
-              communityEnabled
-                ? "Back to the gallery"
-                : "Desktop preview · Save projects to local files"
-            }
-            onClick={openGallery}
-          >
-            <span className="app-brand-mark" aria-hidden="true" />
-            <h1 title="Analog Canvas">Analog Canvas</h1>
-          </a>
-          {projectHome}
-          {/* The one thing called Gallery: where circuits are browsed,
-              liked and opened. Inserting one into this drawing is the
-              toolbar's Insert. */}
-          {communityEnabled ? (
-            <a
-              className="header-gallery-link"
-              href="/"
-              data-testid="header-gallery-link"
-              title="Browse the Community Gallery"
-              onClick={openGallery}
+          {!import.meta.env?.ICM_DESKTOP && communityEnabled ? (
+            <ProductNavigation openGallery={openGallery} />
+          ) : (
+            <span
+              className="gallery-home-link"
+              title="Desktop preview · Save projects to local files"
             >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <rect x="1.5" y="1.5" width="5.5" height="7" rx="1.2" />
-                <rect x="9" y="1.5" width="5.5" height="4.5" rx="1.2" />
-                <rect x="1.5" y="10.5" width="5.5" height="4" rx="1.2" />
-                <rect x="9" y="8" width="5.5" height="6.5" rx="1.2" />
-              </svg>
-              <span>Gallery</span>
-            </a>
-          ) : null}
+              <span className="app-brand-mark" aria-hidden="true" />
+              <h1 title="Analog Canvas">Analog Canvas</h1>
+            </span>
+          )}
+          {projectHome}
           {/* File holds Project Info and the file commands; project tabs
               select projects. */}
           <ProjectMenu
@@ -408,8 +380,9 @@ export function EditorAppChrome({
             </div>
           </details>
         </div>
+
         <div className="app-chrome-actions">
-          {/* Simulation, Agent, and Publish are the right-side actions on both
+          {/* Simulation, Agent, and Share are the right-side actions on both
               wide and half-width layouts. Keeping them in one fixed group
               leaves File, Edit, and Circuit anchored beside the brand. */}
           {simulationAction ? (
@@ -469,7 +442,7 @@ export function EditorAppChrome({
                   strokeLinejoin="round"
                 />
               </svg>
-              <span className="app-action-label">Agent</span>
+
               {agentAction.connection ? (
                 <span className="app-action-light" aria-hidden="true" />
               ) : null}
@@ -482,11 +455,10 @@ export function EditorAppChrome({
               data-testid="publish-gallery-button"
               aria-haspopup="dialog"
               aria-expanded={publishGalleryOpen}
-              title="Publish to Gallery"
+              title="Share to Gallery"
               onClick={onPublishGallery}
             >
-              <span className="publish-label">Publish</span>
-              <span className="publish-label-long"> to Gallery</span>
+              Share to Gallery
             </button>
           ) : null}
           {/* Who is signed in, as the Gallery shows it; Sign in otherwise. */}
@@ -494,42 +466,12 @@ export function EditorAppChrome({
             <EditorAccountMenu signInReturnTo={signInReturnTo} />
           ) : null}
           {hostActions}
-          {externalLinksEnabled ? (
-            <BugReportLink testId="editor-report-bug" />
+          {onOpenExternalLink ? (
+            <CommunityLinks
+              surface="editor"
+              onOpenExternalLink={onOpenExternalLink}
+            />
           ) : null}
-          {externalLinksEnabled || onOpenExternalLink ? (
-            <a
-              className="app-repository-link"
-              data-testid="editor-repository-link"
-              href={SITE_REPOSITORY_URL}
-              data-native-external-link={
-                onOpenExternalLink ? "repository" : undefined
-              }
-              onClick={
-                onOpenExternalLink
-                  ? (event) => {
-                      event.preventDefault();
-                      onOpenExternalLink("repository");
-                    }
-                  : undefined
-              }
-              target="_blank"
-              rel="noreferrer"
-              aria-label="GitHub repository"
-              title="GitHub repository"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.87c-2.78.6-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.64-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02A9.6 9.6 0 0 1 12 6.82a9.6 9.6 0 0 1 2.5.34c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.56 4.93.36.31.68.92.68 1.85v2.77c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"
-                />
-              </svg>
-            </a>
-          ) : (
-            <span title="Save updates a local Project. Export Project File writes an exchange copy. Online services are unavailable.">
-              Desktop preview
-            </span>
-          )}
           <div className="tokenzhang-credit">
             <span className="tokenzhang-credit-kicker">Presented by</span>
             <a
@@ -566,6 +508,9 @@ export function EditorAppChrome({
             </a>
           </div>
         </div>
+        {!import.meta.env?.ICM_DESKTOP && communityEnabled && (
+          <CommunityLinks surface="editor" />
+        )}
       </div>
       <DrawingToolbar {...drawingToolbar} />
       {projectTabs}

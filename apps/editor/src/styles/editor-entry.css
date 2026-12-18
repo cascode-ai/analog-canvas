@@ -23,3 +23,5 @@
 @import "../components/version-history-dialog.css";
 @import "../features/user-components/user-components.css";
 @import "../components/shelf-folders.css";
+
+@import "../components/product-navigation.css";

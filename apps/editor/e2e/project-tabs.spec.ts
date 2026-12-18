@@ -138,7 +138,7 @@ test("project tabs append a partial selection and retain independent history and
   await page.getByTestId("hit-M3").click();
   await page.evaluate(() => {
     const range = document.createRange();
-    range.selectNodeContents(document.querySelector("h1")!);
+    range.selectNodeContents(document.querySelector(".product-brand strong")!);
     window.getSelection()!.removeAllRanges();
     window.getSelection()!.addRange(range);
   });
@@ -1017,7 +1017,7 @@ test("tab rename keeps header geometry and Project Info renames the circuit", as
   await expect(toggle.locator(".project-menu-title")).toHaveText("File");
   for (const width of [1360, 720]) {
     await page.setViewportSize({ width, height: 900 });
-    const brand = (await page.locator(".gallery-home-link").boundingBox())!;
+    const brand = (await page.locator(".product-brand").boundingBox())!;
     const trigger = (await toggle.boundingBox())!;
     expect(trigger.x).toBeGreaterThanOrEqual(brand.x + brand.width);
     expect(trigger.width).toBeLessThanOrEqual(96);

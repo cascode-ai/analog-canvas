@@ -16,6 +16,7 @@
    height, and a brand block that spans the same band as the buttons so the
    two sides of the row read as equal. */
 .gallery-chrome {
+  anchor-name: --gallery-header;
   display: flex;
   /* A child of the Gallery's column: when it wraps into two rows it must not
      be squeezed back to one row's height over the tabs below. */
@@ -33,26 +34,7 @@
   z-index: 2;
 }
 
-/* Narrow, the header stays one row: what it repeats goes. Report bug and
-   GitHub leave, New Circuit too (Editor at the left opens a new circuit),
-   and the account shows its round mark alone. It follows the base rule
-   above; written in styles.css, which loads first, it would lose to it. */
 @media (max-width: 620px) {
-  .gallery-chrome {
-    gap: var(--icm-space-2);
-    padding-inline: var(--icm-space-2);
-  }
-
-  .gallery-actions {
-    gap: 6px;
-  }
-
-  .gallery-actions .bug-report-link,
-  .gallery-actions .bug-report-email,
-  .gallery-actions .app-repository-link {
-    display: none;
-  }
-
   .gallery-actions .account-name {
     max-width: none;
     padding-inline: 4px;
@@ -70,45 +52,6 @@
 .gallery-actions,
 .account-menu {
   min-height: var(--icm-control-h);
-}
-
-/* The Gallery's one way into the editor, so it wears the primary blue; the
-   film beside it wears the same. */
-.gallery-editor-link,
-.gallery-film-link {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  height: var(--icm-control-h);
-  padding: 0 11px 0 9px;
-  border-radius: 999px;
-  color: var(--icm-accent);
-  background: var(--icm-accent-soft);
-  font-size: var(--icm-font-sm);
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-/* At rest it wears the soft blue of the header's other links, and lights up
-   only under the pointer, as they do. */
-.gallery-editor-link:hover,
-.gallery-film-link:hover {
-  color: #fff;
-  background: var(--icm-accent);
-}
-
-.gallery-editor-link:focus-visible,
-.gallery-film-link:focus-visible {
-  outline: 2px solid var(--icm-accent);
-  outline-offset: 2px;
-}
-
-.gallery-editor-link svg,
-.gallery-film-link svg {
-  width: 15px;
-  height: 15px;
 }
 
 .gallery-actions .account-signin summary {
@@ -2244,11 +2187,11 @@ div.gallery-contributor-status {
 
 .gallery-tag-sidebar {
   position: sticky;
-  top: var(--icm-menubar-h);
+  top: var(--gallery-header-height, var(--icm-menubar-h));
   max-height: min(
     100%,
     var(--gallery-sidebar-max-height, 100%),
-    calc(100dvh - var(--icm-menubar-h))
+    calc(100dvh - var(--gallery-header-height, var(--icm-menubar-h)))
   );
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2793,4 +2736,211 @@ div.gallery-contributor-status {
   padding: 0.15rem 0.4rem;
   text-align: left;
   vertical-align: top;
+}
+
+@media (max-width: 900px) {
+  .gallery-actions .account-name {
+    /* Wide enough for an ordinary two-part display name beside its round
+       mark; the header still holds one row at this width. Anything longer
+       ellipsizes, which only works because the chip stays out of the row's
+       shared flex rule. */
+    max-width: 11.75rem;
+  }
+}
+
+/* Visitor analytics entry (compact, does not crowd menubar commands). */
+.analytics-link {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--icm-text-muted);
+  font-size: var(--icm-font-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--icm-line-tight);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.analytics-link:hover {
+  color: var(--icm-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.15rem;
+}
+
+.gallery-actions .gallery-share {
+  color: var(--icm-accent);
+  background: var(--icm-accent-soft);
+}
+.gallery-actions .gallery-share:hover:not(:disabled) {
+  background: var(--icm-accent);
+  color: white;
+}
+.gallery-chrome .gallery-discord-link {
+  min-height: 32px;
+}
+.gallery-chrome .gallery-actions {
+  margin-left: auto;
+}
+.gallery-chrome .app-brand {
+  margin-right: auto;
+}
+.gallery-credit-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  white-space: nowrap;
+  flex-wrap: wrap;
+}
+.gallery-chrome
+  .gallery-credit-group
+  :is(.tokenzhang-credit-kicker, .tokenzhang-link-label) {
+  display: inline;
+}
+@media (max-width: 1150px) {
+  .gallery-chrome:has(.product-brand) {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding-block: 4px;
+  }
+  .gallery-chrome .product-panel {
+    top: 60px;
+  }
+  .gallery-credit-group {
+    order: 3;
+    flex-basis: 100%;
+    row-gap: 0;
+  }
+}
+@media (max-width: 620px) {
+  .gallery-chrome :is(.app-brand, .gallery-actions, .account-menu),
+  .gallery-chrome .product-routes {
+    gap: 2px;
+  }
+  .gallery-actions .gallery-share,
+  .gallery-agent {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .gallery-chrome:has(.product-brand) {
+    padding-inline: 4px;
+  }
+}
+
+.gallery-actions .product-panel button {
+  border: 1px solid var(--icm-border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: var(--icm-accent-soft);
+  color: var(--icm-accent);
+  cursor: pointer;
+}
+
+.gallery-actions .product-panel a {
+  min-height: 34px;
+  display: block;
+  padding: 7px 0;
+  text-decoration: none;
+  color: var(--icm-accent);
+  font-weight: 500;
+}
+.gallery-agent svg {
+  fill: none;
+}
+
+.gallery-actions .product-panel {
+  padding: 14px;
+  width: min(310px, calc(100vw - 16px));
+  font: normal 14px/1.45 system-ui;
+  white-space: normal;
+}
+.gallery-actions button:focus-visible {
+  outline: 2px solid var(--icm-accent);
+}
+
+@supports (top: anchor(bottom)) {
+  .gallery-chrome .product-panel {
+    position-anchor: --gallery-header;
+    top: calc(anchor(bottom) + 2px);
+  }
+}
+
+@media (max-width: 740px) {
+  .gallery-chrome:has(.product-brand) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .gallery-actions {
+    display: contents;
+  }
+  .gallery-chrome .app-brand {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .gallery-chrome :is(.account-menu, .account-signin) {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+  .gallery-chrome .community-links {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    gap: 3px;
+  }
+  .gallery-chrome .gallery-agent,
+  .gallery-chrome .gallery-share {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .gallery-chrome .gallery-share {
+    margin-left: 40px;
+  }
+  .gallery-chrome .gallery-credit-group {
+    grid-column: 1/-1;
+    grid-row: 3;
+  }
+}
+
+.navigation-tip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  background: var(--icm-accent-soft);
+  color: var(--icm-accent);
+  padding: 2px 12px;
+  font: 500 12px system-ui;
+}
+.navigation-tip button {
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.gallery-actions .account-switch-back {
+  max-width: 15.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A switched account keeps the return arrow and the button's accessible name. */
+@media (max-width: 1440px) {
+  .gallery-actions .account-switch-back {
+    width: var(--icm-control-h);
+    height: var(--icm-control-h);
+    margin: 0;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .gallery-actions .account-switch-back::before {
+    content: "↩" / "";
+    font-size: var(--icm-font-lg);
+  }
 }

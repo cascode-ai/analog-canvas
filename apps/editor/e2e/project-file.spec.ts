@@ -379,7 +379,7 @@ test("paired refresh and Gallery return preserve the saved Cloud binding", async
 
   // Back from the Gallery, Ctrl+S still updates the same Cloud Project.
   await page.getByRole("link", { name: "Back to the gallery" }).click();
-  await page.getByTestId("gallery-editor-link").click();
+  await page.getByTestId("gallery-editor-switch").click();
   await expectRestoredCount("2");
   await expect(page.getByTestId("project-unsaved-indicator")).toHaveCount(0);
   await page.keyboard.press("Control+s");

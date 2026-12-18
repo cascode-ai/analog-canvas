@@ -903,7 +903,7 @@ test("keeps one paired working copy through Cell switches, a render crash, refre
   await page.goto("/");
   await expect(page.getByTestId("gallery-agent-return")).toHaveCount(0);
   await attached();
-  await page.getByTestId("gallery-editor-link").click();
+  await page.getByTestId("gallery-editor-switch").click();
   await expect(page.getByTestId("active-instance-count")).toHaveText("1");
   await page.getByTestId("open-agent").click();
   await expect(panel.getByTestId("agent-status")).toHaveText("Paused");

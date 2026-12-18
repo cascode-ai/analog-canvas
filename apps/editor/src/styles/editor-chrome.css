@@ -1283,40 +1283,6 @@
   background: var(--icm-border);
 }
 
-/* The way to the Community Gallery, beside the wordmark and in its blue, so
-   it is found before the toolbar's Insert panel is mistaken for it. */
-.header-gallery-link {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  height: var(--icm-control-h);
-  padding: 0 11px 0 9px;
-  border-radius: 999px;
-  color: var(--icm-accent);
-  background: var(--icm-accent-soft);
-  font-size: var(--icm-font-sm);
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.header-gallery-link:hover {
-  color: #fff;
-  background: var(--icm-accent);
-}
-
-.header-gallery-link:focus-visible {
-  outline: 2px solid var(--icm-accent);
-  outline-offset: 2px;
-}
-
-.header-gallery-link svg {
-  width: 15px;
-  height: 15px;
-  fill: currentColor;
-}
-
 /* Project titles are variable-length content, never menubar layout inputs. */
 .app-chrome-main .app-brand,
 .app-chrome-main .gallery-home-link,
@@ -1488,10 +1454,6 @@
     height: 16px;
   }
 
-  .app-brand-copy h1 {
-    font-size: var(--icm-font-md);
-  }
-
   .toolbar-button span {
     display: none;
   }
@@ -1543,16 +1505,6 @@
 
   .app-chrome-main .app-brand {
     gap: var(--icm-space-1);
-  }
-
-  .app-chrome-main .gallery-home-link h1 {
-    display: none;
-  }
-
-  .app-chrome-main .app-chrome-actions .app-repository-link,
-  .app-chrome-main .app-chrome-actions .bug-report-link,
-  .app-chrome-main .app-chrome-actions .bug-report-email {
-    display: none;
   }
 }
 
@@ -1675,15 +1627,6 @@
     margin-left: 0;
   }
 
-  .app-chrome-main .header-gallery-link {
-    gap: 0;
-    padding-inline: 8px;
-  }
-
-  .app-chrome-main .header-gallery-link > span {
-    display: none;
-  }
-
   .app-chrome-main .command-menu summary,
   .app-chrome-main .project-menu > summary {
     padding-inline: 2px;
@@ -1691,13 +1634,6 @@
 
   .app-chrome-main .app-action-primary {
     padding-inline: 8px;
-  }
-}
-
-/* The logo opens the Gallery too, so its own button goes first. */
-@media (max-width: 420px) {
-  .app-chrome-main .header-gallery-link {
-    display: none;
   }
 }
 
@@ -1742,15 +1678,6 @@
 
 @media (max-width: 296px) {
   .app-chrome-actions .app-action-agent {
-    display: none;
-  }
-}
-
-/* The account (or Sign in) widens the right side, so the long publish
-   label yields to it; the actions never run under the account. */
-@media (max-width: 1020px) {
-  .app-chrome:has(.app-chrome-actions :is(.account-menu, .account-signin))
-    .publish-label-long {
     display: none;
   }
 }
@@ -1942,5 +1869,56 @@
 @media (prefers-reduced-motion: reduce) {
   .powerpoint-notice {
     animation: none;
+  }
+}
+@media (max-width: 900px) {
+  .app-chrome-main .gallery-home-link h1 {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .app-chrome-main .app-chrome-actions .app-repository-link {
+    display: none;
+  }
+}
+
+/* The web product routes share a wrapping row with editor actions. */
+.app-chrome-main:has(.product-routes) {
+  height: auto;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+@media (max-width: 1499px) {
+  .app-chrome-main:has(.product-routes) .account-name {
+    max-width: 110px;
+  }
+  .app-chrome-main:has(.product-routes) .account-switch-back {
+    width: 28px;
+    padding: 0;
+    font-size: 0;
+  }
+  .app-chrome-main:has(.product-routes) .account-switch-back::before {
+    content: "↩" / "";
+    font-size: 14px;
+  }
+}
+.app-chrome-main:has(.product-routes) .community-links {
+  margin-left: auto;
+}
+@media (max-width: 960px) {
+  .app-chrome-main:has(.product-routes) .app-chrome-actions {
+    gap: 3px;
+  }
+}
+
+@media (max-width: 650px) {
+  .app-chrome-main:has(.product-routes) {
+    gap: 2px;
+    padding-block: 3px;
+  }
+
+  .app-chrome-main .app-brand:has(.product-routes) {
+    gap: 1px;
+    flex: none;
   }
 }

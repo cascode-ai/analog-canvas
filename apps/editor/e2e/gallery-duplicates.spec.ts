@@ -317,7 +317,7 @@ test("Publish checks exact, nearest and hierarchical duplicates without adding a
   const dialog = page.getByTestId("publish-gallery-dialog");
   const check = dialog.getByTestId("gallery-find-similar");
   const publish = dialog.getByRole("button", {
-    name: "Publish as Open Circuit",
+    name: "Publish to Gallery",
     exact: true,
   });
   const checks = dialog.getByText("Check duplicates", { exact: true });

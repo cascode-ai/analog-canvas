@@ -36,7 +36,8 @@ export function GalleryPublishedNotice({
         </span>{" "}
         {notice.updated
           ? `Updated “${notice.name}” in the Gallery`
-          : `Published “${notice.name}” to the Gallery`}
+          : `Published “${notice.name}” to the Gallery`}{" "}
+        Find public entries under All circuits, even when absent from Verified.
       </span>
       <a
         href={`/?entry=${encodeURIComponent(notice.id)}`}

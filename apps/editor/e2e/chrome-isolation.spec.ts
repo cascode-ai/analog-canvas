@@ -109,13 +109,35 @@ test("compacts the editor header at half width and keeps the account role in its
   await page.setViewportSize({ width: 720, height: 900 });
   await page.goto("/editor");
 
-  await expect(
-    page.getByRole("heading", { name: "Analog Canvas" }),
-  ).toBeHidden();
+  await expect(page.locator(".product-brand strong")).toBeHidden();
   await expect(page.getByTestId("header-gallery-link")).toBeVisible();
-  // The editor's header has no Arena or Film link.
   await expect(page.locator('.app-chrome a[href="/arena"]')).toHaveCount(0);
-  await expect(page.locator('.app-chrome a[href="/film"]')).toHaveCount(0);
+
+  const brand = page.getByRole("button", { name: "Analog Canvas menu" });
+
+  const repo = page.getByRole("link", {
+    name: "GitHub repository",
+    exact: true,
+  });
+  await expect(repo).toHaveAttribute(
+    "href",
+    "https://github.com/cascode-ai/analog-canvas",
+  );
+  await expect(repo).toHaveAttribute("target", "_blank");
+  await expect(page.getByTestId("editor-report-bug")).toBeVisible();
+  await expect(page.getByTestId("editor-report-bug-email")).toHaveAttribute(
+    "href",
+    /^mailto:/,
+  );
+  await expect(page.getByTestId("publish-gallery-button")).toHaveText(
+    "Share to Gallery",
+  );
+  await brand.click();
+  await expect(
+    page.getByRole("link", { name: "Watch the film", exact: true }),
+  ).toHaveAttribute("href", "/film");
+  await page.keyboard.press("Escape");
+  await expect(brand).toBeFocused();
   await expect(page.getByTestId("account-name")).toBeVisible();
   await expect(page.getByTestId("account-owner")).toBeHidden();
 
@@ -123,7 +145,7 @@ test("compacts the editor header at half width and keeps the account role in its
   for (const width of [320, 390, 480, 720, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const leftControls = page.locator(
-      ".app-brand > :is(.gallery-home-link, .header-gallery-link, .project-menu, .command-menu)",
+      ".app-brand > :is(.product-brand, .product-routes, .project-menu, .command-menu)",
     );
     const leftBounds = (await leftControls.evaluateAll(edges)).filter(
       ({ right, left }) => right > left,
@@ -143,7 +165,7 @@ test("compacts the editor header at half width and keeps the account role in its
     await expect(actions).toBeVisible();
     const chromeMain = await page.locator(".app-chrome-main").boundingBox();
     expect(chromeMain?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
-      48,
+      width <= 650 ? 110 : width <= 1000 ? 80 : 48,
     );
     const actionBounds = await actions
       .locator(
