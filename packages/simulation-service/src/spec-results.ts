@@ -1,4 +1,8 @@
-import { inspectSimulationSourceGraph } from "@icm/netlist";
+import {
+  inspectSimulationSourceGraph,
+  locateSimulationText,
+  type SimulationFileSourceMap,
+} from "@icm/netlist";
 import { parseSpiceSource } from "@icm/spice";
 import { flattenRichText } from "@icm/model";
 import type { SimulationOutputData } from "./contract.js";
@@ -17,6 +21,31 @@ import {
 
 type Source = SimulationSpecResult["source"];
 type Declaration = SimulationSpecAnnotation & { source: Source };
+
+export interface SpecOrigins {
+  authoredFiles: readonly { path: string; text: string }[];
+  sourceMaps: readonly SimulationFileSourceMap[];
+}
+
+/** Read the executed graph, but cite the saved line behind each declaration. */
+function authoredSource(
+  source: Source,
+  files: readonly { path: string; text: string }[],
+  origins: SpecOrigins,
+): Source {
+  const map = origins.sourceMaps.find((item) => item.path === source.path);
+  const prepared = files.find((file) => file.path === source.path);
+  const saved = origins.authoredFiles.find((file) => file.path === source.path);
+  if (!map || !prepared || !saved || prepared.text === saved.text)
+    return source;
+  let offset = 0;
+  for (let line = 1; line < source.line; line++)
+    offset = prepared.text.indexOf("\n", offset) + 1;
+  const origin = locateSimulationText(map, offset);
+  if (origin?.kind !== "authored" || origin.path !== saved.path) return source;
+  const line = saved.text.slice(0, origin.startOffset).split("\n").length;
+  return { ...source, line };
+}
 
 /** One annotation line, read by the parser the editor's check uses too. */
 function declaration(source: Source): Declaration {
@@ -112,6 +141,7 @@ export function simulationSpecReport(
   measurements: NonNullable<SimulationOutputData["nativeMeasurements"]>,
   identity: Pick<SimulationSpecReport, "runId" | "preparedId" | "inputDigest">,
   completed: boolean,
+  origins?: SpecOrigins,
 ): SimulationSpecReport {
   const input = {
     kind: "source",
@@ -161,10 +191,12 @@ export function simulationSpecReport(
       });
   const results = definitions.flatMap((d): SimulationSpecResult[] => {
     const key = nameKey(d.name);
+    const source = origins
+      ? authoredSource(d.source, files, origins)
+      : d.source;
     const found = measurements.filter((m) => nameKey(m.name) === key);
     return (found.length ? found : [null]).map((m) => {
       const value = m?.status === "available" ? m.value : null;
-      const source = d.source;
       const base = {
         id: `${source.path}:${source.line}:${m?.occurrence ?? 0}`,
         name: d.name || "Invalid spec",
@@ -234,6 +266,7 @@ export function executionSpecReport(
   },
   output: Pick<ExecutionOutput, "result" | "cancelled">,
   identity: Pick<SimulationSpecReport, "runId" | "preparedId" | "inputDigest">,
+  origins?: SpecOrigins,
 ): {
   specs: SimulationSpecReport;
   diagnostics: SimulationOutputData["diagnostics"];
@@ -252,6 +285,7 @@ export function executionSpecReport(
       measurements,
       identity,
       result.outcome.status === "completed" && !output.cancelled,
+      origins,
     ),
     diagnostics: [],
   };

@@ -24,7 +24,11 @@ import {
   type EvidenceEntry,
   type ReleaseEvidence,
 } from "./files.js";
-import { executionSpecReport, simulationSpecsToCsv } from "./spec-results.js";
+import {
+  executionSpecReport,
+  simulationSpecsToCsv,
+  type SpecOrigins,
+} from "./spec-results.js";
 import { resultCatalog } from "./result-catalog.js";
 
 import {
@@ -95,6 +99,7 @@ type InternalRun = {
 type StoredPrepared = {
   view: Prepared;
   input: ExecutionInput;
+  origins: SpecOrigins;
   source: RecordedSource;
   inputArtifacts?: InputArtifact[];
   releaseEvidence?: ReleaseEvidence;
@@ -1328,6 +1333,10 @@ export class SimulationService {
     }
     this.prepared.set(view.id, {
       input: structuredClone(input),
+      origins: {
+        authoredFiles: preparation.authoredFiles,
+        sourceMaps: preparation.sourceMaps,
+      },
       view,
       source: structuredClone({
         ...op.source,
@@ -1426,6 +1435,7 @@ export class SimulationService {
     entry.done = this.execute(
       entry,
       structuredClone(prepared.input),
+      prepared.origins,
       op.timeoutMs,
       epoch,
     );
@@ -1434,6 +1444,7 @@ export class SimulationService {
   private async execute(
     run: InternalRun,
     input: ExecutionInput,
+    origins: SpecOrigins,
     timeoutMs: number | undefined,
     epoch: number,
     acceptedOutput?:
@@ -1469,14 +1480,19 @@ export class SimulationService {
         if (epoch !== this.epoch) return;
         if (acceptedOutput) delete run.view.error;
         run.retryEvidence = () =>
-          this.execute(run, input, timeoutMs, epoch, output);
+          this.execute(run, input, origins, timeoutMs, epoch, output);
         run.view.result = output.result;
         collectionStatus = output.collectionStatus ?? "complete";
-        const { specs, diagnostics } = executionSpecReport(input, output, {
-          runId: run.view.id,
-          preparedId: run.prepared.id,
-          inputDigest: run.prepared.digest,
-        });
+        const { specs, diagnostics } = executionSpecReport(
+          input,
+          output,
+          {
+            runId: run.view.id,
+            preparedId: run.prepared.id,
+            inputDigest: run.prepared.digest,
+          },
+          origins,
+        );
         if (
           run.source.kind === "project-folder" &&
           !run.source.variant &&
@@ -1644,7 +1660,7 @@ export class SimulationService {
           if (error.readResult) {
             const readResult = error.readResult;
             run.retryResult = () =>
-              this.execute(run, input, timeoutMs, epoch, readResult);
+              this.execute(run, input, origins, timeoutMs, epoch, readResult);
           }
           terminalState =
             error.problem.code === "run-cancelled"

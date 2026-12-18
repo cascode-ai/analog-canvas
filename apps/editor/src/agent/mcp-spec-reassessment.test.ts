@@ -7,6 +7,7 @@ import {
 } from "@icm/simulation-service/contract";
 import { callTool } from "../../../mcp-server/src/tools";
 import ota from "../examples/five-transistor-ota-sky130.icproj.json";
+import experiment from "../../../../netlists/native-ota-library/experiment-v3.json";
 import { BROWSER_NGSPICE_PROFILE } from "../features/simulation/browser-ngspice/browser-ngspice-environment";
 import { createBrowserNgspiceRunner } from "../features/simulation/browser-ngspice/browser-ngspice-runner";
 import { inProcessWorker } from "../features/simulation/browser-ngspice/browser-ngspice.test-support";
@@ -20,6 +21,7 @@ async function captureOta(
   load: "1p" | "2p",
   configFirst: boolean,
   secondSpec = bandwidth,
+  environment: "native" | "generated" = "native",
 ) {
   const project = parseProject(JSON.stringify(ota));
   const folder = project.simulationFolders.find(
@@ -29,6 +31,10 @@ async function captureOta(
   const entry = input.files.find((f) => f.path === input.entry)!;
   const config = input.files.find((f) => f.path === input.configPath)!;
   input.files = configFirst ? [config, entry] : [entry, config];
+  if (environment === "generated") {
+    config.text = JSON.stringify(experiment);
+    entry.text = entry.text.replace(/^\.(?:lib|option) .*\n/gmu, "");
+  }
   entry.text = entry.text.replace(
     ".control",
     [strict, secondSpec, ".control"].join("\n"),
@@ -141,6 +147,7 @@ async function captureOta(
     write,
     replace,
     updateFolder,
+    authorReport: () => editor.simulationHost!.latestAuthorReport(),
     relaxedSource: entry.text.replace(strict, relaxed),
     controller: editor.controller,
   };
@@ -211,6 +218,48 @@ it.each([
     await run.replace(relaxed, strict);
     await run.updateFolder(run.relaxedSource);
     await checkRevised();
+    expect(run.executions).toHaveBeenCalledTimes(1);
+  },
+);
+
+it(
+  "reassesses the authored Spec after v3 inserts its environment include",
+  { timeout: 30000 },
+  async () => {
+    const run = await captureOta("1p", false, bandwidth, "generated");
+    expect(run.captured.artifacts).toContainEqual(
+      expect.objectContaining({ name: "canvas-experiment.inc" }),
+    );
+    await run.replace(strict, relaxed);
+    const { run: revised } = await run.read();
+    expect(revised.inputStatus).toBe("changed");
+    expect(revised.reassessment?.results[0]).toMatchObject({
+      value: expect.closeTo(41.59, 2),
+      judgment: "pass",
+      source: { path: "run.cir", line: 3, text: relaxed },
+    });
+    expect(run.report.results).toMatchObject([
+      {
+        judgment: "failed",
+        source: { path: "run.cir", line: 3, text: strict },
+      },
+      {
+        judgment: "pass",
+        source: { path: "run.cir", line: 4, text: bandwidth },
+      },
+    ]);
+    expect(revised.reassessment.results[1]).toEqual(run.report.results[1]);
+    expect((await run.authorReport())?.capturedLimits).toEqual([
+      { path: "run.cir", line: 3, text: strict },
+    ]);
+    expect(revised.artifacts).toEqual(run.captured.artifacts);
+    expect(await run.specs()).toBe(run.original);
+    await run.write(run.relaxedSource.replace("ac dec 40", "ac dec 41"));
+    expect((await run.read()).run.reassessment).toBeUndefined();
+    await run.write(run.relaxedSource.replace(relaxed, "\n" + relaxed));
+    expect((await run.read()).run.reassessment).toBeUndefined();
+    await run.write(run.relaxedSource.replace(relaxed, strict));
+    expect((await run.read()).run).toEqual(run.captured);
     expect(run.executions).toHaveBeenCalledTimes(1);
   },
 );
