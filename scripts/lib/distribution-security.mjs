@@ -22,12 +22,19 @@ export function assertPublicDistributionPath(path) {
   }
 }
 
+// This tracked nginx lookup table is plain server source, not a JS source map.
+// Keep the runtime path policy and the nested content scan intact.
+export function assertPublicSourcePath(path) {
+  if (path !== "containers/canvas-cn/formal/nginx-analytics-country.map")
+    assertPublicDistributionPath(path);
+}
+
 export function inspectSourceArchive(bytes) {
   let count = 0;
   // Parse the actual central directory without extracting any files to disk.
   unzipSync(bytes, {
     filter(file) {
-      assertPublicDistributionPath(file.name);
+      assertPublicSourcePath(file.name);
       count += 1;
       return false;
     },
