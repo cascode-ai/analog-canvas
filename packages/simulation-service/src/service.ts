@@ -1,4 +1,5 @@
 import type { SimulationSpecReport } from "./spec-contract.js";
+import { capturedRecord } from "./run-record.js";
 import { prepareExecutionInput, savedFolder } from "./prepare-input.js";
 import type { CircuitProject } from "@icm/model";
 import { savedSweep } from "./saved-sweep.js";
@@ -29,7 +30,11 @@ import {
   simulationSpecsToCsv,
   type SpecOrigins,
 } from "./spec-results.js";
-import { resultCatalog } from "./result-catalog.js";
+import {
+  resultCatalog,
+  recordObservations,
+  jsonBytes,
+} from "./result-catalog.js";
 
 import {
   ExecutionFailure,
@@ -447,12 +452,15 @@ export class SimulationService {
       if (
         op.operation === "read" ||
         op.operation === "cancel" ||
+        op.operation === "record" ||
         op.operation === "catalog"
       ) {
         const run = this.runs.get(op.runId);
-        if (!run && (op.operation === "catalog" || op.operation === "read")) {
+        if (!run && op.operation !== "cancel") {
           const catalog = await this.files.catalog(op.runId);
-          if (catalog) {
+          if (catalog && catalog.runId === op.runId) {
+            if (op.operation === "record")
+              return await this.recordReply(op, catalog);
             if (op.operation === "catalog")
               return this.catalogReply(catalog, op);
             return {
@@ -543,48 +551,25 @@ export class SimulationService {
           );
           // Executor acknowledgement means termination requested; only completion confirms cleanup.
         }
-        if (op.operation === "read") {
-          if (run.source.kind === "workspace") {
-            const snapshot = this.files.snapshot(
-              run.source.workspaceId,
-              run.source.expectedRevision,
+        if (op.operation === "record") {
+          if (
+            !run.view.catalog ||
+            run.view.state === "running" ||
+            run.view.state === "cancelling"
+          )
+            return problem(
+              "RUN_PENDING",
+              "Wait for the Run to finish",
+              "read",
+              "retry-after",
             );
-            run.view.inputStatus = snapshot.ok
-              ? "unchanged"
-              : snapshot.error.code === "WORKSPACE_REVISION_CONFLICT"
-                ? "changed"
-                : "unavailable";
-          } else {
-            const revision = await this.inputIdentity.read(
-              this.getProject(),
-              run.source.folderId,
-              run.source.variant,
-              run.engine,
-            );
-            run.view.inputStatus =
-              revision === null
-                ? "unavailable"
-                : revision === run.view.inputRevision
-                  ? "unchanged"
-                  : "changed";
-          }
+          return await this.recordReply(op, run.view.catalog, run);
         }
         const receipt = runReceipt(run.view);
-        if (
-          op.operation === "read" &&
-          run.source.kind === "project-folder" &&
-          receipt.state === "finished" &&
-          receipt.inputStatus === "changed" &&
-          run.view.outputData?.specs
-        ) {
-          const revised = await reassessLimits(
-            this.getProject(),
-            run.source.folderId,
-            run.source.variant,
-            receipt.inputRevision,
-            run.view.outputData.specs,
-          );
-          if (revised) receipt.reassessment = revised;
+        if (op.operation === "read") {
+          const current = await this.currentInput(run);
+          receipt.inputStatus = run.view.inputStatus = current.inputStatus;
+          if (current.reassessment) receipt.reassessment = current.reassessment;
         }
         return { ok: true, run: receipt };
       }
@@ -634,7 +619,8 @@ export class SimulationService {
             op.operation === "history" ||
             op.operation === "history-usage" ||
             op.operation === "resource-usage" ||
-            op.operation === "catalog"
+            op.operation === "catalog" ||
+            op.operation === "record"
               ? "read"
               : op.operation === "history-delete"
                 ? "export"
@@ -655,6 +641,74 @@ export class SimulationService {
       };
     }
   }
+  private async recordReply(
+    op: Extract<SimulationOperation, { operation: "record" }>,
+    catalog: ResultCatalog,
+    run?: InternalRun,
+  ): Promise<SimulationReply> {
+    const record = await capturedRecord(this.files, catalog, run);
+    const text = JSON.stringify(record);
+    if (new Blob([text]).size > 48 * 1024)
+      return problem("RUN_RECORD_TOO_LARGE", "Read the paged catalog", "read");
+    if (op.format) return { ok: true, name: op.format, text };
+    const current = run ? await this.currentInput(run) : null;
+    return {
+      ok: true,
+      record,
+      current:
+        current?.reassessment && jsonBytes(current.reassessment) > 12 * 1024
+          ? {
+              inputStatus: current.inputStatus,
+              reassessment: null,
+              reassessmentOmitted: true,
+            }
+          : current,
+    };
+  }
+
+  private async currentInput({ source, view, engine }: InternalRun) {
+    if (source.kind === "workspace") {
+      const snapshot = this.files.snapshot(
+        source.workspaceId,
+        source.expectedRevision,
+      );
+      return {
+        inputStatus: snapshot.ok
+          ? ("unchanged" as const)
+          : snapshot.error.code === "WORKSPACE_REVISION_CONFLICT"
+            ? ("changed" as const)
+            : ("unavailable" as const),
+        reassessment: null,
+      };
+    }
+    const project = this.getProject();
+    const revision = await this.inputIdentity.read(
+      project,
+      source.folderId,
+      source.variant,
+      engine,
+    );
+    const inputStatus: NonNullable<Run["inputStatus"]> =
+      revision === null
+        ? "unavailable"
+        : revision === view.inputRevision
+          ? "unchanged"
+          : "changed";
+    const reassessment =
+      inputStatus === "changed" &&
+      view.state === "finished" &&
+      view.outputData?.specs
+        ? await reassessLimits(
+            project,
+            source.folderId,
+            source.variant,
+            view.inputRevision,
+            view.outputData.specs,
+          )
+        : null;
+    return { inputStatus, reassessment: reassessment ?? null } as const;
+  }
+
   private catalogReply(
     catalog: import("./contract.js").ResultCatalog,
     op: Extract<SimulationOperation, { operation: "catalog" }>,
@@ -1246,16 +1300,12 @@ export class SimulationService {
         text: JSON.stringify(preparation.sourceMaps, null, 2),
         metadata: { role: "source-map" as const },
       },
-      ...(preparation.experiment
-        ? [
-            {
-              name: "experiment-resolution.json",
-              mediaType: "application/json",
-              text: JSON.stringify(preparation.experiment, null, 2),
-              metadata: { role: "prepared" as const },
-            },
-          ]
-        : []),
+      {
+        name: "experiment-resolution.json",
+        mediaType: "application/json",
+        text: JSON.stringify(preparation.experiment, null, 2),
+        metadata: { role: "prepared" },
+      },
       ...(preparation.qualification.devices.length
         ? [
             {
@@ -1630,6 +1680,11 @@ export class SimulationService {
                   measurements: run.prepared.measurements ?? [],
                 },
                 environment: output.result.metadata.environment,
+                observations: recordObservations(
+                  output.result,
+                  specs,
+                  diagnostics,
+                ),
                 artifacts: refs.map((ref) => ({ ...ref })),
                 catalog: makeCatalog(refs),
               },

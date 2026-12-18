@@ -291,6 +291,18 @@ test("HTTP Kit alone authors native objects and hands off a Project-folder run",
   const resultCatalog = (
     await send("simulation", { operation: "catalog", runId: run.id })
   ).catalog;
+  const captured = await send("simulation", {
+    operation: "record",
+    runId: run.id,
+  });
+  expect(captured).toMatchObject({
+    record: {
+      runId: run.id,
+      evidence: { files: resultCatalog.files },
+      omitted: [],
+    },
+    current: { inputStatus: "unchanged" },
+  });
   const raw = resultCatalog.files.find(
     (file: { role?: string }) => file.role === "raw",
   );
@@ -365,6 +377,12 @@ test("HTTP Kit alone authors native objects and hands off a Project-folder run",
     runId: run.id,
   });
   expect(recovered.catalog).toEqual(resultCatalog);
+  const historical = await send("simulation", {
+    operation: "record",
+    runId: run.id,
+  });
+  expect(historical.current).toBeNull();
+  expect(historical.record).toEqual(captured.record);
   const recoveredBody = await simulationInput({
     action: "artifact",
     artifactId: raw.id,

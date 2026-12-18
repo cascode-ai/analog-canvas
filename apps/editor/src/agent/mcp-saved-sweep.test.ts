@@ -156,6 +156,7 @@ it("runs a saved SKY130 OTA load sweep through MCP and recovers every point with
       request: { operation: "history" },
     });
     expect(history.runs).toHaveLength(3);
+    const hashes: string[] = [];
     const revisions: string[] = [],
       crossings: number[] = [];
     for (const item of batch.items) {
@@ -167,6 +168,32 @@ it("runs a saved SKY130 OTA load sweep through MCP and recovers every point with
         request: { operation: "catalog", runId: item.runId },
       });
       const recorded = ResultCatalogSchema.parse(catalog);
+      const { record } = await tool("simulation_results", {
+        request: { operation: "record", runId: item.runId },
+      });
+      expect(record).toMatchObject({
+        runId: item.runId,
+        input: {
+          source: recorded.source,
+          preparedDigest: item.prepared.digest,
+          sweep: { index: hashes.length, point: item.point },
+          experiment: config,
+          hashes: run.result.metadata.input,
+        },
+        resolved: {
+          settings: { temp: { value: 27, source: "run.cir:4" } },
+          models: [{ section: "tt", source: "run.cir:2" }],
+          circuit: {
+            fixture: expect.arrayContaining([
+              expect.objectContaining({
+                instanceId: "CL",
+                card: "CL vout 0 " + item.point![0]!.value,
+              }),
+            ]),
+          },
+        },
+      });
+      hashes.push(record.input.hashes.netlistSha256);
       expect(recorded.source).toMatchObject({
         folderId,
         variant: { parameters: [{ ...target, value: item.point?.[0]?.value }] },
@@ -199,6 +226,8 @@ it("runs a saved SKY130 OTA load sweep through MCP and recovers every point with
       crossings.push(ugf.value);
       expect(specs.inputDigest).toBe(item.prepared.digest);
     }
+    expect(hashes[0]).not.toBe(hashes[1]);
+    expect(hashes[0]).toBe(hashes[2]);
     expect(revisions[0]).not.toBe(revisions[1]);
     expect(revisions[0]).toBe(revisions[2]);
     expect(crossings[1]).toBeLessThan(crossings[0]!);

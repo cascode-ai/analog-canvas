@@ -3,7 +3,8 @@ import type {
   ProjectSimulationFolder,
   SimulationRunVariant,
 } from "@icm/model";
-import { prepareExperimentFiles } from "./canvas-experiment.js";
+import { experimentOptions } from "./experiment-options.js";
+import { drawnFixture, prepareExperimentFiles } from "./canvas-experiment.js";
 import { resolveProfileModels } from "./profile-models.js";
 import { modelQualification } from "./model-qualification.js";
 import {
@@ -621,11 +622,82 @@ export async function prepareNgspiceExecutionInput(
     fitsInputBudget({ ...input, testbench: authoredTestbench })
   )
     input.testbench = authoredTestbench;
-  const experiment = nominal && {
+  // Execution uses a compatibility config. Preserve the validated author JSON
+  // before defaults or a sweep point can change its meaning.
+  const declared = folder.input.files.find(
+    (f) => f.path === folder.input.configPath,
+  );
+  // A temperature point may insert a new .temp after the title. Resolve its
+  // effective value in the projected deck but cite the saved files and axis.
+  const axisSource = (kind: "corner" | "temperature") => {
+    const path = folder.input.configPath + "#runPlan.axes";
+    const index =
+      config.runPlan.mode === "sweep"
+        ? config.runPlan.axes.findIndex((a) => a.kind === kind)
+        : -1;
+    return index < 0 ? path : path + "." + index;
+  };
+  const nativeOptions = (source: typeof graph) =>
+    experimentOptions(
+      { profileId: profile.id },
+      folder.input.configPath,
+      source,
+      [],
+    );
+  const authored =
+    variant?.environment?.temperatureC === undefined
+      ? graph
+      : inspectSimulationSourceGraph(folder.input);
+  const options = nominal ?? nativeOptions(authored);
+  if (authored !== graph) {
+    const { value } = nativeOptions(graph).settings.temp;
+    options.settings.temp.value = value;
+    if (value !== null)
+      options.settings.temp.source = axisSource("temperature");
+  }
+  const experiment = {
     ...nominal,
+    inputRevision,
+    digestCoverage: {
+      netlist: !drawnCircuit
+        ? "empty"
+        : input.netlist === drawnCircuit
+          ? "generated"
+          : "budget-empty",
+      testbench:
+        input.testbench === authoredTestbench ? "files" : "budget-entry",
+    },
+    statements: authored.statements.flatMap(({ path, statement }) => {
+      if (
+        statement.kind !== "directive" &&
+        statement.kind !== "control_command"
+      )
+        return [];
+      const name =
+        statement.kind === "directive" ? statement.name : statement.command;
+      return /^(op|dc|ac|tran|noise|meas|measure)$/iu.test(name)
+        ? [
+            {
+              path,
+              line: statement.sourceRef.start.line,
+              text: statement.rawText.trim(),
+            },
+          ]
+        : [];
+    }),
+    entry: folder.input.entry,
+    configPath: folder.input.configPath,
+    declared: JSON.parse(declared?.text ?? "") as Record<string, unknown>,
+    circuit: nominal?.circuit ?? {
+      ...drawnFixture(folder.input, compiled.generated),
+      parasitics: { mode: "unknown" as const },
+    },
+    settings: options.settings,
+    transients: options.transients,
+    bindings: folder.input.circuitBindings,
     profileId: profile.id,
     simulator: "ngspice",
-    simulatorSource: nominal.declared.environment.simulator
+    simulatorSource: nominal?.declared.environment.simulator
       ? nominal.configPath + "#environment.simulator"
       : "Profile " + profile.id,
     models: dependencies.map((dep) => {
@@ -633,18 +705,20 @@ export async function prepareNgspiceExecutionInput(
         (l) => l.target === dep.mountPath,
       );
       if (!load) return { ...dep, section: null, source: null };
-      const authored = compiled.includes.find(
-        (l) => l.target === dep.mountPath,
-      );
       const original =
-        authored ??
+        authored.includes.find((l) => l.target === dep.mountPath) ??
         initialGraph.includes.find((l) => l.target === dep.mountPath);
       let source = "Profile " + profile.id + " default";
-      if (load.path === nominal.generatedInclude) {
+      if (nominal && load.path === nominal.generatedInclude) {
         const index = nominal.declared.environment.models?.findIndex(
           (m) => m.id === dep.id,
         );
         source = `${nominal.configPath}#environment.models.${index}`;
+      } else if (
+        requestedCorner !== undefined &&
+        libraries.some((lib) => lib.id === dep.id)
+      ) {
+        source = axisSource("corner");
       } else if (original) {
         source = `${original.path}:${original.sourceRef.start.line}`;
       }

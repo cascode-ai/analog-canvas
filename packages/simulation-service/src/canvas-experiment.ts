@@ -39,6 +39,24 @@ function conflict(
   });
 }
 
+export function drawnFixture(
+  input: SimulationSourceInput,
+  generated: NgspiceGeneratedSimulationFile[],
+) {
+  const root = input.circuitBindings.find((b) => b.emission === "top-level");
+  const printed = generated.find((g) => g.bindingId === root?.id);
+  return {
+    topCellId: printed ? root?.documentId : undefined,
+    netlist: printed?.path,
+    fixture: printed?.instances
+      .filter((i) => i.documentId === root?.documentId)
+      .map((i) => ({
+        ...i,
+        card: printed.text.slice(i.startOffset, i.endOffset),
+      })),
+  };
+}
+
 function boundCircuit(
   ctx: Context,
   circuit: CanvasExperiment["circuit"],
@@ -46,22 +64,23 @@ function boundCircuit(
   generated: NgspiceGeneratedSimulationFile[],
 ) {
   const { input, graph, uncertainLoads } = ctx;
-  const root = input.circuitBindings.find((b) => b.emission === "top-level");
-  const printed = generated.find((g) => g.bindingId === root?.id);
-  if (circuit && (!printed || root?.documentId !== circuit.topCellId))
+  const drawing = drawnFixture(input, generated);
+  if (circuit && drawing.topCellId !== circuit.topCellId)
     conflict(
       ctx,
       "circuit.topCellId",
-      `Bind and include the top-level Cell in input.circuitBindings (${root?.documentId ?? "missing"}).`,
+      `Bind and include the top-level Cell in input.circuitBindings (${drawing.topCellId ?? "missing"}).`,
     );
-  if (circuit && circuit.netlist !== printed?.path)
+  if (circuit && circuit.netlist !== drawing.netlist)
     conflict(
       ctx,
       "circuit.netlist",
-      `Use the top-level binding path ${printed?.path ?? "(missing)"}.`,
+      `Use the top-level binding path ${drawing.netlist ?? "(missing)"}.`,
     );
-  if (printed) {
-    const loads = graph.includes.filter((load) => load.target === printed.path);
+  if (drawing.netlist) {
+    const loads = graph.includes.filter(
+      (load) => load.target === drawing.netlist,
+    );
     if (
       loads.length !== 1 ||
       loads.some(
@@ -72,22 +91,16 @@ function boundCircuit(
       conflict(
         ctx,
         "circuit.netlist",
-        `Load ${printed.path} once with an unconditional root .include before .end. Remove any section selection.`,
+        `Load ${drawing.netlist} once with an unconditional root .include before .end. Remove any section selection.`,
       );
   }
 
-  const top = project.documents.find((d) => d.id === root?.documentId);
-  const fixture = printed?.instances
-    .filter((i) => i.documentId === top?.id)
-    .map((i) => ({
-      ...i,
-      card: printed.text.slice(i.startOffset, i.endOffset),
-    }));
+  const top = project.documents.find((d) => d.id === drawing.topCellId);
   const instance = top?.instances.find((i) => i.id === circuit?.dutInstance);
   const binding = instance?.netlist?.binding;
   const dut =
     binding?.kind === "subcircuit" &&
-    fixture?.some((i) => i.instanceId === instance?.id)
+    drawing.fixture?.some((i) => i.instanceId === instance?.id)
       ? instance
       : undefined;
   if (circuit?.dutInstance && !dut)
@@ -123,12 +136,10 @@ function boundCircuit(
   }
   return {
     parasitics,
-    topCellId: printed ? top?.id : undefined,
-    netlist: printed?.path,
+    ...drawing,
     dutInstance: dut?.id,
     dutCellId:
       binding?.kind === "subcircuit" ? binding.childDocumentId : undefined,
-    fixture,
   };
 }
 

@@ -220,13 +220,34 @@ type ModelLibrarySelection =
   current Helper refuses hierarchical PSP PMOS drain current rather than
   presenting normalized `ide` as signed terminal current.
 
+## Run record V1
+
+- Simulation `record` requires `simulation.run` and one accessible terminal
+  `runId`. The [wire contract](../../packages/simulation-service/src/contract.ts)
+  and [examples](../agent/simulation-result-handoff.md#read-a-run) cover MCP and
+  HTTP. Pending Runs return `RUN_PENDING`. Lost access returns `RUN_STATE_LOST`.
+- `record` uses only the Run and its captured evidence. `current` uses the
+  live freshness and limit proof below or is null after reconnect.
+  `format: "run.json"` serializes only the record. Neither path retries
+  execution, collection or storage. Existing `export` can retry publication.
+- The record is at most 48 KiB of UTF-8 JSON. The optional live reassessment
+  has a separate 12 KiB budget. Omitted fields and counts identify partial
+  views. Read the paged catalog and referenced files for larger data.
+  Read at most 512 KiB per metadata artifact and check its identity and hash.
+  Missing, invalid or mismatched evidence stays unknown. Never read waveform
+  bodies, full logs or drawings for the record.
+- `experiment-resolution.json` holds the saved configuration version, entry,
+  bindings and preparation facts. Sweep points use zero-based indices.
+  The evidence manifest retains input digests and bounded diagnostics for
+  history. Existing archives stay in place with their original coverage.
+
 ## Run metadata V1
 
 [SimulationRunMetadata](../../packages/spice-run/src/contract.ts) owns the fields;
 [metadata validation](../../packages/spice-run/src/metadata.ts) owns integrity.
 
-- [V3 experiments](simulation.md#canvas-experiment-v3) publish
-  `experiment-resolution.json` at Prepare. `declared` holds the saved settings.
+- In the [v3 experiment](simulation.md#canvas-experiment-v3) resolution,
+  `declared` holds the saved settings.
   Sibling fields describe the compiled fixture, selected Profile, dependency
   digests, sections and nominal controls. Locations use `path#field` with
   zero-based array indices, one-based SPICE line numbers or a named default.

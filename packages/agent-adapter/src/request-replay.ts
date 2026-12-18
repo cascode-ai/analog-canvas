@@ -31,6 +31,7 @@ export function isReadOnlySimulationRequest(
     "authoring-help",
     "capabilities",
     "read",
+    "record",
     "catalog",
     "history",
     "history-usage",

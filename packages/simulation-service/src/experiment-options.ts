@@ -149,7 +149,9 @@ export function experimentOptions(
       const number = parseSpiceNumber(first.token)?.value;
       settings[name] = {
         value:
-          declarations.every((d) => d.literal !== null) &&
+          declarations.every(
+            (d) => d.literal !== null && d.literal === first.literal,
+          ) &&
           number !== undefined &&
           Number.isFinite(number)
             ? number

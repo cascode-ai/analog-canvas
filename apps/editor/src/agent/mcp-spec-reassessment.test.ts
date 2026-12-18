@@ -139,6 +139,11 @@ async function captureOta(
     });
   return {
     read,
+    record: (format?: "run.json") =>
+      tool("simulation_results", {
+        request: { operation: "record", runId, ...(format ? { format } : {}) },
+      }),
+    calls: editor.http.simulationCalls,
     captured,
     report,
     original,
@@ -152,6 +157,91 @@ async function captureOta(
     controller: editor.controller,
   };
 }
+
+it(
+  "reads one frozen OTA record without fetching waveforms or assembling files on the client",
+  { timeout: 30000 },
+  async () => {
+    const run = await captureOta("1p", false, bandwidth, "generated");
+    const before = run.calls.length;
+    const { record, current } = await run.record();
+    expect(run.calls.slice(before)).toEqual([
+      expect.objectContaining({ operation: "record", runId: run.captured.id }),
+    ]);
+    expect(record).toMatchObject({
+      schemaVersion: 1,
+      runId: run.captured.id,
+      preparedId: run.captured.preparedId,
+      input: {
+        source: {
+          kind: "project-folder",
+          folderId: "simulation-setup-ota-ac-tt",
+        },
+        inputRevision: run.captured.inputRevision,
+        preparedDigest: run.report.inputDigest,
+        entry: "run.cir",
+        configPath: "experiment.json",
+        experiment,
+        bindings: [
+          { documentId: experiment.circuit.topCellId, path: "circuit.spice" },
+        ],
+        hashes: run.captured.result!.metadata.input,
+        digestCoverage: { netlist: "generated", testbench: "files" },
+      },
+      resolved: {
+        circuit: {
+          dutInstance: "XDUT",
+          dutCellId: "document-ota-5t",
+          fixture: expect.arrayContaining([
+            expect.objectContaining({ instanceId: "CL", card: "CL vout 0 1p" }),
+          ]),
+          parasitics: { mode: "none" },
+        },
+        settings: {
+          temp: {
+            value: 27,
+            source: "experiment.json#environment.temperatureC",
+          },
+          reltol: {
+            value: 1e-8,
+            source: "experiment.json#environment.solver.reltol",
+          },
+        },
+        models: [
+          {
+            section: "tt",
+            sha256: experiment.environment.models[0]!.dependencySha256,
+          },
+        ],
+        generatedInclude: "canvas-experiment.inc",
+        statements: expect.arrayContaining([
+          { path: "run.cir", line: 9, text: "ac dec 40 1 1G" },
+          {
+            path: "run.cir",
+            line: 11,
+            text: "meas ac measure_ac_gain_1k find vdb(vout) at=1k",
+          },
+        ]),
+      },
+      execution: {
+        status: "completed",
+        collection: "complete",
+        environment: run.captured.result!.metadata.environment,
+        internalSteps: null,
+        datasets: [{ analysisIndex: 0, analysis: "ac", pointCount: 361 }],
+      },
+      measurements: run.report.results,
+      diagnostics: { execution: [], output: [] },
+      evidence: { files: run.captured.artifacts },
+      omitted: [],
+    });
+    expect(record.execution.environment.models.contentSha256).not.toBe(
+      record.resolved.models[0].sha256,
+    );
+    expect(current).toEqual({ inputStatus: "unchanged", reassessment: null });
+    expect(run.executions).toHaveBeenCalledTimes(1);
+  },
+);
 
 it.each([
   { load: "1p", configFirst: false },
@@ -230,6 +320,7 @@ it(
     expect(run.captured.artifacts).toContainEqual(
       expect.objectContaining({ name: "canvas-experiment.inc" }),
     );
+    const { record } = await run.record();
     await run.replace(strict, relaxed);
     const { run: revised } = await run.read();
     expect(revised.inputStatus).toBe("changed");
@@ -249,6 +340,14 @@ it(
       },
     ]);
     expect(revised.reassessment.results[1]).toEqual(run.report.results[1]);
+    expect(await run.record()).toMatchObject({
+      record,
+      current: { inputStatus: "changed", reassessment: revised.reassessment },
+    });
+    const exported = await run.record("run.json");
+    expect(exported.name).toBe("run.json");
+    expect(JSON.parse(exported.text)).toEqual(record);
+    expect(exported).not.toHaveProperty("current");
     expect((await run.authorReport())?.capturedLimits).toEqual([
       { path: "run.cir", line: 3, text: strict },
     ]);
@@ -256,6 +355,10 @@ it(
     expect(await run.specs()).toBe(run.original);
     await run.write(run.relaxedSource.replace("ac dec 40", "ac dec 41"));
     expect((await run.read()).run.reassessment).toBeUndefined();
+    expect(await run.record()).toMatchObject({
+      record,
+      current: { inputStatus: "changed", reassessment: null },
+    });
     await run.write(run.relaxedSource.replace(relaxed, "\n" + relaxed));
     expect((await run.read()).run.reassessment).toBeUndefined();
     await run.write(run.relaxedSource.replace(relaxed, strict));
@@ -266,6 +369,14 @@ it(
 
 it("does not reassess a failed limit when a measurement without a limit is missing", async () => {
   const run = await captureOta("1p", false, "* @spec missing unit=Hz");
+  const { record } = await run.record();
+  expect(record.input.experiment.version).toBe(2);
+  expect(record.resolved.settings.temp).toEqual({
+    value: 27,
+    source: "run.cir:4",
+  });
+  expect(record.resolved.circuit.parasitics.mode).toBe("unknown");
+  expect(record.measurements).toEqual(run.report.results);
   expect(run.report.results).toMatchObject([
     { judgment: "failed" },
     { judgment: "not-evaluated", reason: "measurement-missing", value: null },
