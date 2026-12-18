@@ -9,7 +9,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { assertPublicDistributionPath } from "../../../scripts/lib/distribution-security.mjs";
+import { assertPublicSourcePath } from "../../../scripts/lib/distribution-security.mjs";
 import { rcedit } from "rcedit";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -32,7 +32,7 @@ const sourcePaths = execFileSync(
 )
   .split("\0")
   .filter(Boolean);
-for (const path of sourcePaths) assertPublicDistributionPath(path);
+for (const path of sourcePaths) assertPublicSourcePath(path);
 
 // Unique output: never recursively remove a previous package or user data.
 const staging = join(

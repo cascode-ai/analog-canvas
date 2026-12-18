@@ -40,6 +40,16 @@ describe("distribution private material boundary", () => {
       expect(() => assertPublicDistributionPath(path)).not.toThrow();
   });
 
+  it("includes the public nginx lookup table only in corresponding source", () => {
+    const table = "containers/canvas-cn/formal/nginx-analytics-country.map";
+    const inspect = (path) =>
+      inspectSourceArchive(zipSync({ [path]: strToU8("test") }));
+    expect(inspect(table)).toBe(1);
+    expect(() => assertPublicDistributionPath(table)).toThrow();
+    expect(() => inspect("assets/editor.js.map")).toThrow();
+    expect(() => inspect("nested/" + table)).toThrow();
+  });
+
   it("rejects private files inside the real source ZIP without extracting them", () => {
     const archive = zipSync({
       "apps/editor/.env.local": strToU8("not a real secret"),
