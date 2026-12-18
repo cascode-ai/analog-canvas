@@ -6,7 +6,7 @@ gallery for analog design, where people and AI Agents work on the same circuit.
 [Browse the Gallery](https://analog-canvas.tokenzhang.com/) ·
 [Open the editor](https://analog-canvas.tokenzhang.com/editor) ·
 [Download the Windows preview](https://github.com/cascode-ai/analog-canvas/releases/tag/desktop-preview-fac7d7612a2b-15) ·
-[Documentation](docs/README.md) · [Cite](#citation)
+[Documentation](docs/README.md) · [Contributing](#contributing) · [Cite](#citation)
 
 ## Goals
 
@@ -101,9 +101,25 @@ package changes, rerun `pnpm build` and restart `pnpm dev`.
 
 ## Contributing
 
-Begin with the [contributor reading order](docs/README.md#contributor-reading-order).
-Merging a code change to `main` deploys it to Production
-([deployment](docs/deployment.md)).
+- Share a circuit or Testbench in the [Gallery](https://analog-canvas.tokenzhang.com/)
+  or check a drawing in [Review](https://analog-canvas.tokenzhang.com/review).
+- Change a built-in symbol or its electrical rules in the [Component Library](packages/components/README.md).
+- Add a process device, model, Profile or independent qualification in [PDKs](https://github.com/cascode-ai/analog-canvas-pdks#contribute).
+- Build or register an external integration with [Plugins](https://github.com/cascode-ai/analog-canvas-plugins/blob/main/CONTRIBUTING.md).
+- For the editor, simulation engine, app integrations, docs or infrastructure,
+  see the [Canvas development guide](docs/README.md#contributor-reading-order).
+
+Reports, technical proposals, reproductions and independent checks need no code.
+Use Issues in [Canvas](https://github.com/cascode-ai/analog-canvas/issues),
+[PDKs](https://github.com/cascode-ai/analog-canvas-pdks/issues) or
+[Plugins](https://github.com/cascode-ai/analog-canvas-plugins/issues).
+Report bugs in registered plugins to their source repositories.
+Small fixes can go straight to a PR. Discussing substantial changes first helps.
+Agent-assisted work is welcome. Follow the relevant guide for evidence,
+disclosure, licensing and safety.
+
+Keep GitHub author and co-author credit for those who wrote the code.
+Link reports, proposals, reproductions and reviews or thank their contributors by name.
 
 ## License
 
