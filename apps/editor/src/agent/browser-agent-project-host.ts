@@ -1,4 +1,4 @@
-import { matchesGalleryRevision } from "../gallery-reader-scope";
+import { matchesGalleryRevision } from "../gallery-revision";
 import { cellReceipt, rememberCopy } from "../gallery-lineage";
 import { aiSeatCursor, readAiSeatCursor } from "../gallery-ai-seat-page";
 import {
