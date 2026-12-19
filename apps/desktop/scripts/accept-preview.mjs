@@ -6,9 +6,11 @@ import { createRequire } from "node:module";
 import { _electron as electron, expect } from "@playwright/test";
 import { createEmptyProject } from "@icm/model";
 import {
+  canonicalConnectionIndexes,
   CURRENT_PROJECT_FILE_VERSION,
   parseProject,
   serializeProject,
+  tryParseProjectWithMetadata,
 } from "@icm/project-protocol";
 import { acceptProjectLibrary } from "./accept-project-library.mjs";
 import { acceptAmplifier } from "./accept-amplifier.mjs";
@@ -785,6 +787,53 @@ try {
     assert.equal(serializeProject(reopened), expected);
     await closePreview();
   }
+  // Exercise the packaged migration path at both retained corpus boundaries.
+  // The unit corpus protects every migration, while this check proves that a
+  // real packaged executable can open, export and preserve connectivity for
+  // the oldest and newest retained fixtures.
+  for (const [name, relativePath] of [
+    [
+      "legacy-schema-48",
+      "netlists/ngspice-ota-qualification/source.icproj.json",
+    ],
+    [
+      "legacy-schema-82",
+      "fixtures/projects/legacy-scalar-signals/project.icproj.json",
+    ],
+  ]) {
+    const file = join(output, name + ".icproj.json");
+    const input = await readFile(join(root, relativePath), "utf8");
+    const parsed = tryParseProjectWithMetadata(input);
+    assert(parsed.ok);
+    assert(
+      parsed.sourceSchemaVersion >= 24 && parsed.sourceSchemaVersion <= 82,
+    );
+    const source = parsed.project;
+    await writeFile(file, input);
+    const page = await launch(name, { args: ["--open-project", file] });
+    await expect(page.getByTestId("native-file-location")).toHaveAttribute(
+      "title",
+      file,
+    );
+    const exported = join(output, name + "-export.icproj.json");
+    const reopened = await exportProject(page, exported);
+    assert.equal(
+      JSON.parse(await readFile(exported, "utf8")).schemaVersion,
+      CURRENT_PROJECT_FILE_VERSION,
+    );
+    const canonicalReopened = canonicalConnectionIndexes(reopened);
+    const canonicalSource = canonicalConnectionIndexes(source);
+    assert.deepEqual(canonicalReopened.documents, canonicalSource.documents);
+    assert.deepEqual(
+      canonicalReopened.externalSubcircuitDefinitions,
+      canonicalSource.externalSubcircuitDefinitions,
+    );
+    assert.deepEqual(
+      canonicalReopened.simulationFolders,
+      canonicalSource.simulationFolders,
+    );
+    await closePreview();
+  }
   const embedded = await launch("embedded");
   const legacyPath = join(root, "netlists/native-ota/source.icproj.json");
   const legacy = parseProject(await readFile(legacyPath, "utf8"));
@@ -873,6 +922,7 @@ try {
           "preview-profile-migration-and-file-rebinding",
           "legacy-embedded-components-roundtrip",
           "original-ota-and-current-web-ota-and-empty-roundtrip",
+          "legacy-schema-48-and-schema-82-packaged-migration-roundtrip",
         ],
         output,
       },
