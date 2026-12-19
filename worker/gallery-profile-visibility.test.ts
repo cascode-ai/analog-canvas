@@ -82,10 +82,15 @@ it("keeps attribution but gates current and former handles at the authority acro
       {
         ...env,
         ASSETS: {
-          fetch: async () =>
-            new Response("<html>app</html>", {
+          fetch: async (request: Request) => {
+            const url = new URL(request.url);
+            // The production asset binding normalizes literal @ in SPA paths.
+            if (url.pathname.startsWith("/@"))
+              return Response.redirect(url.href.replace("/@", "/%40"), 307);
+            return new Response("<html>app</html>", {
               headers: { "content-type": "text/html" },
-            }),
+            });
+          },
         },
       } as unknown as Parameters<typeof worker.fetch>[1],
     );

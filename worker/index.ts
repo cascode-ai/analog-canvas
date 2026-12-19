@@ -271,7 +271,12 @@ async function route(request: Request, env: Env): Promise<Response> {
     const viewer = await sessionUserOf(request, env);
     if (!(await visibleProfile(env, handle, viewer?.id)))
       return pageNotFound(request.method);
-    const page = await serveAsset(request, env.ASSETS);
+    // The asset binding redirects a literal @ to %40. Fetch the shell at
+    // its own path so the browser keeps the authorized profile URL.
+    const page = await serveAsset(
+      new Request(new URL("/", url), request),
+      env.ASSETS,
+    );
     const headers = new Headers(page.headers);
     headers.set("cache-control", "private, no-store");
     headers.set("referrer-policy", "no-referrer");
