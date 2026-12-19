@@ -6,6 +6,11 @@ import {
 import { SITE_REPOSITORY_URL } from "../../components/site-resource-links";
 import { Icon } from "./icon";
 import { Projects, Comparison, loadStudy } from "./references";
+import baseline from "./projects/5t-1pf.icproj.json?url";
+import {
+  BlockedMessage,
+  useAgentStartMessage,
+} from "../../agent/agent-start-message";
 
 const repo = SITE_REPOSITORY_URL + "/blob/main/";
 const titles = {
@@ -96,15 +101,52 @@ export function Resources({
     </>
   );
 }
-const prompts = {
-  agent:
-    "In a separate copy of my SKY130 5T OTA, check the saved AC test and run it at CL = 1 pF. Change only CL to 2 pF, save and rerun. Plot both AC gain curves in one SVG. Compare gain at 1 kHz and the first falling 0 dB crossing. Keep the original Specs and show both run IDs. Do not publish.",
-  ask: `At SKY130 TT, 27 °C and 1.8 V, my 5T OTA crosses 0 dB at ${loadStudy.baselineMHz} MHz with 1 pF and ${loadStudy.loadedMHz} MHz with 2 pF. What would you check next to explain the difference?`,
-};
-function Draft({ mode, open }: { mode: keyof typeof prompts; open: Open }) {
+/**
+ * The tour's Agent task names the 5T OTA download and a file name import_file
+ * accepts: the asset's own name carries a hash after `.icproj`.
+ */
+const agentTask = (project: string) =>
+  `Download the SKY130 5T OTA project from ${project}, save it as 5t-1pf.icproj.json and open it with import_file. Check its saved AC test and run it at CL = 1 pF. In a separate copy change only CL to 2 pF, save and rerun. Plot both AC gain curves in one SVG. Compare gain at 1 kHz and the first falling 0 dB crossing. Keep the original Specs and show both run IDs. Do not publish.`;
+function AgentDraft() {
+  const start = useAgentStartMessage(
+    agentTask(new URL(baseline, window.location.href).href),
+  );
+  return (
+    <>
+      <p>
+        Paste this message into Claude Code, Codex or another Agent that runs
+        tools. It opens the editor with the 5T OTA and asks you to approve once.
+      </p>
+      <textarea
+        aria-label="Editable draft"
+        value={start.task}
+        onChange={(event) => start.edit(event.target.value)}
+      />
+      <div className="launch">
+        <button className="btn" onClick={() => void start.copyMessage()}>
+          <Icon name="copy" />
+          Copy message
+        </button>
+        <a
+          className="link"
+          target="_blank"
+          rel="noreferrer"
+          href={repo + "docs/agent/README.md"}
+        >
+          Agent guide ↗
+        </a>
+      </div>
+      {start.copy === "blocked" && <BlockedMessage message={start.message} />}
+      <p className="note" role="status">
+        {start.copy === "copied" ? "Copied. Review it before sending." : ""}
+      </p>
+    </>
+  );
+}
+const question = `At SKY130 TT, 27 °C and 1.8 V, my 5T OTA crosses 0 dB at ${loadStudy.baselineMHz} MHz with 1 pF and ${loadStudy.loadedMHz} MHz with 2 pF. What would you check next to explain the difference?`;
+function AskDraft() {
   const input = useRef<HTMLTextAreaElement>(null);
   const [feedback, setFeedback] = useState("");
-  const agent = mode === "agent";
   async function copy() {
     try {
       await navigator.clipboard.writeText(input.current!.value);
@@ -116,59 +158,23 @@ function Draft({ mode, open }: { mode: keyof typeof prompts; open: Open }) {
   }
   return (
     <>
-      {agent ? (
-        <>
-          <p>
-            In the editor, choose <b>Agent → Copy message</b>. Review the
-            permissions, then paste the private message into a trusted local
-            Agent chat.
-          </p>
-          <p className="note">
-            Keep pairing details private. After connecting, try this prompt.
-          </p>
-        </>
-      ) : (
-        <p>
-          Edit your question and remove private details before sharing on
-          Discord.
-        </p>
-      )}
+      <p>
+        Edit your question and remove private details before sharing on Discord.
+      </p>
       <textarea
         ref={input}
         aria-label="Editable draft"
-        defaultValue={prompts[mode]}
+        defaultValue={question}
         onChange={() => setFeedback("")}
       />
       <div className="launch">
         <button className="btn" onClick={() => void copy()}>
           <Icon name="copy" />
-          Copy {agent ? "prompt" : "question"}
+          Copy question
         </button>
-        {agent ? (
-          <a
-            className="link"
-            target="_blank"
-            rel="noreferrer"
-            href={repo + "docs/agent/README.md"}
-          >
-            Agent guide ↗
-          </a>
-        ) : (
-          <Discord join />
-        )}
+        <Discord join />
       </div>
-      {agent ? (
-        <div className="links">
-          <a href="/editor" className="link" target="_blank" rel="noreferrer">
-            Open editor ↗
-          </a>
-          <button className="link" onClick={() => open("files")}>
-            Get project
-          </button>
-        </div>
-      ) : (
-        <p className="note">Nothing is sent automatically.</p>
-      )}
+      <p className="note">Nothing is sent automatically.</p>
       <p className="note" role="status">
         {feedback}
       </p>
@@ -219,9 +225,8 @@ export function Dialog({
       {panel === "files" && <Projects />}
       {panel === "runs" && <Comparison projects={() => open("files")} />}
       {panel === "resources" && <Resources open={open} />}
-      {(panel === "ask" || panel === "agent") && (
-        <Draft mode={panel} open={open} />
-      )}
+      {panel === "agent" && <AgentDraft />}
+      {panel === "ask" && <AskDraft />}
       {panel === "share" && (
         <>
           <p>

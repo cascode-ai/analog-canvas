@@ -1,7 +1,7 @@
 {
   "format": "analog-canvas-agent-distribution-v1",
   "version": 1,
-  "registrySha256": "be9e018a76ed5fab15eb6fabba3b3e706a5f9532031f3d730f2064d2f0ae29fd",
+  "registrySha256": "966cf05ce2278de65425fe36c2ed8a0e2561c741c07d9db6c5d4b12201e8d831",
   "sources": [
     {
       "source": "docs/agent/simulation-specs.md",
@@ -158,6 +158,10 @@
     {
       "source": "docs/agent/entrypoints/update.md",
       "sha256": "2c2ea3dcafaa3395829b8bf9fd776874f258bf1de36ccf6dda524a1f1e4fdb99"
+    },
+    {
+      "source": "docs/agent/entrypoints/start.md",
+      "sha256": "0b77ad4d8caa48b9c1ebdac1b320b9a1df1b70b217ab7ce3e41670f95e9204ce"
     }
   ],
   "documents": [
@@ -578,6 +582,12 @@
       ],
       "task": "Initialize MCP reading route"
     },
+    "start": {
+      "consumers": [
+        "bootstrap"
+      ],
+      "task": "Install if needed, then open a Canvas task"
+    },
     "toolHelp": {
       "consumers": [
         "mcp",
@@ -719,6 +729,14 @@
         "docs/agent/entrypoints/update.md"
       ],
       "sha256": "0db227a57b6b3a98e6cc27f789a4bd835a3212ff63f87f0ca166be2c09658364"
+    },
+    {
+      "file": "apps/editor/src/agent/start-guidance.generated.ts",
+      "sources": [
+        "docs/agent/distribution.json",
+        "docs/agent/entrypoints/start.md"
+      ],
+      "sha256": "c1a4e078e5f9fac6846fbcc60670661f72ca0ab2bc781a538a6d2c03186649fa"
     }
   ]
 }

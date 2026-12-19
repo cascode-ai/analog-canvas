@@ -519,6 +519,7 @@
     "apiHelp": "docs/agent/http-kit/api-help.json",
     "connect": "docs/agent/entrypoints/connect.md",
     "instructions": "docs/agent/mcp/instructions.md",
+    "start": "docs/agent/entrypoints/start.md",
     "toolHelp": "docs/agent/mcp/tool-help.json",
     "update": "docs/agent/entrypoints/update.md"
   },
@@ -541,6 +542,12 @@
         "mcp"
       ],
       "task": "Initialize MCP reading route"
+    },
+    "start": {
+      "consumers": [
+        "bootstrap"
+      ],
+      "task": "Install if needed, then open a Canvas task"
     },
     "toolHelp": {
       "consumers": [

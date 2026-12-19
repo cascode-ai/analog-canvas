@@ -417,6 +417,17 @@ export async function compile(registry, repoRoot = root) {
     "apps/editor/src/agent/connection-guidance.generated.ts",
     `const template=${JSON.stringify(template)};\nexport function renderAgentConnectionInstructions(origin:string,claimCode:string):string {const values:Record<string,string>={origin,claim:JSON.stringify({claimCode}),kitUrl:origin+"/api/agent/kit",manifestUrl:origin+"/api/agent/mcp-manifest.json"}; return template.replace(/\\{\\{(origin|claim|kitUrl|manifestUrl)\\}\\}/g,(_,key:string)=>values[key]!);}\nconst updateTemplate=${JSON.stringify(updateTemplate)};\nexport function renderAgentUpdateInstructions(origin:string):string {const values:Record<string,string>={origin,manifestUrl:origin+"/api/agent/mcp-manifest.json"}; return updateTemplate.replace(/\\{\\{(origin|manifestUrl)\\}\\}/g,(_,key:string)=>values[key]!);}`,
   );
+  // The Claim-free start message has its own module, so the Gallery and
+  // tour chunks that copy it never carry the Editor's connection templates.
+  const startTemplate = await browserTemplate("start", "start", [
+    "origin",
+    "manifestUrl",
+    "task",
+  ]);
+  await ts(
+    "apps/editor/src/agent/start-guidance.generated.ts",
+    `const template=${JSON.stringify(startTemplate)};\n/** The message that asks an Agent to open its own Canvas task with open_canvas; it carries no Claim. */\nexport function renderAgentStartMessage(origin:string,task:string):string {const values:Record<string,string>={origin,manifestUrl:origin+"/api/agent/mcp-manifest.json",task}; return template.replace(/\\{\\{(origin|manifestUrl|task)\\}\\}/g,(_,key:string)=>values[key]!);}`,
+  );
   const documentSources = (documents) =>
     documents.flatMap(({ id, source }) =>
       id === mcpToolsDocument
@@ -444,6 +455,9 @@ export async function compile(registry, repoRoot = root) {
     "apps/editor/src/agent/connection-guidance.generated.ts": [
       registry.templates.connect,
       registry.templates.update,
+    ],
+    "apps/editor/src/agent/start-guidance.generated.ts": [
+      registry.templates.start,
     ],
   };
   const report = {

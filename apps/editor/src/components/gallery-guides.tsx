@@ -1,20 +1,20 @@
 import { AgentMark } from "./product-navigation";
-import { SITE_PLUGINS_PATH, SITE_REPOSITORY_URL } from "./site-resource-links";
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
+
+// The task and copy action load as the popover first opens, never with the
+// wall; a chunk lost to a redeploy says so in the popover.
+const GalleryAgentPanel = lazy(() =>
+  import("./gallery-agent-panel").catch(() => ({
+    default: () => (
+      <p role="alert">This panel could not load. Refresh the page.</p>
+    ),
+  })),
+);
 export function GalleryGuides({ editorHref }: { editorHref: string }) {
   const share = useId();
   const agent = useId();
-  const example =
-    "Find SKY130 OTAs with a public AC Testbench and link the sources.";
-  const [status, setStatus] = useState("");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(example);
-      setStatus("Copied");
-    } catch {
-      setStatus("Select the example above to copy it manually.");
-    }
-  }
+  // Null until the Agent popover first opens.
+  const [agentOpen, setAgentOpen] = useState<boolean | null>(null);
   return (
     <>
       <button
@@ -22,38 +22,31 @@ export function GalleryGuides({ editorHref }: { editorHref: string }) {
         className="gallery-agent"
         popoverTarget={agent}
         aria-label="Agent"
-        title="Explore with an Agent"
+        title="Use an Agent"
       >
         <AgentMark />
         <span className="gallery-agent-label">Agent</span>
       </button>
       <div
-        className="product-panel"
+        className="product-panel gallery-agent-panel"
         popover="auto"
         id={agent}
         role="group"
-        aria-label="Explore with an Agent"
-        onToggle={() => setStatus("")}
+        aria-label="Use an Agent"
+        onToggle={(event) =>
+          setAgentOpen(event.currentTarget.matches(":popover-open"))
+        }
       >
-        <strong>Search the public Gallery</strong>
-        <p>{example}</p>
-        <button type="button" onClick={() => void copy()}>
-          Copy example
-        </button>{" "}
-        <span role="status">{status}</span>
+        <strong>Use an Agent</strong>
         <p>
-          Choose Agent in the Editor to connect. Paste the example in your own
-          Agent chat.
+          Paste this message into Claude Code, Codex or another Agent that runs
+          tools. It opens the Editor and asks you to approve once.
         </p>
-        <a href={editorHref}>Set up Agent in Editor</a>
-        <a
-          href={SITE_REPOSITORY_URL + "/blob/main/docs/agent/README.md"}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Agent guide
-        </a>
-        <a href={SITE_PLUGINS_PATH}>Plugins</a>
+        {agentOpen === null ? null : (
+          <Suspense fallback={null}>
+            <GalleryAgentPanel open={agentOpen} />
+          </Suspense>
+        )}
       </div>
       <button type="button" className="gallery-share" popoverTarget={share}>
         Share to Gallery
