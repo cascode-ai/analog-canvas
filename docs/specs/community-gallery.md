@@ -1429,6 +1429,48 @@ tokens and codes are stored.
   [Reference datasets](#reference-datasets) and the collaborator token on the
   [selection board](selection-boards.md).
 
+### Site Owner access
+
+Account shows the highest applicable badge in order Owner, Admin, Moderator.
+Only `isOwner` opens Data, including `/account?tab=data`. Admin controls remain
+independent. AI seats have neither permission. Account asks for a current
+regional identity with `X-Canvas-Account: refresh` on `GET /api/auth/me`.
+Data and creator-credit requests recheck the authority independently.
+
+1. Verify both people privately against their signed-in `/api/auth/me` IDs
+   and providers. Confirm the subject controls the intended login and review
+   its existing API tokens and devices, which also acquire Owner scope.
+   Record approval under a fresh random UUID in the restricted access register.
+2. An authorized infrastructure administrator sets the **overseas Production
+   Worker** secret `SITE_OWNER_APPROVAL` through the
+   [Worker secret channel](../deployment.md#where-the-credentials-live).
+   Use a single JSON object with exactly `actor`, `subject` (distinct account
+   IDs), `action` (`grant` or `revoke`), `reference` (lowercase UUID) and
+   `expiresAt` (Unix milliseconds, within the next 15 minutes). Keep the
+   register, request bodies and receipts out of source, public tickets and logs.
+3. The named current Owner sends the first four fields as JSON to
+   `POST /api/auth/site-owner` from their same-origin browser session at
+   either site. No bearer credentials. Without an available Owner, require
+   independent emergency infrastructure review and use `recover` with a
+   separately authenticated human operator. Recovery can only add another
+   human. Revocation always leaves the acting Owner in place. Revoke before
+   account deletion (409 `site-owner`).
+4. Remove the secret after the attempt. Only a matching submission changes
+   access. The authority atomically records actor, subject, action, time,
+   outcome and reference. A current Owner retrieves the receipt with
+   `POST /api/auth/site-owner/receipt` and `{reference}` under the same
+   browser restrictions. A 409 can indicate replay or a rejected decision.
+   Check the receipt before retrying. Retain refused attempts without a
+   decision in the private register. No email, role or name grants access.
+5. Reload Account at both entries with the subject's existing session and
+   check Data and read-only `GET /api/gallery/maintenance/creator-credit`
+   (200 after grant, 403 after revocation). Verify a remaining Owner.
+   Other regional readers follow the [session lease](regional-login.md).
+   Access persists until revoked. To roll back, approve the opposite action
+   with a new reference. Never roll back to a reader that ignores decisions
+   after activation. Reconcile restored Auth storage against the private
+   register before reopening traffic, including all revocations.
+
 ### AI seats
 
 - Seats are listed in `AI_SEATS` (`worker/auth-do.ts`); a seat has provider `ai`,

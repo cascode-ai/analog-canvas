@@ -24,9 +24,9 @@ export interface SessionUser {
   isAdmin: boolean;
   /** An AI account's seat, such as ai-designer-1. */
   seat?: string;
-  /** One of the Owner's own accounts, which open the Data tab (#1446). */
+  /** Site Owner access opens the Data tab. */
   isOwner?: boolean;
-  /** The Owner who switched this browser to the AI account, and can switch back. */
+  /** The Admin who switched this browser to the AI account, and can switch back. */
   switchedFrom?: { displayName: string };
 }
 
@@ -102,13 +102,16 @@ export async function fetchSessionUser(
 /** A failed revalidation does not establish that an existing user signed out. */
 export async function readSessionUser(
   fetchLike: typeof fetch = fetch,
-  fresh = false,
+  fresh: boolean | "authority" = false,
 ): Promise<SessionUserResult> {
   const cached = sessionRequests.get(fetchLike);
   if (!fresh && cached && cached.expiresAt > Date.now()) return cached.request;
   const request = (async (): Promise<SessionUserResult> => {
     try {
       const response = await fetchLike("/api/auth/me", {
+        ...(fresh === "authority"
+          ? { headers: { "X-Canvas-Account": "refresh" } }
+          : {}),
         credentials: "same-origin",
       });
       if (!response.ok) return { available: false };
@@ -168,9 +171,13 @@ async function readAuthProviders(
 /** Sign-in discovery cannot invalidate a separately confirmed session. */
 export async function loadAccountState(
   fetchLike: typeof fetch = fetch,
+  fresh = false,
 ): Promise<AccountState> {
   const providersRequest = readAuthProviders(fetchLike);
-  const userRequest = fetchSessionUser(fetchLike);
+  const userRequest = readSessionUser(
+    fetchLike,
+    fresh ? "authority" : false,
+  ).then((session) => (session.available ? session.user : null));
   const [providers, user] = await Promise.all([providersRequest, userRequest]);
   return providers
     ? { providers, user }

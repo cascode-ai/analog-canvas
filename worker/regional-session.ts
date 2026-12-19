@@ -295,6 +295,11 @@ export class RegionalSessionDO {
       return this.whoami(request, this.config.clientOrigin);
     if (request.method === "POST" && url.pathname === ACCOUNT_DELETE_PATH)
       return this.deleteAccount(request, this.config);
+    if (
+      url.pathname.startsWith("/api/auth/site-owner") &&
+      request.headers.has("authorization")
+    )
+      return answer({ error: "forbidden" }, 403);
     if (isRegionalAccountRoute(request.method, url.pathname))
       return this.accountOperation(request, url);
     if (request.method === "GET") {
@@ -319,7 +324,12 @@ export class RegionalSessionDO {
         });
       }
       if (url.pathname === "/api/auth/me") {
-        const local = await this.localUser(request);
+        const local = await this.localUser(
+          request,
+          request.headers.get("x-canvas-account") === "refresh"
+            ? "fresh"
+            : "read",
+        );
         return answer(
           {
             authorization: local.authorization,

@@ -230,12 +230,9 @@ const TAB_LABELS: Record<AccountTab, string> = {
 };
 
 /**
- * The tabs this account has: its public profile, which also manages every
- * circuit it submitted, and the whole Gallery's statistics, then its private
- * Cloud Projects, which the editor's File menu no longer lists. Moderation and
- * the AI accounts are the Owner's: a moderator's tools are on each circuit's
- * own page, so there is nothing for them to open here. Data is the Owner's
- * own accounts' alone, not every administrator's (#1446).
+ * Profile includes management of submitted circuits.
+ * Admins manage moderators and AI accounts. Moderators work on each circuit.
+ * Only site Owners can open Data.
  */
 export function accountTabs(user: SessionUser): AccountTab[] {
   return [
@@ -274,12 +271,15 @@ interface AccountActions {
 function AccountSettings({
   user,
   active,
-  deletionUnavailableReason,
+  deletionUnavailableReason: limitation,
   onRename,
   onSignOut,
   onDeleteAccount,
   onDeleted,
 }: AccountActions & { user: SessionUser; active: boolean }) {
+  const deletionUnavailableReason = user.isOwner
+    ? "Revoke Owner access before deleting this account."
+    : limitation;
   const [renaming, setRenaming] = useState(false);
   const [draftName, setDraftName] = useState(user.displayName);
   const [deleting, setDeleting] = useState(false);
@@ -466,11 +466,13 @@ export function AccountDashboard({
       // A sandboxed frame may refuse; the tab is open either way.
     }
   };
-  const role = user.isAdmin
+  const role = user.isOwner
     ? { label: "Owner", testId: "account-owner" }
-    : user.role === "moderator"
-      ? { label: "Moderator", testId: "account-mod" }
-      : null;
+    : user.isAdmin
+      ? { label: "Admin", testId: "account-admin" }
+      : user.role === "moderator"
+        ? { label: "Moderator", testId: "account-mod" }
+        : null;
   return (
     <div className="account-dashboard">
       <aside className="account-dashboard-side">
@@ -618,7 +620,7 @@ export function AccountPage() {
   const attempted = useRef<{ requestId: string; userId: string } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    void loadAccountState().then(
+    void loadAccountState(fetch, true).then(
       ({ user, providers, providerDiscoveryFailed }) => {
         const deletionUnavailableReason = providerDiscoveryFailed
           ? "Account deletion is temporarily unavailable. Reload to try again."
@@ -716,7 +718,11 @@ export function AccountPage() {
           </p>
         ) : (
           <AccountDashboard
-            key={state.user.id}
+            key={JSON.stringify([
+              state.user.id,
+              state.user.isAdmin,
+              state.user.isOwner,
+            ])}
             user={state.user}
             {...(state.deletionUnavailableReason
               ? {

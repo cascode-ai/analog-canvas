@@ -8,6 +8,7 @@ import {
   fetchSessionUser,
   loadAccountState,
   requestEmailCode,
+  readSessionUser,
   verifyEmailCode,
   type AccountState,
 } from "./account";
@@ -241,7 +242,7 @@ describe("AccountMenuView", () => {
     expect(markup).toContain(">Token Zhang</h1>");
     expect(markup).toContain("Signed in with GitHub");
     expect(markup).toContain("owner@example.com");
-    expect(markup).toContain('data-testid="account-owner">Owner</span>');
+    expect(markup).toContain('data-testid="account-admin">Admin</span>');
     const tabs = [
       'data-testid="account-tab-profile"',
       'data-testid="account-tab-statistics"',
@@ -294,8 +295,27 @@ describe("AccountMenuView", () => {
     expect(owner).toContain("Loading the Gallery&#x27;s numbers…");
     // An Owner account that is no administrator still has it.
     const plain = pageFor({ ...account, isAdmin: false, isOwner: true });
+    expect(plain).toContain('data-testid="account-owner">Owner</span>');
+    expect(owner).toContain('data-testid="account-owner">Owner</span>');
     expect(plain).toContain("account-tab-data");
     expect(plain).not.toContain("account-tab-moderation");
+    expect(pageFor({ ...account, isOwner: true }, "settings")).toContain(
+      "Revoke Owner access before deleting",
+    );
+    const switched = pageFor(
+      {
+        ...account,
+        provider: "ai",
+        seat: "ai-designer-1",
+        isAdmin: false,
+        switchedFrom: { displayName: "Operator" },
+      },
+      "data",
+    );
+    expect(switched).not.toContain("account-tab-data");
+    expect(switched).not.toContain("account-owner");
+    expect(switched).toContain("account-panel-profile");
+    expect(accountTabFromSearch("?tab=data")).toBe("data");
   });
 
   it("offers API tokens on Settings to every person's own account", () => {
@@ -318,7 +338,7 @@ describe("AccountMenuView", () => {
       pageFor({ ...account, isOwner: true, seat: "ai-designer-1" }, "settings"),
     ).not.toContain("owner-tokens");
   });
-  it("shows Moderation to the Owner alone; a moderator keeps the badge", () => {
+  it("shows Moderation to an Admin alone; a moderator keeps the badge", () => {
     const member = pageFor(
       {
         id: "member",
@@ -436,6 +456,18 @@ describe("loadAccountState", () => {
       pendingProviders.resolve(Response.json(providers));
     }
     expect(await account).toEqual({ providers, user: null });
+  });
+
+  it("refreshes authority roles only for the Account page, keeping other regional reads local", async () => {
+    const modes: (string | null)[] = [];
+    const fetchLike: typeof fetch = async (input, init) => {
+      if (input === "/api/auth/me")
+        modes.push(new Headers(init?.headers).get("x-canvas-account"));
+      return Response.json({ user: null });
+    };
+    await readSessionUser(fetchLike, true);
+    await loadAccountState(fetchLike, true);
+    expect(modes).toEqual([null, "refresh"]);
   });
 
   it("shares the session with other readers and uses an updated account on refresh", async () => {
