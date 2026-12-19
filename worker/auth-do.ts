@@ -1,3 +1,4 @@
+import { SiteOwners } from "./site-owner";
 import type { AgentRegionalEnv } from "./agent-regional-routing";
 import {
   deliverRejection,
@@ -168,8 +169,8 @@ export const AI_SEATS: readonly {
   },
 ];
 /**
- * The site's Owner, by account: the Google and the GitHub sign-in (#1446).
- * Only these open the account page's Data tab and the numbers behind it;
+ * Original access before the first applied change for each account.
+ * Site Owners open the account page's Data tab and the numbers behind it;
  * other administrators do not, nor does an AI account a browser was
  * switched to. Listed by account ID, never by address.
  */
@@ -260,6 +261,7 @@ export type AuthEnv = AgentRegionalEnv & {
   AUTH_EMAIL_FROM?: string;
   ADMIN_EMAILS?: string;
   ADMIN_EMAILS_EXTRA?: string;
+  SITE_OWNER_APPROVAL?: string;
   /** Opt-in authority/client origins and a scoped exchange secret. */
   AUTH_REGIONAL_AUTHORITY?: string;
   PROJECT_REGION_USERS?: string;
@@ -276,7 +278,7 @@ export interface SessionUser {
   isAdmin: boolean;
   /** An AI account's seat, such as ai-designer-1. */
   seat?: string;
-  /** One of the Owner's own accounts (OWNER_ACCOUNT_IDS). */
+  /** Current site Owner, independent of Admin. */
   isOwner?: true;
   /**
    * The super-admin who switched this browser to the AI account it is
@@ -533,6 +535,8 @@ function noStoreJson(payload: unknown, status = 200): Response {
  */
 export class AuthDO {
   private readonly sql: SqlStorage;
+  private readonly owners: SiteOwners;
+  private readonly deletingUsers = new Set<string>();
   private regionalAuthority?: RegionalAuthority;
   private readonly deletions: AccountDeletions;
   private readonly regional: RegionalConfig | null;
@@ -712,6 +716,7 @@ export class AuthDO {
     this.sql.exec("DROP TABLE IF EXISTS account_blocks");
     this.sql.exec("DROP TABLE IF EXISTS trap_reads");
     this.ensureAiSeats(state);
+    this.owners = new SiteOwners(this.sql, OWNER_ACCOUNT_IDS);
     installPortfolios(this.sql);
     if (this.regional) {
       const bylines = new ProfileBylines(this.sql);
@@ -918,6 +923,41 @@ export class AuthDO {
         accountPortfolio(this.sql, user.id, input),
       );
     }
+    if (
+      (route === "site-owner" || route === "site-owner/receipt") &&
+      method === "POST"
+    ) {
+      if (
+        !sameOrigin(request) ||
+        !request.headers.has("origin") ||
+        request.headers.has("authorization")
+      )
+        return noStoreJson({ error: "forbidden" }, 403);
+      const body = await readBody(request);
+      const user = await this.sessionUser(request);
+      if (!user) return noStoreJson({ error: "unauthorized" }, 401);
+      if (route === "site-owner/receipt") {
+        if (!user.isOwner) return noStoreJson({ error: "forbidden" }, 403);
+        const receipt = this.owners.receipt(body?.reference);
+        return receipt
+          ? noStoreJson(receipt)
+          : noStoreJson({ error: "not-found" }, 404);
+      }
+      if (
+        typeof body?.subject === "string" &&
+        this.deletingUsers.has(body.subject)
+      )
+        return noStoreJson({ error: "deletion-in-progress" }, 409);
+      const status = this.state.storage.transactionSync(() =>
+        this.owners.decide(
+          user,
+          body,
+          this.env.SITE_OWNER_APPROVAL,
+          this.now(),
+        ),
+      );
+      return noStoreJson({ applied: status === 200 }, status);
+    }
     if (route === "profile" && method === "POST") {
       return this.renameProfile(request);
     }
@@ -1099,7 +1139,9 @@ export class AuthDO {
       ...(row.provider === AI_ACCOUNT_PROVIDER
         ? { seat: row.provider_id }
         : {}),
-      ...(OWNER_ACCOUNT_IDS.includes(row.id) ? { isOwner: true as const } : {}),
+      ...(row.provider !== AI_ACCOUNT_PROVIDER && this.owners.includes(row.id)
+        ? { isOwner: true as const }
+        : {}),
     };
   }
 
@@ -1838,6 +1880,19 @@ export class AuthDO {
     // An AI account is the super-admin's, listed in AI_SEATS: it is not
     // deleted from a browser switched to it.
     if (user.seat) return noStoreJson({ error: "ai-account" }, 409);
+    if (this.owners.includes(user.id))
+      return noStoreJson({ error: "site-owner" }, 409);
+    if (this.deletingUsers.has(user.id))
+      return noStoreJson({ error: "deletion-in-progress" }, 409);
+    this.deletingUsers.add(user.id);
+    try {
+      return await this.deleteLocalAccount(user, url);
+    } finally {
+      this.deletingUsers.delete(user.id);
+    }
+  }
+
+  private async deleteLocalAccount(user: SessionUser, url: URL) {
     const deleted = { circuits: 0, likes: 0, projects: 0, components: 0 };
     const call = async (
       namespace: GalleryBylineNamespaceLike | undefined,
@@ -1942,6 +1997,8 @@ export class AuthDO {
           .length
       )
         return noStoreJson({ error: "unauthorized" }, 401);
+      if (this.owners.includes(user.id))
+        return noStoreJson({ error: "site-owner" }, 409);
       const response = this.deletions.start(
         user,
         requestId,

@@ -1,3 +1,4 @@
+import { route, environment } from "./gallery.test-support";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
@@ -172,6 +173,126 @@ async function me(
   expect(response.status).toBe(200);
   return ((await response.json()) as { user: SessionUser | null }).user;
 }
+
+function withOwnerApproval(
+  state: ReturnType<typeof sqliteState>,
+  change: { actor: string; subject: string; action: string; reference: string },
+  env: Partial<AuthEnv> = {},
+  expiresAt = Date.now() + 60000,
+) {
+  return harness(
+    { ...env, SITE_OWNER_APPROVAL: JSON.stringify({ ...change, expiresAt }) },
+    [],
+    state,
+  );
+}
+
+it("requires a separate reviewed recovery and retains the grant after secret removal", async () => {
+  const state = sqliteState();
+  const env = { RESEND_API_KEY: "test", ADMIN_EMAILS: "operator@example.test" };
+  const auth = harness(env, [], state);
+  const operator = await emailSignIn(auth, "operator@example.test");
+  const member = await emailSignIn(auth, "member@example.test");
+  const change = {
+    actor: (await me(auth, operator))!.id,
+    subject: (await me(auth, member))!.id,
+    action: "recover",
+    reference: crypto.randomUUID(),
+  };
+  const apply = (instance: typeof auth, cookie: string) =>
+    instance.call("/api/auth/site-owner", {
+      method: "POST",
+      cookie,
+      body: JSON.stringify(change),
+    });
+  expect((await apply(auth, operator)).status).toBe(403);
+  const approved = withOwnerApproval(state, change, env);
+  expect((await apply(approved, member)).status).toBe(403);
+  expect((await apply(approved, operator)).status).toBe(200);
+  expect(await me(harness(env, [], state), member)).toMatchObject({
+    isOwner: true,
+    isAdmin: false,
+  });
+  expect((await me(approved, operator))?.isOwner).toBeUndefined();
+});
+
+function ownerDecisions(
+  auth: ReturnType<typeof harness>,
+  state: ReturnType<typeof sqliteState>,
+) {
+  return async function decide(
+    cookie: string,
+    target: string,
+    action: string,
+    reference = crypto.randomUUID(),
+    expiresAt = Date.now() + 60000,
+  ) {
+    const change = {
+      actor: (await me(auth, cookie))!.id,
+      subject: target,
+      action,
+      reference,
+    };
+    const h = withOwnerApproval(state, change, {}, expiresAt);
+    return h.call("/api/auth/site-owner", {
+      method: "POST",
+      cookie,
+      body: JSON.stringify(change),
+    });
+  };
+}
+
+it("audits grants, rollback, and rejection without allowing removal of the acting Owner", async () => {
+  const state = sqliteState();
+  const env = { RESEND_API_KEY: "test" };
+  const auth = harness(env, [], state);
+  const operator = await emailSignIn(auth, "operator@example.test");
+  const owner = await emailSignIn(auth, "owner@example.test");
+  const member = await emailSignIn(auth, "member@example.test");
+  const actor = (await me(auth, owner))!.id;
+  const subject = (await me(auth, member))!.id;
+  const decide = ownerDecisions(auth, state);
+  expect((await decide(operator, actor, "recover")).status).toBe(200);
+  expect((await decide(owner, actor, "revoke")).status).toBe(409);
+  expect((await decide(owner, AI_SEATS[0]!.userId, "grant")).status).toBe(409);
+  expect((await decide(owner, crypto.randomUUID(), "grant")).status).toBe(409);
+  expect(
+    (await decide(owner, subject, "grant", crypto.randomUUID(), 1)).status,
+  ).toBe(403);
+  expect((await decide(operator, subject, "grant")).status).toBe(409);
+  const reference = crypto.randomUUID();
+  expect((await decide(owner, subject, "grant", reference)).status).toBe(200);
+  const audit = (cookie: string) =>
+    auth.call("/api/auth/site-owner/receipt", {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({ reference }),
+    });
+  expect((await audit(operator)).status).toBe(403);
+  expect(await (await audit(owner)).json()).toEqual({
+    actor,
+    subject,
+    action: "grant",
+    reference,
+    decidedAt: expect.any(String),
+    outcome: "applied",
+  });
+  expect(
+    (
+      await auth.call("/api/auth/account/delete", {
+        method: "POST",
+        cookie: member,
+        body: JSON.stringify({ confirm: "delete-account" }),
+      })
+    ).status,
+  ).toBe(409);
+  expect((await decide(owner, subject, "revoke")).status).toBe(200);
+  expect((await decide(owner, subject, "grant", reference)).status).toBe(409);
+  expect((await me(auth, member))?.isOwner).toBeUndefined();
+  expect((await decide(owner, subject, "grant")).status).toBe(200);
+  expect((await me(auth, member))?.isOwner).toBe(true);
+  expect((await me(auth, owner))?.isOwner).toBe(true);
+});
 
 describe("runtime binding", () => {
   it("never exposes the raw global fetch as the default seam", () => {
@@ -1349,7 +1470,7 @@ describe("Owner tokens (#1769)", () => {
           )
         ).json()) as { user: SessionUser | null }
       ).user;
-    return { auth, sql, owner, admin, member, tokens, mint, lookup };
+    return { auth, state, sql, owner, admin, member, tokens, mint, lookup };
   }
 
   it("lets any signed-in account mint, list and revoke its own tokens", async () => {
@@ -1507,8 +1628,27 @@ describe("Owner tokens (#1769)", () => {
   });
 
   it("removes an account's tokens with the account", async () => {
-    const { auth, sql, owner, mint, lookup } = await ownerHarness();
+    const { auth, state, sql, owner, member, mint, lookup } =
+      await ownerHarness();
     const { token } = await mint("old laptop");
+    const decide = ownerDecisions(auth, state);
+    expect(
+      (
+        await auth.call("/api/auth/account/delete", {
+          method: "POST",
+          cookie: owner,
+          body: JSON.stringify({ confirm: "delete-account" }),
+        })
+      ).status,
+    ).toBe(409);
+    expect((await lookup(token))?.isOwner).toBe(true);
+    expect(
+      (await decide(owner, (await me(auth, member))!.id, "grant")).status,
+    ).toBe(200);
+    expect(
+      (await decide(member, (await me(auth, owner))!.id, "revoke")).status,
+    ).toBe(200);
+    expect((await lookup(token))?.isOwner).toBeUndefined();
     const deleted = await auth.call("/api/auth/account/delete", {
       method: "POST",
       cookie: owner,
@@ -2154,6 +2294,150 @@ describe("regional identity handoff", () => {
     clientOrigin: REGIONAL_ORIGIN,
     secret: REGIONAL_SECRET,
   });
+  it("rechecks site Owner rights across regions on live sessions and tokens", async () => {
+    const { RegionalSessionDO } = await import("./regional-session");
+    const state = sqliteState();
+    const env = {
+      RESEND_API_KEY: "test",
+      AUTH_REGIONAL_AUTHORITY: authorityConfig,
+    };
+    let auth = harness(env, [], state);
+    const operator = await emailSignIn(auth, "operator@example.test");
+    const owner = await emailSignIn(auth, "owner@example.test");
+    const member = await emailSignIn(auth, "member@example.test");
+    const region = new RegionalSessionDO(
+      { storage: { ...sqliteState().storage, setAlarm: async () => {} } },
+      { AUTH_REGIONAL_CLIENT: authorityConfig },
+    );
+    region.fetchLike = (input, init) =>
+      auth.durable.fetch(new Request(input, init));
+    async function connect(cookie: string) {
+      const start = await region.fetch(
+        new Request(REGIONAL_ORIGIN + "/api/auth/regional/start"),
+      );
+      const consent = await auth.durable.fetch(
+        new Request(start.headers.get("location")!, { headers: { cookie } }),
+      );
+      const callback = await region.fetch(
+        new Request(consent.headers.get("location")!, {
+          headers: {
+            cookie:
+              "icm_regional_login=" + cookieValue(start, "icm_regional_login"),
+          },
+        }),
+      );
+      return (
+        "icm_regional_session=" + cookieValue(callback, "icm_regional_session")
+      );
+    }
+    const local = await connect(member);
+    const dataSession = await connect(member);
+    const creditSession = await connect(member);
+    const actor = await connect(owner);
+    async function change(
+      from: string,
+      to: string,
+      action: string,
+      cookie?: string,
+    ) {
+      const body = {
+        actor: (await me(auth, from))!.id,
+        subject: (await me(auth, to))!.id,
+        action,
+        reference: crypto.randomUUID(),
+      };
+      auth = withOwnerApproval(state, body, env);
+      const url = (cookie ? REGIONAL_ORIGIN : ORIGIN) + "/api/auth/site-owner";
+      const result = await (cookie ? region : auth.durable).fetch(
+        new Request(url, {
+          method: "POST",
+          headers: { origin: new URL(url).origin, cookie: cookie ?? from },
+          body: JSON.stringify(body),
+        }),
+      );
+      expect(result.status).toBe(200);
+    }
+    const gallery = environment();
+    const token = (
+      await (
+        await auth.call("/api/auth/owner-tokens", {
+          method: "POST",
+          cookie: member,
+          body: JSON.stringify({ label: "isolated" }),
+        })
+      ).json()
+    ).token;
+    async function check(granted: boolean) {
+      for (const [origin, cookie, store] of [
+        [ORIGIN, member, auth.durable],
+        [REGIONAL_ORIGIN, local, region],
+      ] as const) {
+        const resources = {
+          ...gallery,
+          AUTH: {
+            getByName: () => ({
+              fetch: (url: string | Request, init?: RequestInit) =>
+                store.fetch(new Request(url, init)),
+            }),
+          },
+        };
+        const credit = origin + "/api/gallery/maintenance/creator-credit";
+        // Each regional session must lose access before any other request refreshes it.
+        for (const [path, session] of [
+          [origin + "/api/gallery/owner-data", dataSession],
+          [credit, creditSession],
+        ] as const) {
+          const headers = { cookie: store === region ? session : cookie };
+          expect(
+            (await route(resources, new Request(path, { headers }))).status,
+          ).toBe(granted ? 200 : 403);
+        }
+        const account = await (
+          await store.fetch(
+            new Request(origin + "/api/auth/me", {
+              headers: { cookie, "x-canvas-account": "refresh" },
+            }),
+          )
+        ).json();
+        expect(account.user.isOwner === true).toBe(granted);
+        const identity = await (
+          await store.fetch(
+            new Request(origin + "/api/auth/me", { headers: { cookie } }),
+          )
+        ).json();
+        expect(identity.user.isOwner === true).toBe(granted);
+        const authorization = "Bearer " + token;
+        expect(
+          (
+            await route(
+              resources,
+              new Request(credit, { headers: { authorization } }),
+            )
+          ).status,
+        ).toBe(granted ? 200 : 403);
+        for (const headers of [
+          { origin, authorization, cookie },
+          { origin: "https://other.test", cookie },
+        ]) {
+          expect(
+            (
+              await route(
+                resources,
+                new Request(credit, { method: "POST", headers }),
+              )
+            ).status,
+          ).toBe(403);
+        }
+      }
+    }
+    await check(false);
+    await change(operator, owner, "recover");
+    await change(owner, member, "grant", actor);
+    await check(true);
+    await change(owner, member, "revoke");
+    await check(false);
+  });
+
   async function codeFor(
     auth: ReturnType<typeof harness>,
     cookie: string,

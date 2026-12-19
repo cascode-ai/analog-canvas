@@ -14,6 +14,14 @@ import {
 } from "./regional-auth-contract";
 import { readSyncJson } from "./project-sync-http";
 
+const SESSION_HEADERS = [
+  "cookie",
+  "origin",
+  "sec-fetch-site",
+  "content-type",
+  "authorization",
+  "x-canvas-account",
+];
 const PEER_HEADER = "x-canvas-auth-peer";
 type Env = Partial<AuthEnv> & {
   AUTH: AuthNamespaceLike;
@@ -75,13 +83,7 @@ async function forward(
     )
       return unavailable();
     const headers: Record<string, string> = {};
-    for (const name of [
-      "cookie",
-      "origin",
-      "sec-fetch-site",
-      "content-type",
-      "authorization",
-    ])
+    for (const name of SESSION_HEADERS)
       if (request.headers.has(name)) headers[name] = request.headers.get(name)!;
     const body = request.body
       ? await readSyncJson(request, 65_536, options)
@@ -134,13 +136,7 @@ export async function routeBrowserSessionPeer(
       body?: unknown;
     };
     const headers = new Headers();
-    for (const name of [
-      "cookie",
-      "origin",
-      "sec-fetch-site",
-      "content-type",
-      "authorization",
-    ])
+    for (const name of SESSION_HEADERS)
       if (typeof value.headers?.[name] === "string")
         headers.set(name, value.headers[name]);
     const original = new Request(value.url, {

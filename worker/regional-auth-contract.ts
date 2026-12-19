@@ -90,6 +90,8 @@ export function isRegionalAccountRoute(method: string, path: string): boolean {
     "POST /api/auth/account/delete",
     "GET /api/auth/users/moderators",
     "POST /api/auth/users/role",
+    "POST /api/auth/site-owner",
+    "POST /api/auth/site-owner/receipt",
     "GET /api/auth/admin/stats",
     "GET /api/auth/owner-tokens",
     "POST /api/auth/owner-tokens",
