@@ -153,11 +153,12 @@ restrictive CSP.
   mark with short visitor counts, then the Z mark with an Analytics chart; in
   the Editor the whole credit, then the mark with the name, then the mark.
   Hidden words stay the links' accessible names and tooltips.
-- Too narrow for the mark, the Gallery keeps its controls on the first row and
-  centres the whole credit on the second; the Editor puts the credit and its
-  actions on the second row under its menus. Labels give way before controls.
-  Report bug keeps its words at half a screen and wider unless a Sign in or
-  switch-back button needs the room.
+- Too narrow for the mark, both headers hide the presenter credit (and Gallery
+  visitor stats) instead of wrapping it onto a second row: the Gallery keeps its
+  controls on one row down to phone widths, and the Editor puts its actions on
+  the second row under its menus. Labels give way before controls. Report bug
+  keeps its words at half a screen and wider unless a Sign in or switch-back
+  button needs the room.
 - Gallery **Share to Gallery** offers contribution routes. Gallery **Agent** copies the
   [start message](web-agent-session.md#pairing) with an editable public search
   task. Neither grants access or publishes.

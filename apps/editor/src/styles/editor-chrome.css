@@ -1908,9 +1908,8 @@
   }
 }
 
-/* Narrower than one row, the menus keep the first row, and the credit
-   (left, as much as fits) and the actions (right) share the second, so
-   nothing stands alone. */
+/* Narrower than one row, hide "Presented by TokenZhang" so the menus keep
+   the first row and the actions take the second cleanly. */
 @media (max-width: 815px) {
   .app-chrome-main:has(.product-routes) {
     row-gap: 4px;
@@ -1922,31 +1921,19 @@
   }
 
   .app-chrome-main:has(.product-routes) > .tokenzhang-credit {
-    justify-content: flex-start;
-  }
-
-  .app-chrome-main:has(.product-routes) .app-chrome-actions {
-    flex: none;
-  }
-}
-
-/* On a phone the credit keeps its mark, and the actions fold under
-   themselves, never under the credit. */
-@media (max-width: 560px) {
-  .app-chrome-main:has(.product-routes) > .tokenzhang-credit {
-    container-type: normal;
-    flex: none;
-  }
-
-  .app-chrome-main .tokenzhang-credit-kicker,
-  .app-chrome-main .tokenzhang-link-label {
     display: none;
   }
 
   .app-chrome-main:has(.product-routes) .app-chrome-actions {
     flex: 1 1 0;
-    flex-wrap: wrap;
     justify-content: flex-end;
+  }
+}
+
+/* On a phone the actions fold cleanly across the second row. */
+@media (max-width: 560px) {
+  .app-chrome-main:has(.product-routes) .app-chrome-actions {
+    flex-wrap: wrap;
     min-width: 0;
   }
 }

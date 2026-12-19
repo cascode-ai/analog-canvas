@@ -302,8 +302,8 @@ test("compacts the editor header at half width and keeps the account role in its
       ).toBeLessThanOrEqual(8);
     }
 
-    // One row down to 816px, the credit shortening to its Z mark; then the
-    // menus over the credit and the actions.
+    // One row down to 816px, the credit shortening to its Z mark; narrower,
+    // the credit hides and the menus sit cleanly above the actions.
     const actions = page.locator(".app-chrome-actions");
     await expect(actions).toBeVisible();
     const chromeMain = await page.locator(".app-chrome-main").boundingBox();
@@ -332,10 +332,17 @@ test("compacts the editor header at half width and keeps the account role in its
     expect(actionBounds.at(-1)!.right).toBeLessThanOrEqual(width);
     await expect(actions.getByTestId("publish-gallery-button")).toBeVisible();
     await expect(actions.getByTestId("open-agent")).toBeVisible();
-    // The presenter credit keeps the middle of the row, outside the actions.
-    await expect(
-      page.getByRole("link", { name: "TokenZhang", exact: true }),
-    ).toBeVisible();
+    // The presenter credit keeps the middle of the row on wide viewports and
+    // hides once the header wraps to two rows so the actions stay uncluttered.
+    if (width > 815) {
+      await expect(
+        page.getByRole("link", { name: "TokenZhang", exact: true }),
+      ).toBeVisible();
+    } else {
+      await expect(
+        page.getByRole("link", { name: "TokenZhang", exact: true }),
+      ).toBeHidden();
+    }
     await expect(
       actions.getByRole("link", { name: "TokenZhang", exact: true }),
     ).toHaveCount(0);

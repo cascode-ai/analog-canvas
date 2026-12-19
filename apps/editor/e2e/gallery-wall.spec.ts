@@ -719,8 +719,9 @@ test("the feed scrolls inside its shell despite the locked app root", async ({
   await page.goto("/");
   await expect(page.getByTestId("gallery-tile-s-0")).toBeVisible();
 
-  // Credit and Analytics move below navigation. The rows below keep
-  // their relative geometry and the white search panel meets the open tab.
+  // Narrow viewports hide the credit group to stay one row down to phone widths.
+  // The rows below keep their relative geometry and the white search panel meets
+  // the open tab.
   const rows = () =>
     page.evaluate(() =>
       [
@@ -750,12 +751,17 @@ test("the feed scrolls inside its shell despite the locked app root", async ({
       "gallery-repository-link",
     ])
       await expect(page.getByTestId(link)).toBeInViewport({ ratio: 1 });
-    await expect(page.getByTestId("gallery-analytics")).toBeInViewport({
-      ratio: 1,
-    });
-    await expect(page.getByRole("link", { name: "TokenZhang" })).toBeInViewport(
-      { ratio: 1 },
-    );
+    if (width > 691) {
+      await expect(page.getByTestId("gallery-analytics")).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(
+        page.getByRole("link", { name: "TokenZhang" }),
+      ).toBeInViewport({ ratio: 1 });
+    } else {
+      await expect(page.locator(".gallery-credit-group")).toBeHidden();
+      if (width > 560) expect(header![1]).toBe(44);
+    }
     const delta = header![1]! - wide[0]![1]!;
     expect(below, `at ${width}px`).toEqual(
       wide.slice(1).map(([top, ...rest]) => [top! + delta, ...rest]),
