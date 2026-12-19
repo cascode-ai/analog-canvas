@@ -64,6 +64,71 @@ it("serializes both regions' handle claims and protects former and reserved name
   ])
     expect((await update(other, "unique", fields)).status).toBe(400);
 });
+it("distinguishes missing observations from measured traffic over inclusive UTC days", async () => {
+  const env = environment(),
+    cookie = await makerOf(env);
+  const id = await submitOne(env, "Earlier", { cookie }),
+    fresh = await submitOne(env, "New", { cookie });
+  const read = async (key: string) =>
+    (await route(env, new Request(ORIGIN + "/api/gallery/" + key))).json();
+  const cards = async () =>
+    (await read("bylines?ids=" + id + "," + fresh)).cards;
+  const path = "portfolio/" + (await cards())[0].username + "?insights=";
+  expect(await read(path + 30)).toMatchObject({
+    daily: [],
+    opens: null,
+    entries: [{ opens: null }, { opens: null }],
+  });
+  expect((await cards())[0]).toHaveProperty("opens", null);
+  const day = (n: number) =>
+    new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  for (const [ago, count] of [
+    [-1, 99],
+    [0, 2],
+    [29, 5],
+    [30, 10],
+    [90, 99],
+  ] as const)
+    env.gallerySql.exec(
+      "INSERT INTO gallery_entry_opens VALUES(?,?,?)",
+      id,
+      day(ago),
+      count,
+    );
+  expect(await read(path + 30)).toMatchObject({
+    start: day(29),
+    end: day(0),
+    opens: 7,
+    daily: [
+      { day: day(29), opens: 5 },
+      { day: day(0), opens: 2 },
+    ],
+    entries: expect.arrayContaining([
+      expect.objectContaining({ id, opens: 7, likes: 0, reuses: 0 }),
+      expect.objectContaining({ id: fresh, opens: null }),
+    ]),
+  });
+  expect(await read(path + 7)).toMatchObject({ opens: 2 });
+  expect(await read(path + 90)).toMatchObject({ opens: 17 });
+  expect(await read(path + 365)).toMatchObject({ error: "invalid-period" });
+  expect(await cards()).toContainEqual(
+    expect.objectContaining({ id, opens: 7 }),
+  );
+  await route(
+    env,
+    new Request(ORIGIN + "/api/gallery/" + id + "/recycle", {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN },
+    }),
+  );
+  expect(await read(path + 30)).toMatchObject({
+    daily: [],
+    opens: null,
+    entries: [{ id: fresh, opens: null }],
+  });
+  expect(await cards()).toHaveLength(1);
+});
+
 it("credits each direct pair once, across placements and kinds, without exposing withdrawn sources", async () => {
   const h = accounts(),
     env = h.source;
@@ -168,6 +233,41 @@ it("credits each direct pair once, across placements and kinds, without exposing
   expect(portfolio).toMatchObject({ username: "alpha-d", bio: "Designer" });
   expect(portfolio.circuits).toHaveLength(4);
   expect(portfolio.reuses).toHaveLength(2);
+  const overview = await read("portfolio/" + handle + "?overview=1");
+  expect(overview.counts).toEqual({
+    circuits: 4,
+    reuses: 2,
+    fixes: 0,
+    reviews: 0,
+  });
+  expect(overview.entries).toEqual(portfolio.entries);
+  for (const key of ["circuits", "reuses", "fixes", "reviews"])
+    expect(overview).not.toHaveProperty(key);
+  expect(portfolio.reuses[0]).toMatchObject({
+    author: "owner",
+    at: expect.any(String),
+    id: B,
+    sourceName: expect.any(String),
+  });
+  expect(await read("portfolio/" + handle + "?insights=30")).toMatchObject({
+    entries: expect.arrayContaining([
+      expect.objectContaining({ id: A, reuses: 2 }),
+    ]),
+  });
+  const people = await read("contributors");
+  expect(people.total).toBe(2);
+  expect(people.rows[0]).toMatchObject({
+    rank: 1,
+    username: "alpha-d",
+    circuits: 4,
+    reuses: 2,
+    fixes: 0,
+    reviews: 0,
+  });
+  expect(people.rows[1]).toMatchObject({ rank: 2, circuits: 1, reuses: 1 });
+  expect(JSON.stringify(people)).not.toMatch(
+    /actor|ownerUserId|provider|traffic|opens|email|likes|@example/,
+  );
   expect(JSON.stringify(portfolio)).not.toMatch(
     /ownerUserId|@example|receipt|publisher|provider|actor/,
   );
@@ -186,6 +286,10 @@ it("credits each direct pair once, across placements and kinds, without exposing
   expect(next.unavailable).toBe(true);
   expect(JSON.stringify(next)).not.toContain("Alpha");
   expect((await read("portfolio/ALPHA-D")).reuses).toHaveLength(1);
+  expect(await read("contributors?q=%40ALPHA")).toMatchObject({
+    total: 1,
+    rows: [{ username: "alpha-d", circuits: 3, reuses: 1 }],
+  });
   expect(
     (
       await route(
@@ -204,6 +308,83 @@ it("credits each direct pair once, across placements and kinds, without exposing
       .reuseCount,
   ).toBeUndefined();
 });
+it("ranks visible contributors across pages with handle ties and a separate seat directory", async () => {
+  const env = environment(),
+    a = await makerOf(env),
+    b = await adminOf(env),
+    seat = await seatOf(env, 0);
+  const id = await submitOne(env, "Community", { cookie: a });
+  await submitOne(env, "Seat", { cookie: seat });
+  const read = async (query: string) => {
+    const response = await route(
+      env,
+      new Request(ORIGIN + "/api/gallery/contributors?" + query),
+    );
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    return response.json();
+  };
+  await env.authDurable.fetch(edit(a, { username: "zeta" }));
+  await env.authDurable.fetch(edit(b, { username: "alpha" }));
+  const second = await submitOne(env, "Same count", { cookie: b });
+  env.gallerySql.exec(
+    "UPDATE gallery_entries SET ai_generated=1 WHERE id=?",
+    second,
+  );
+  for (let i = 0; i < 28; i++) {
+    const key = "reviewer" + String(i).padStart(2, "0");
+    env.authSql.exec(
+      "INSERT INTO users(id,provider,provider_id,display_name,created_at) VALUES(?,'github',?,?,datetime())",
+      key,
+      key,
+      key,
+    );
+    env.gallerySql.exec(
+      "INSERT INTO entry_reviews(id,entry_id,preview_revision,reviewer_id,reviewer_name,verdict,created_at,visibility) VALUES(?,?,'v1',?,?,'issue',datetime(),'public')",
+      key,
+      id,
+      key,
+      key,
+    );
+  }
+  expect(await read("limit=1")).toMatchObject({
+    total: 30,
+    rows: [{ rank: 1, username: "alpha", circuits: 1 }],
+  });
+  expect(await read("offset=1&limit=1")).toMatchObject({
+    rows: [{ rank: 2, username: "zeta" }],
+  });
+  expect((await read("sort=reviews")).rows[0]).toMatchObject({
+    rank: 1,
+    username: "reviewer00",
+    circuits: 0,
+    reviews: 1,
+  });
+  expect(
+    (await read("sort=reviews&offset=25")).rows.map(
+      (r: { username: string }) => r.username,
+    ),
+  ).toEqual(["reviewer25", "reviewer26", "reviewer27", "alpha", "zeta"]);
+  expect((await read("direction=asc")).rows[0].username).toBe("reviewer00");
+  expect((await read("limit=1234")).rows).toHaveLength(25);
+  expect(await read("group=ai")).toMatchObject({
+    total: 1,
+    rows: [{ circuits: 1 }],
+  });
+  const actor = (
+    await (
+      await route(
+        env,
+        new Request(ORIGIN + "/api/gallery/" + id + "?summary=1"),
+      )
+    ).json()
+  ).ownerUserId;
+  await env.authDurable.fetch(
+    edit(a, { account: actor, username: "zeta", visible: false, version: 1 }),
+  );
+  expect(await read("q=zeta")).toEqual({ total: 0, rows: [] });
+  expect((await read("")).total).toBe(29);
+});
+
 it("shows a review-only profile and recorded fixes without counting comments, blind rows or repeated reviews", async () => {
   const env = environment();
   const author = await makerOf(env),
@@ -247,7 +428,12 @@ it("shows a review-only profile and recorded fixes without counting comments, bl
     "UPDATE entry_reviews SET visibility='blind' WHERE verdict='pass'",
   );
   const issue = (await read()).reviews[0];
-  expect(issue).toMatchObject({ id, kind: "issue" });
+  expect(issue).toMatchObject({
+    id,
+    kind: "issue",
+    author: "maker",
+    at: expect.any(String),
+  });
   const withdraw = await route(
     env,
     new Request(url + "/reviews/" + issue.recordId, {
@@ -270,7 +456,9 @@ it("shows a review-only profile and recorded fixes without counting comments, bl
     }),
   );
   expect(fixed.status).toBe(200);
-  expect((await read()).fixes).toMatchObject([{ id }]);
+  expect((await read()).fixes).toMatchObject([
+    { id, author: "maker", at: expect.any(String) },
+  ]);
   expect(
     (await (await route(env, new Request(url + "/tree"))).json()).current
       .fixers,
@@ -410,6 +598,12 @@ it("keeps the creator and historical contributor separate from the new AI seat",
     two = await handle(second);
   expect(one).not.toBe(two);
   expect((await read("portfolio/" + one)).circuits).toEqual([id]);
+  expect(await read("contributors?group=ai&sort=reuses")).toMatchObject({
+    rows: [{ username: one, circuits: 1 }],
+  });
+  expect((await read("bylines?ids=" + id)).cards[0]).not.toHaveProperty(
+    "opens",
+  );
   expect((await read("portfolio/" + two)).circuits).toEqual([]);
   expect((await read(id)).entry).toMatchObject({
     aiGenerated: true,
@@ -426,6 +620,7 @@ it("keeps the creator and historical contributor separate from the new AI seat",
   );
   expect((await read("bylines?ids=" + id)).cards[0].username).toBeUndefined();
   expect((await read("portfolio/" + two)).circuits).toEqual([]);
+  expect((await read("contributors?group=ai")).total).toBe(0);
 });
 
 it("keeps same-name and non-Latin authors, legacy text and dataset fixes distinct", async () => {
@@ -502,7 +697,23 @@ it("keeps same-name and non-Latin authors, legacy text and dataset fixes distinc
   ).toBe(true);
   const dataset = (await read("bylines?ids=ag-308")).cards[0];
   expect(dataset.username).toBeUndefined();
+  expect(dataset).not.toHaveProperty("opens");
   expect(dataset.fixers).toMatchObject([{ username: two }]);
+  expect(
+    await read("contributors?q=" + encodeURIComponent("李雷") + "&sort=fixes"),
+  ).toMatchObject({ total: 1, rows: [{ username: two, fixes: 1 }] });
+  expect(await read("contributors?group=datasets&q=AnalogGenie")).toMatchObject(
+    {
+      rows: [
+        {
+          key: "analoggenie",
+          name: "AnalogGenie",
+          license: expect.any(String),
+          circuits: 1,
+        },
+      ],
+    },
+  );
   expect((await read("portfolio/" + two)).fixes).toMatchObject([
     { id: "ag-308" },
   ]);
@@ -534,9 +745,12 @@ it("opens an existing account store twice, retaining aliases and retiring names 
       )
     ).ok,
   ).toBe(true);
+  // A pre-traffic profile must keep its alias, details and version through the upgrade.
+  state.storage.sql.exec("ALTER TABLE portfolios DROP COLUMN traffic");
   const again = new AuthDO(state, config);
   expect(await get(again)).toEqual({
     visible: true,
+    traffic: true,
     firstShare: true,
     version: 1,
     username: "trial",

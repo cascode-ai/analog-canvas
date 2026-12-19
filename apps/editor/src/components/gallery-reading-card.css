@@ -1,3 +1,5 @@
+@import "./gallery-circuit-tree.css";
+
 /* A card opened into itself (#2758): the same card, given room, over the
    dimmed wall. Its place on the wall stays empty until it closes. */
 dialog.gallery-reading {

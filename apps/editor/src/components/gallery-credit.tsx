@@ -4,7 +4,60 @@ import { PublicAuthor } from "./public-author";
 import { useProfileEpoch, creditBatches } from "./portfolio-visibility";
 
 type Author = { author: string; username?: string };
-type Credit = Author & { id: string; fixers: Author[] };
+type Credit = Author & { id: string; fixers: Author[]; opens?: number | null };
+
+export const opensExplanation =
+  "Project reads include repeats and some automated traffic. Owner reads, bulk downloads and card impressions are excluded.";
+
+export function Opens({ count }: { count: number | null | undefined }) {
+  const note = useRef<HTMLSpanElement>(null);
+  if (count === undefined) return null;
+  const label =
+    (count === null
+      ? "No recorded Project opens"
+      : count.toLocaleString() + " Project opens") + " · Last 30 days (UTC)";
+  return (
+    <>
+      <button
+        type="button"
+        className="credit-reuse credit-opens"
+        aria-label={label + ". " + opensExplanation}
+        title={label + ". " + opensExplanation}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          note.current?.togglePopover();
+        }}
+      >
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 16 16"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path d="M1 8Q8-2 15 8Q8 18 1 8Z" />
+          <circle cx="8" cy="8" r="2.3" />
+        </svg>
+        {count?.toLocaleString() ?? "—"}
+      </button>
+      <span
+        ref={note}
+        className="opens-note"
+        popover="auto"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      >
+        <strong>{label}</strong>
+        {opensExplanation}
+      </span>
+    </>
+  );
+}
 const pending = new Map<string, Set<(credit: Credit) => void>>();
 async function flush() {
   const batch = new Map(pending);
@@ -32,9 +85,10 @@ export function useByline(id: string) {
     if (!pending.size) queueMicrotask(() => void flush());
     const listeners = pending.get(id) ?? new Set();
     pending.set(id, listeners);
-    listeners.add(set);
+    const receive = (next: Credit) => set(next);
+    listeners.add(receive);
     return () => {
-      listeners.delete(set);
+      listeners.delete(receive);
     };
   }, [id, epoch]);
   return credit?.id === id ? credit : undefined;

@@ -47,6 +47,8 @@ import {
   cardCredits,
   circuitTree,
   contributorActors,
+  contributorCountsByActor,
+  portfolioInsights,
   portfolioWorks,
   previewCounts,
   technicalCredit,
@@ -1026,12 +1028,28 @@ export class GalleryDO {
         );
       case "technical-credit":
         return Response.json(technicalCredit(this.sql, String(body.actor)));
+      case "contributor-counts":
+        return Response.json(
+          contributorCountsByActor(this.sql, body.includeWorks === true),
+        );
       case "contributor-actors":
         return Response.json(contributorActors(this.sql, body.ids as string[]));
       case "portfolio-owned":
         return Response.json(ownedWorks(this.sql, String(body.actor)));
+      case "portfolio-insights":
+        return Response.json(
+          portfolioInsights(
+            this.sql,
+            String(body.actor),
+            Number(body.days),
+            Number(body.offset),
+            this.reuseCache,
+          ),
+        );
       case "portfolio-works":
-        return Response.json(portfolioWorks(this.sql, String(body.actor)));
+        return Response.json(
+          portfolioWorks(this.sql, String(body.actor), body.overview === true),
+        );
       case "card-credits":
         return Response.json(cardCredits(this.sql, body.ids as string[]));
       case "circuit-tree":

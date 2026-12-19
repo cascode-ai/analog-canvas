@@ -3,6 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { loadGalleryFeed } from "../gallery-client";
+import {
+  galleryAuthorsOf,
+  galleryNarrowedByline,
+  removeGalleryAuthorEntry,
+} from "../gallery-contributor-order";
 import { galleryEntryMatchesQuery } from "../gallery-search";
 import { GalleryFeed } from "./gallery-feed";
 import {
@@ -24,11 +29,8 @@ import {
 import { createDefaultGalleryFilters } from "../gallery-filters";
 
 import {
-  galleryAuthorsOf,
   galleryFeedQueryKey,
-  galleryNarrowedByline,
   galleryQueryFromFilters,
-  removeGalleryAuthorEntry,
   type GalleryFeedEntry,
 } from "../gallery-client";
 import { isRequestFailure, OFFLINE_FAILURE } from "../request-failure";

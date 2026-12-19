@@ -3,10 +3,8 @@ import "../styles/gallery-entry.css";
 
 import {
   announceGalleryChange,
-  galleryAuthorsOf,
   galleryFeedQueryKey,
   galleryQueryFromFilters,
-  galleryNarrowedByline,
   galleryWallEntries,
   type GalleryAuthorOption,
   type GalleryFeedEntry,
@@ -14,6 +12,10 @@ import {
   type GalleryQuickFilterCounts,
   type GalleryLandingPreload,
 } from "../gallery-client";
+import {
+  galleryAuthorsOf,
+  galleryNarrowedByline,
+} from "../gallery-contributor-order";
 import {
   galleryEntryMatchesQuery,
   gallerySearchQuery,

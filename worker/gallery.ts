@@ -27,6 +27,7 @@ import {
   treeResponse,
   bylinesResponse,
   contributorProfiles,
+  directoryResponse,
   portfolioResponse,
 } from "./gallery-portfolio";
 import { publicMeasurement } from "./gallery-measurement";
@@ -609,10 +610,11 @@ export async function routeGalleryRequest(
         return await portfolioResponse(
           env,
           segments[1] ?? "",
+          url.searchParams,
           (await readSession())?.id,
-          Math.max(0, Number(url.searchParams.get("offset")) || 0),
-          url.searchParams.get("preview") === "1",
         );
+      if (segments.length === 1 && segments[0] === "contributors")
+        return await directoryResponse(env, url.searchParams);
       if (segments.length === 1 && segments[0] === "contributor-profiles")
         return await contributorProfiles(
           env,
@@ -622,6 +624,7 @@ export async function routeGalleryRequest(
         return await bylinesResponse(
           env,
           (url.searchParams.get("ids") ?? "").split(","),
+          (await readSession())?.id,
         );
       if (segments.length === 2 && segments[1] === "tree")
         return await treeResponse(env, segments[0] ?? "");

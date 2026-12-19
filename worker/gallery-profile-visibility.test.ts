@@ -14,6 +14,145 @@ import {
   submitOne,
 } from "./gallery.test-support";
 
+it("saves traffic independently of profile edits and first Share across regions", async () => {
+  const h = accounts(),
+    env = h.source;
+  const cookie = await makerOf(env);
+  const regional = await h.connect(cookie);
+  const path = "/api/auth/portfolio";
+  const get = async () => (await h.call(path, regional)).json();
+  const { username } = await get();
+  const account = (await (await h.call("/api/auth/me", regional)).json()).user
+    .id;
+  const save = (body: object) =>
+    h.call(path, regional, "POST", { account, username, ...body });
+  expect(await get()).toMatchObject({ traffic: true, visible: true });
+  expect((await save({ traffic: "yes", version: 0 })).status).toBe(400);
+  expect(
+    (await save({ traffic: false, version: 0, account: "another" })).status,
+  ).toBe(403);
+  expect((await save({ traffic: false })).status).toBe(409);
+  expect((await save({ traffic: false, version: 0 })).status).toBe(200);
+  expect((await save({ traffic: true, version: 0 })).status).toBe(409);
+  expect(
+    (await save({ share: "prepare", visible: false, version: 1 })).status,
+  ).toBe(200);
+  expect((await save({ share: "complete" })).status).toBe(200);
+  expect(await get()).toMatchObject({
+    visible: false,
+    traffic: false,
+    version: 2,
+  });
+  expect(
+    (await save({ visible: true, version: 2, username: "different" })).status,
+  ).toBe(200);
+  expect(await get()).toMatchObject({
+    visible: true,
+    traffic: false,
+    version: 3,
+  });
+  expect((await save({ traffic: true, version: 3 })).status).toBe(200);
+  expect(await get()).toMatchObject({ visible: true, traffic: true });
+});
+
+it("gates the same recent opens for bylines and Insights across aliases and both regions", async () => {
+  const h = accounts(),
+    env = h.source;
+  const cookie = await makerOf(env),
+    other = await adminOf(env);
+  const id = await submitOne(env, "Public circuit", { cookie });
+  const read = (key: string, viewer = "", store = env) =>
+    route(
+      store,
+      new Request(ORIGIN + "/api/gallery/" + key, {
+        headers: { cookie: viewer },
+      }),
+    );
+  const { username } = await (
+    await env.authDurable.fetch(
+      new Request(ORIGIN + "/api/auth/portfolio", { headers: { cookie } }),
+    )
+  ).json();
+  const account = (await (await read(id + "?summary=1")).json()).ownerUserId;
+  await read(id, cookie);
+  await read(id + "?download=1");
+  await read(id);
+  await read(id, other);
+  const path = "portfolio/" + username;
+  const byline = "bylines?ids=" + id;
+  expect((await (await read(byline)).json()).cards[0]).toMatchObject({
+    username,
+    opens: 2,
+  });
+  for (const [version, [visible, traffic]] of [
+    [true, false],
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ].entries()) {
+    const result = await env.authDurable.fetch(
+      new Request(ORIGIN + "/api/auth/portfolio", {
+        method: "POST",
+        headers: { cookie, origin: ORIGIN },
+        body: JSON.stringify({
+          account,
+          username: "current-name",
+          version,
+          visible,
+          traffic,
+        }),
+      }),
+    );
+    expect(result.status).toBe(200);
+    for (const viewer of ["", other, cookie]) {
+      const allowed = viewer === cookie || (visible && traffic);
+      const card = await read(byline, viewer);
+      expect(card.headers.get("cache-control")).toContain("no-store");
+      const row = (await card.json()).cards[0];
+      expect(row.username).toBe(visible ? "current-name" : undefined);
+      expect(row.opens).toBe(allowed ? 2 : undefined);
+      for (const target of [path, "portfolio/current-name"]) {
+        const summary = await read(target, viewer);
+        expect(summary.status).toBe(visible || viewer === cookie ? 200 : 404);
+        const info = await summary.json();
+        expect(info.insights).toBe(allowed ? true : undefined);
+        expect(JSON.stringify(info)).not.toMatch(/"traffic"|"visible"|"opens"/);
+        const response = await read(target + "?insights=30", viewer);
+        expect(response.status).toBe(allowed ? 200 : 404);
+        expect(response.headers.get("cache-control")).toContain("no-store");
+        if (allowed)
+          expect(await response.json()).toMatchObject({
+            opens: 2,
+            entries: [{ id, opens: 2 }],
+          });
+        else expect(await response.json()).toEqual({ error: "not-found" });
+      }
+    }
+    const remote = await read(path + "?insights=30", "", h.resources);
+    expect(remote.status).toBe(visible && traffic ? 200 : 404);
+    expect(
+      (await (await read(byline, "", h.resources)).json()).cards[0].opens,
+    ).toBe(visible && traffic ? 2 : undefined);
+  }
+  expect(await (await read(path + "?preview=1")).text()).not.toMatch(
+    /opens|insights|traffic/,
+  );
+  expect((await (await read(byline)).json()).cards[0].opens).toBe(2);
+  // An older authority can return names without any traffic decision.
+  const old = {
+    ...env,
+    AUTH: {
+      getByName: () => ({
+        fetch: async () => Response.json({ names: { [account]: username } }),
+      }),
+    },
+  };
+  expect(
+    (await (await read(byline, "", old)).json()).cards[0],
+  ).not.toHaveProperty("opens");
+});
+
 it("keeps attribution but gates current and former handles at the authority across regions", async () => {
   const h = accounts(),
     env = h.source;
@@ -134,7 +273,7 @@ it("keeps attribution but gates current and former handles at the authority acro
     entries: [{ id: work, author: "maker" }],
   });
   expect(JSON.stringify([detail, listed])).not.toMatch(
-    /hidden-maker|hidden-bio|originalActor|portfolio/,
+    /hidden-maker|hidden-bio|originalActor|portfolio|traffic|insights|"opens"/,
   );
   const missing = await (await read("portfolio/missing-maker")).text();
   for (const viewer of ["", other])

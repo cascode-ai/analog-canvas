@@ -245,7 +245,11 @@ export function PrivacyPage() {
             <strong>Circuits you publish to the Gallery</strong> are public,
             under your display name, with their earlier versions. The site also
             records which account published each one, including its email
-            address and sign-in method; only moderators see those on the site.
+            address and sign-in method. Only moderators see those on the site.
+            Gallery counts daily Project opens without storing who opened a
+            circuit. Your profile and traffic totals are public by default. In
+            Account Settings you can hide traffic separately. Hiding your
+            profile hides both and leaves published work and bylines visible.
           </li>
           <li>
             <strong>Components you share</strong> are public, under your display

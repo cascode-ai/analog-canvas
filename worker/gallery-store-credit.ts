@@ -54,19 +54,33 @@ type Work = {
   actor: string | null;
   revisionId: string | null;
 };
-const work = `e.id,e.name,CASE WHEN (${creator}) IS NOT e.owner_user_id
+const byline = `CASE WHEN (${creator}) IS NOT e.owner_user_id
  AND json_extract(e.open_circuit,'$.history[0].target')='new'
  THEN COALESCE(json_extract(e.open_circuit,'$.original'),e.author)
- ELSE e.author END AS author,${creator} AS actor,
+ ELSE e.author END`;
+const work = `e.id,e.name,${byline} AS author,${creator} AS actor,
  CASE WHEN json_extract(e.open_circuit,'$.drawing') IS NOT NULL
  THEN json_extract(e.open_circuit,'$.current') END AS revisionId`;
 
+function period(days: number) {
+  const date = new Date();
+  const end = date.toISOString().slice(0, 10);
+  date.setUTCDate(date.getUTCDate() - days + 1);
+  return { start: date.toISOString().slice(0, 10), end };
+}
+
+const recentOpens =
+  "(SELECT SUM(opens) FROM gallery_entry_opens WHERE entry_id=e.id AND day BETWEEN ? AND ?)";
+
 export function cardCredits(sql: SqlStorage, ids: string[]) {
+  const { start, end } = period(30);
   const input = JSON.stringify(ids);
   const cards = sql
-    .exec<Work>(
-      `SELECT ${work} FROM ${cardsTable} WHERE e.status='public'
+    .exec<Work & { opens: number | null }>(
+      `SELECT ${work},${recentOpens} AS opens FROM ${cardsTable} WHERE e.status='public'
  AND e.id IN (SELECT value FROM json_each(?))`,
+      start,
+      end,
       input,
     )
     .toArray();
@@ -164,18 +178,91 @@ export function circuitTree(sql: SqlStorage, id: string) {
   };
 }
 
-const other = `e.status='public' AND COALESCE((${creator}),e.owner_user_id) IS NOT ?`;
+const creditedOwner = `COALESCE((${creator}),e.owner_user_id)`;
+const other = (who: string) =>
+  `e.status='public' AND ${creditedOwner} IS NOT ${who}`;
 const authored = `FROM ${cardsTable}
  WHERE e.status='public' AND (e.owner_user_id=? OR json_extract(e.open_circuit,'$.history[0].target')='new')
  AND (${creator})=?`;
 // Expand confirmed sources before looking up each original by id. Joining
 // the two public sets first multiplies the cost by the author's catalog.
-const reusePairs = `FROM ${origins} CROSS JOIN originals o ON o.id=${source}
- WHERE e.status='public' AND json_array_length(e.open_circuit,'$.sources')>0 AND (${creator})<>? GROUP BY e.id,o.id`;
-const eligibleFixes = `FROM entry_fixes f CROSS JOIN ${cardsTable} ON f.entry_id=e.id
- WHERE f.editor_id=? AND f.kind='edit' AND ${other}`;
+const reusePairs = (
+  who = "?",
+) => `FROM ${origins} CROSS JOIN originals o ON o.id=${source}
+ WHERE e.status='public' AND json_array_length(e.open_circuit,'$.sources')>0 AND (${creator})<>${who} GROUP BY e.id,o.id`;
+const eligibleFixes = (
+  all = false,
+) => `FROM entry_fixes f CROSS JOIN ${cardsTable} ON f.entry_id=e.id
+ WHERE ${all ? "" : "f.editor_id=? AND "} f.kind='edit' AND ${other(all ? "f.editor_id" : "?")}`;
+const technicalReview =
+  "r.visibility='public' AND r.verdict IN ('issue','pass')";
 const eligibleReviews = `FROM ${activeReviews} r CROSS JOIN ${cardsTable} ON r.entry_id=e.id
- WHERE r.reviewer_id=? AND r.visibility='public' AND r.verdict IN ('issue','pass') AND ${other}`;
+ WHERE r.reviewer_id=? AND ${technicalReview} AND ${other("?")}`;
+
+// Each store sends one count vector per credited actor. Source and target
+// ids are local to the community store. Technical targets have unique prefixes.
+export function contributorCountsByActor(
+  sql: SqlStorage,
+  includeWorks: boolean,
+) {
+  type Row = ReturnType<typeof previewCounts> & { actor: string };
+  const rows = new Map<string, Row>();
+  function add(key: keyof ReturnType<typeof previewCounts>, query: string) {
+    for (const { actor, n } of sql
+      .exec<{ actor: string | null; n: number }>(query)
+      .toArray()) {
+      if (!actor) continue;
+      const row = rows.get(actor) ?? {
+        actor,
+        circuits: 0,
+        reuses: 0,
+        fixes: 0,
+        reviews: 0,
+      };
+      row[key] = n;
+      rows.set(actor, row);
+    }
+  }
+  if (includeWorks) {
+    add(
+      "circuits",
+      `SELECT ${creator} AS actor, COUNT(*) n FROM ${cardsTable} WHERE e.status='public' GROUP BY actor`,
+    );
+    add(
+      "reuses",
+      `WITH originals AS (SELECT e.id,${creator} AS actor FROM ${cardsTable} WHERE e.status='public')
+      SELECT actor,COUNT(*) n FROM (SELECT o.actor ${reusePairs("o.actor")}) GROUP BY actor`,
+    );
+  }
+  add(
+    "fixes",
+    `SELECT f.editor_id AS actor, COUNT(*) n ${eligibleFixes(true)} GROUP BY actor`,
+  );
+  // Resolve each reviewed work once, even when thousands of reviews refer
+  // to it. Keep SQLite on the card index under production table statistics.
+  add(
+    "reviews",
+    `WITH targets AS MATERIALIZED (
+      SELECT e.id,${creditedOwner} AS owner FROM (SELECT DISTINCT entry_id FROM entry_reviews) ids
+      CROSS JOIN ${cardsTable} ON e.id=ids.entry_id WHERE e.status='public'
+    ) SELECT r.reviewer_id AS actor, COUNT(DISTINCT t.id) n
+      FROM targets t CROSS JOIN ${activeReviews} r ON r.entry_id=t.id
+      WHERE ${technicalReview} AND t.owner IS NOT r.reviewer_id GROUP BY actor`,
+  );
+  return [...rows.values()];
+}
+
+function personalReuses(sql: SqlStorage, actor: string) {
+  return sql
+    .exec<{ n: number }>(
+      `WITH originals AS (SELECT e.id ${authored})
+    SELECT COUNT(*) n FROM (SELECT 1 ${reusePairs()})`,
+      actor,
+      actor,
+      actor,
+    )
+    .one().n;
+}
 
 // Keep review notes, revision histories and individual targets inside
 // the store for previews. Reference stores supply technical credit only.
@@ -190,16 +277,8 @@ export function previewCounts(
     circuits: includeWorks
       ? count(`SELECT COUNT(*) n ${authored}`, actor, actor)
       : 0,
-    reuses: includeWorks
-      ? count(
-          `WITH originals AS (SELECT e.id ${authored})
-    SELECT COUNT(*) n FROM (SELECT 1 ${reusePairs})`,
-          actor,
-          actor,
-          actor,
-        )
-      : 0,
-    fixes: count(`SELECT COUNT(*) n ${eligibleFixes}`, actor, actor),
+    reuses: includeWorks ? personalReuses(sql, actor) : 0,
+    fixes: count(`SELECT COUNT(*) n ${eligibleFixes()}`, actor, actor),
     reviews: count(
       `SELECT COUNT(DISTINCT e.id) n ${eligibleReviews}`,
       actor,
@@ -208,48 +287,114 @@ export function previewCounts(
   };
 }
 
-export function portfolioWorks(sql: SqlStorage, actor: string) {
+export function portfolioInsights(
+  sql: SqlStorage,
+  actor: string,
+  days: number,
+  offset: number,
+  cache: GalleryRevisionCache<Record<string, number>>,
+) {
+  const { start, end } = period(days);
+  const daily = sql
+    .exec<{ day: string; opens: number }>(
+      `WITH works AS (SELECT e.id ${authored})
+     SELECT o.day,SUM(o.opens) AS opens FROM works w CROSS JOIN gallery_entry_opens o
+     ON o.entry_id=w.id AND o.day BETWEEN ? AND ? GROUP BY o.day ORDER BY o.day`,
+      actor,
+      actor,
+      start,
+      end,
+    )
+    .toArray();
+  const rows = sql
+    .exec<{ id: string; name: string; opens: number | null; likes: number }>(
+      `SELECT e.id,e.name,${recentOpens} AS opens,
+     (SELECT COALESCE(SUM(hearts),0) FROM gallery_likes WHERE entry_id=e.id) AS likes
+     ${authored} ORDER BY e.created_at DESC,e.id LIMIT 31 OFFSET ?`,
+      start,
+      end,
+      actor,
+      actor,
+      offset,
+    )
+    .toArray();
+  const reuses = reuseCounts(
+    sql,
+    rows.map((r) => r.id),
+    cache,
+  );
+  return {
+    start,
+    end,
+    daily,
+    opens: daily.length
+      ? daily.reduce((total, row) => total + row.opens, 0)
+      : null,
+    entries: rows
+      .slice(0, 30)
+      .map((row) => ({ ...row, reuses: reuses[row.id] ?? 0 })),
+    more: rows.length > 30,
+  };
+}
+
+export function portfolioWorks(
+  sql: SqlStorage,
+  actor: string,
+  overview = false,
+) {
   const circuits = sql
-    .exec<Work & { owned: number }>(
-      `SELECT ${work},e.owner_user_id=? AS owned ${authored} ORDER BY e.created_at DESC,e.id`,
+    .exec<{ id: string; owned: number }>(
+      `SELECT e.id,e.owner_user_id=? AS owned ${authored} ORDER BY e.created_at DESC,e.id`,
       actor,
       actor,
       actor,
     )
     .toArray();
+  if (overview) return { circuits, reuses: personalReuses(sql, actor) };
   const reuses = sql
     .exec<{
       id: string;
       name: string;
+      author: string;
+      at: string;
       sourceId: string;
       sourceName: string;
       revision: string;
     }>(
       `WITH originals AS (
  SELECT e.id,e.name ${authored})
- SELECT e.id,e.name,o.id AS sourceId,o.name AS sourceName,MIN(json_extract(s.value,'$.revisionId')) AS revision
- ${reusePairs} ORDER BY e.created_at DESC,e.id,o.id`,
+ SELECT e.id,e.name,${byline} AS author,e.created_at AS at,o.id AS sourceId,o.name AS sourceName,MIN(json_extract(s.value,'$.revisionId')) AS revision
+ ${reusePairs()} ORDER BY e.created_at DESC,e.id,o.id`,
       actor,
       actor,
       actor,
     )
     .toArray();
-  return { circuits, reuses };
+  return { circuits, reuses: reuses.map(publicWork) };
 }
-type RecordTarget = { id: string; name: string; recordId: string; at: string };
+function publicWork<T extends { author: string }>(row: T) {
+  return { ...row, author: publicName(row.author) };
+}
+type RecordTarget = {
+  id: string;
+  name: string;
+  author: string;
+  recordId: string;
+  at: string;
+};
 export function technicalCredit(sql: SqlStorage, actor: string) {
   const fixes = sql
     .exec<RecordTarget & { fromRevision: string; toRevision: string }>(
-      `SELECT e.id,e.name,f.id AS recordId,f.created_at AS at,
+      `SELECT e.id,e.name,${byline} AS author,f.id AS recordId,f.created_at AS at,
  f.from_revision AS fromRevision,f.to_revision AS toRevision,f.devices,f.wires,f.labels
- ${eligibleFixes}`,
+ ${eligibleFixes()}`,
       actor,
       actor,
     )
     .toArray();
   const reviews = sql
     .exec<RecordTarget & { revision: string; kind: string }>(
-      `SELECT e.id,e.name,r.id AS recordId,r.created_at AS at,
+      `SELECT e.id,e.name,${byline} AS author,r.id AS recordId,r.created_at AS at,
  r.preview_revision AS revision,r.verdict AS kind,r.note ${eligibleReviews}
  ORDER BY r.created_at DESC,r.id`,
       actor,
@@ -258,8 +403,10 @@ export function technicalCredit(sql: SqlStorage, actor: string) {
     .toArray();
   const seen = new Set<string>();
   return {
-    fixes,
-    reviews: reviews.filter((r) => !seen.has(r.id) && seen.add(r.id)),
+    fixes: fixes.map(publicWork),
+    reviews: reviews
+      .filter((r) => !seen.has(r.id) && seen.add(r.id))
+      .map(publicWork),
   };
 }
 // A count row can describe an owner with only transferred or unresolved
