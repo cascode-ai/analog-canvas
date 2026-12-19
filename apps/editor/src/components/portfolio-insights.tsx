@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { dateLabel } from "../date-label";
 import { viewsExplanation } from "../gallery-views";
+import { readCredit, settle } from "./portfolio-visibility";
 
 type Insights = {
   /** The first day views were counted. */
@@ -17,6 +18,8 @@ type Insights = {
     reuses: number;
   }[];
   more: boolean;
+  /** Whether any of the author's circuits, on any page, was reused. */
+  reused: boolean;
 };
 const periods = [7, 30, 90];
 const DAY = 86400000;
@@ -83,31 +86,17 @@ export function PortfolioInsights({ username }: { username: string }) {
   const [days, choose] = useState(30);
   const [offset, go] = useState(0);
   const [data, set] = useState<Insights | null>();
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    // A new period or page keeps the old numbers until its answer arrives.
-    void fetch(
-      "/api/gallery/portfolio/" +
-        username +
-        "?insights=" +
-        days +
-        "&offset=" +
-        offset,
-      { signal, cache: "no-store" },
-    )
-      .then(async (response) => {
-        if (!response.ok) throw Error();
-        const value = (await response.json()) as Insights;
-        if (!signal.aborted) set(value);
-      })
-      .catch(() => {
-        if (!signal.aborted) set(null);
-      });
-    return () => controller.abort();
-  }, [username, days, offset]);
+  // A new period or page keeps the old numbers until its answer arrives.
+  useEffect(
+    () =>
+      readCredit<Insights>(
+        "portfolio/" + username + "?insights=" + days + "&offset=" + offset,
+        (value, status) => set(settle(value, status)),
+      ),
+    [username, days, offset],
+  );
   const counting = data && data.start <= data.end;
-  const reused = data?.entries.some((row) => row.reuses > 0);
+  const reused = data?.reused;
   return (
     <section className="portfolio-insights" aria-label="Views">
       <header>

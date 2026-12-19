@@ -7,6 +7,7 @@ import { activeReviews } from "./gallery-store-reviews";
 import { publicName } from "./open-circuit";
 import type { GalleryOrigin } from "./gallery-lineage";
 import { VIEWS_SINCE } from "../apps/editor/src/gallery-views";
+import { PERIOD_VIEWS } from "./gallery-store-views";
 
 // A curator can sign the publication of a child attributed to its parent's
 // account (#2658). Only AI seats can take over another seat's work (#1499).
@@ -75,9 +76,6 @@ function period(days: number) {
   const start = date.toISOString().slice(0, 10);
   return { start: start < VIEWS_SINCE ? VIEWS_SINCE : start, end };
 }
-
-const periodViews =
-  "(SELECT COALESCE(SUM(opens),0) FROM gallery_entry_opens WHERE entry_id=e.id AND day BETWEEN ? AND ?)";
 
 export function cardCredits(sql: SqlStorage, ids: string[]) {
   const cards = sql
@@ -281,7 +279,11 @@ export function previewCounts(
       ? count(`SELECT COUNT(*) n ${authored}`, actor, actor)
       : 0,
     reuses: includeWorks ? personalReuses(sql, actor) : 0,
-    fixes: count(`SELECT COUNT(DISTINCT e.id) n ${eligibleFixes()}`, actor, actor),
+    fixes: count(
+      `SELECT COUNT(DISTINCT e.id) n ${eligibleFixes()}`,
+      actor,
+      actor,
+    ),
     reviews: count(
       `SELECT COUNT(DISTINCT e.id) n ${eligibleReviews}`,
       actor,
@@ -311,7 +313,7 @@ export function portfolioInsights(
     .toArray();
   const rows = sql
     .exec<{ id: string; name: string; views: number; likes: number }>(
-      `SELECT e.id,e.name,${periodViews} AS views,
+      `SELECT e.id,e.name,${PERIOD_VIEWS} AS views,
      (SELECT COALESCE(SUM(hearts),0) FROM gallery_likes WHERE entry_id=e.id) AS likes
      ${authored} ORDER BY views DESC,e.created_at DESC,e.id LIMIT 31 OFFSET ?`,
       start,
@@ -321,11 +323,13 @@ export function portfolioInsights(
       offset,
     )
     .toArray();
-  const reuses = reuseCounts(
-    sql,
-    rows.map((r) => r.id),
-    cache,
-  );
+  // The Reuses column shows when any of the author's circuits was reused,
+  // whichever page is shown; the cached map covers every source.
+  const works = sql
+    .exec<{ id: string }>(`SELECT e.id ${authored}`, actor, actor)
+    .toArray()
+    .map((row) => row.id);
+  const reuses = reuseCounts(sql, works, cache);
   return {
     since: VIEWS_SINCE,
     start,
@@ -336,6 +340,7 @@ export function portfolioInsights(
       .slice(0, 30)
       .map((row) => ({ ...row, reuses: reuses[row.id] ?? 0 })),
     more: rows.length > 30,
+    reused: works.some((id) => (reuses[id] ?? 0) > 0),
   };
 }
 

@@ -191,6 +191,14 @@
   flex: 1;
   min-width: 0;
 }
+/* The action reads as words beside the circuit, its link. */
+.portfolio-records .record-action {
+  color: var(--icm-text-muted);
+}
+.portfolio-records a.record-action:hover {
+  color: var(--icm-text);
+  text-decoration: underline;
+}
 .portfolio-records :is(small, time) {
   color: var(--icm-text-muted);
   font-size: 13px;

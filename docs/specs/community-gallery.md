@@ -28,11 +28,12 @@ restrictive CSP.
   stricter checks. Previews are `private`; the edge cache holds immutable
   bytes; sessions are cached one minute per isolate.
 - A browser counts one view of a public circuit a day, wherever it opens it:
-  its card over the wall, its `/g/<id>` page or its Project in the editor sends
-  same-origin `POST /api/gallery/<id>/view`. The store adds one to the UTC
+  its card over the wall, its `/g/<id>` page or its Project opened in the
+  editor (not placed as a Cell) sends same-origin `POST /api/gallery/<id>/view`. The store adds one to the UTC
   day's count (`gallery_entry_opens`: entry, day, count; never who). Its
   owner's view, a bearer token's and reads of any kind never count. Another
-  origin gets 403, a circuit that is not public 404.
+  origin, or a request naming none (neither `Origin` nor `Sec-Fetch-Site`),
+  gets 403; a circuit that is not public 404.
 - The wall list, `summary=1`, `publicCard=1` and a public entry carry
   `views`, the total since `VIEWS_SINCE` (`apps/editor/src/gallery-views.ts`).
   A card shows a nonzero total; [Profile Insights](#directory-and-insights)
@@ -584,9 +585,9 @@ the open Project when Publish opens; the Worker does not.
 - `GET /api/gallery/mine`: own entries with `status`, `rejectReason`,
   `recycledAt`, `likes`, `withdrawnByCurator`; `scope=ai-seats` for AI seats
   (others 403 `ai-accounts-only`; unknown 400 `invalid-scope`). With `limit` (1–60), the AI list returns `entries`, `total` and an opaque `nextCursor` scoped to its optional `status`. Continue newest first after the last creation time and ID. The unpaged request retains its original response.
-- Statistics tab (account page; `source=community|datasets` picks the
-  Gallery's stores, all by default). An account's own statistics are in its
-  [Profile Insights](#directory-and-insights):
+- The account page's Statistics tab shows the Gallery's (`source=community|datasets`
+  picks its stores, all by default); an account's own are in its
+  [Profile Insights](#directory-and-insights). Both read:
   - `GET /api/gallery/stats?source=all|community|datasets` (anyone):
     the chosen stores' merged `summary`, their 10 `topAuthors` and `sources`
     (`{key, name, circuits}` per store; a dataset that fails adds nothing).
@@ -865,10 +866,10 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   `direction=desc|asc` (default descending), `offset` and `limit` (up to 25).
   Return `total`, `rows`, `metrics` (the credits anyone in the group has,
   Circuits always) and, outside Datasets, `groups` (those with anyone). The
-  dialog shows only those columns and groups and links no zero count. It keeps
-  one height and the shown rows while another sort, search or page of the same
-  group loads. Each store keeps its counts until its wall changes or a minute
-  passes. Match current display names and handles ignoring
+  dialog shows only those columns and groups and links no zero count; a new
+  sort, search or page of a group never empties or resizes it. Counts may lag
+  a new fix or review by up to ten minutes. Match current display names and
+  handles ignoring
   case. Rank visible, credited accounts across the whole match before paging,
   breaking ties by canonical handle. Use the [portfolio rules](#contributor-portfolios).
   AI seats rank separately. Datasets retain registry terms and link to their
@@ -879,7 +880,8 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 - `GET /api/gallery/portfolio/<username>?insights=30` returns `since` (the
   first counted day), `start` (never before it), `end`, daily and total views
   of currently public works, and 30 circuits from `offset` by period views
-  with cumulative likes and direct public reuses as on the wall. Allow 7, 30
+  with cumulative likes and direct public reuses as on the wall; `reused`
+  says whether any of them, on any page, was reused. Allow 7, 30
   or 90 UTC days including today. Return 404 when unavailable. A missing day
   has no views. Profile, directory and Insights reads add none. Views never
   contribute to credit. The owner's Insights add their circuits' statistics

@@ -46,7 +46,7 @@ import { sweepRecycledRows } from "./gallery-store-moderation";
 import { currentProfileByline } from "./gallery-store-bylines";
 import { publicCard } from "./gallery-store-card";
 import { feedbackCountsOf } from "./gallery-store-reviews";
-import { VIEWS_SINCE } from "../apps/editor/src/gallery-views";
+import { CARD_VIEWS } from "./gallery-store-views";
 import { storedProject, testbenchOf, withTestbench } from "./gallery-testbench";
 
 interface PreviewAccessRow {
@@ -452,9 +452,8 @@ export function entry(
     row.status === "public"
       ? sql
           .exec<{ n: number }>(
-            "SELECT COALESCE(SUM(opens), 0) AS n FROM gallery_entry_opens WHERE entry_id = ? AND day >= ?",
+            `SELECT ${CARD_VIEWS} AS n FROM gallery_entries e WHERE e.id = ?`,
             row.id,
-            VIEWS_SINCE,
           )
           .one().n
       : undefined;

@@ -263,12 +263,12 @@ export class GalleryDO {
     wallStatisticsRevision,
   );
   // Fixes and reviews have no revision of their own, so the contributors'
-  // counts also expire each minute; a new fix or review lags that long.
+  // counts also expire every ten minutes; a new fix or review lags that long.
   private readonly contributorCountsCache = new GalleryRevisionCache<
     ReturnType<typeof contributorCountsByActor>
   >(
     (sql) =>
-      wallStatisticsRevision(sql) + ":" + Math.floor(Date.now() / 60_000),
+      wallStatisticsRevision(sql) + ":" + Math.floor(Date.now() / 600_000),
   );
   /**
    * This start of the object. A restart — a deploy, or a point-in-time

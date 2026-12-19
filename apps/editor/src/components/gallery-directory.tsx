@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { creditMetrics, directoryGroups } from "../gallery-contributors";
 import type { DirectoryPage } from "./contributor-directory";
-import { useProfileEpoch, readCredit } from "./portfolio-visibility";
+import { useProfileEpoch, readCredit, settle } from "./portfolio-visibility";
 
 const ContributorDirectory = lazy(() => import("./contributor-directory"));
 
@@ -43,8 +43,8 @@ export function GalleryDirectory({ dismiss }: { dismiss: () => void }) {
     });
     return readCredit<DirectoryPage>(
       "contributors?" + params,
-      (next) => {
-        setPage(next);
+      (next, status) => {
+        setPage(settle(next, status));
         setPending(false);
       },
       q ? 220 : 0,

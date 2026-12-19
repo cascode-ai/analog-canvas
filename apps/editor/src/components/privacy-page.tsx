@@ -248,8 +248,8 @@ export function PrivacyPage() {
             address and sign-in method. Only moderators see those on the site.
             Gallery counts each public circuit&rsquo;s daily views without
             storing who viewed it; your browser remembers which circuits it
-            already counted today. Views are public, like likes. Your profile
-            is public by default; hiding it leaves published work and bylines
+            already counted today. Views are public, like likes. Your profile is
+            public by default; hiding it leaves published work and bylines
             visible.
           </li>
           <li>

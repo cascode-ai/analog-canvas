@@ -23,6 +23,12 @@ import { PortfolioInsights } from "./portfolio-insights";
 const MyCircuitStatistics = lazy(() =>
   import("./gallery-stats").then((m) => ({ default: m.MyCircuitStatistics })),
 );
+// The owner's list of every submission, public or not.
+const MySubmissionsContent = lazy(() =>
+  import("./my-submissions").then((m) => ({
+    default: m.MySubmissionsContent,
+  })),
+);
 
 function Pin() {
   return (
@@ -85,7 +91,11 @@ function rowsOf(records: Records, kind: ContributionKind | "all"): Row[] {
       rows.push({
         key: "f" + row.recordId,
         at: row.at,
-        action: <a href={"/review?id=" + row.id}>Fixed</a>,
+        action: (
+          <a className="record-action" href={"/review?id=" + row.id}>
+            Fixed
+          </a>
+        ),
         work: row,
       });
   if (kind === "all" || kind === "reviews")
@@ -95,11 +105,16 @@ function rowsOf(records: Records, kind: ContributionKind | "all"): Row[] {
         at: row.at,
         action:
           row.kind === "issue" ? (
-            <a href={"/review?id=" + row.id + "&message=" + row.recordId}>
+            <a
+              className="record-action"
+              href={"/review?id=" + row.id + "&message=" + row.recordId}
+            >
               Reported an issue in
             </a>
           ) : (
-            <a href={"/review?id=" + row.id}>Reviewed</a>
+            <a className="record-action" href={"/review?id=" + row.id}>
+              Reviewed
+            </a>
           ),
         work: row,
         note: row.note,
@@ -114,7 +129,7 @@ function rowsOf(records: Records, kind: ContributionKind | "all"): Row[] {
             <a href={"/g/" + row.sourceId + "/r/" + row.revision}>
               {row.sourceName}
             </a>{" "}
-            reused in
+            <span className="record-action">reused in</span>
           </>
         ),
         work: row,
@@ -133,7 +148,9 @@ function Contributions({
   kind: ContributionKind | "all";
   show: (view: Category, kind?: ContributionKind | "all") => void;
 }) {
-  const present = kinds.filter((k) => count(profile, k) > 0);
+  // A kind an address names stays offered even when it has nothing, so
+  // there is always a way back to All.
+  const present = kinds.filter((k) => count(profile, k) > 0 || k === kind);
   const capped = kinds.filter(
     (k) =>
       (kind === "all" || kind === k) &&
@@ -203,7 +220,6 @@ export default function PortfolioPage({
   show,
   reload,
   embedded,
-  manage,
   onEditProfile,
 }: {
   visitStats: { pv: number; uv: number } | null | undefined;
@@ -217,7 +233,6 @@ export default function PortfolioPage({
   show: (view: Category, kind?: ContributionKind | "all") => void;
   reload: () => void;
   embedded: boolean;
-  manage?: ReactNode;
   onEditProfile?: (() => void) | undefined;
 }) {
   const [notice, report] = useState("");
@@ -247,9 +262,7 @@ export default function PortfolioPage({
         ...(profile.insights
           ? [{ key: "insights" as const, label: "Insights" }]
           : []),
-        ...(owner && manage
-          ? [{ key: "manage" as const, label: "Manage" }]
-          : []),
+        ...(owner ? [{ key: "manage" as const, label: "Manage" }] : []),
       ]
     : [];
   const view = tabs.some((tab) => tab.key === selected) ? selected : "circuits";
@@ -468,7 +481,9 @@ export default function PortfolioPage({
           )}
         </>
       ) : (
-        manage
+        <Suspense fallback={<p role="status">Loading…</p>}>
+          <MySubmissionsContent />
+        </Suspense>
       )}
     </>
   );

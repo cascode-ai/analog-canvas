@@ -294,10 +294,10 @@ export async function portfolioResponse(
       : params.has("insights")
         ? "insights"
         : params.get("records") === "1"
-          ? "lists"
+          ? "contributions"
           : params.get("overview") === "1"
             ? "overview"
-            : "records";
+            : "everything";
   if (view === "insights") {
     const period = params.get("insights") ?? "";
     if (!insights) return answer({ error: "not-found" }, 404);
@@ -334,9 +334,10 @@ export async function portfolioResponse(
       counts,
     });
   }
-  if (view === "lists") {
+  if (view === "contributions") {
     // The contribution records alone, for a profile already showing its
-    // works and counts: no second read of its circuits.
+    // works and counts. "everything" (no view named) answers tabs from
+    // before `overview` and `records`.
     const [{ reuses }, contributions] = await Promise.all([
       stored<ReturnType<typeof portfolioWorks>>(env, "portfolio-works", {
         actor,

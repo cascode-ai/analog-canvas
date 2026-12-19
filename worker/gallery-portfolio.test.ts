@@ -86,6 +86,7 @@ it("counts Insights views over inclusive UTC days from the day counting began", 
       daily: [],
       views: 0,
       entries: [{ views: 0 }, { views: 0 }],
+      reused: false,
     });
     const day = (n: number) =>
       new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
@@ -272,7 +273,12 @@ it("credits each direct pair once, across placements and kinds, without exposing
     entries: expect.arrayContaining([
       expect.objectContaining({ id: A, reuses: 2 }),
     ]),
+    reused: true,
   });
+  // A page without the reused circuit still shows the Reuses column.
+  expect(
+    await read("portfolio/" + handle + "?insights=30&offset=30"),
+  ).toMatchObject({ entries: [], reused: true });
   const people = await read("contributors");
   expect(people.total).toBe(2);
   expect(people.rows[0]).toMatchObject({
@@ -405,7 +411,7 @@ it("ranks visible contributors across pages with handle ties and a separate seat
   );
   expect(await read("q=zeta")).toMatchObject({ total: 0, rows: [] });
   expect((await read("")).total).toBe(29);
-  // Each store keeps its counts until the wall changes or a minute passes:
+  // Each store keeps its counts until the wall changes or ten minutes pass:
   // fixes and reviews have no revision of their own.
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
@@ -416,7 +422,7 @@ it("ranks visible contributors across pages with handle ties and a separate seat
       second,
     );
     expect(await top()).toMatchObject({ reviews: 1 });
-    vi.setSystemTime(Date.now() + 60_000);
+    vi.setSystemTime(Date.now() + 600_000);
     expect(await top()).toMatchObject({ username: "reviewer00", reviews: 2 });
   } finally {
     vi.useRealTimers();

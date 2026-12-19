@@ -1,5 +1,5 @@
 /**
- * A circuit's views (Spec: community-gallery.md#views). A browser that
+ * A circuit's views (Spec: community-gallery.md#reader-access). A browser that
  * opens a public circuit counts once a day per circuit: over the wall, on its
  * own page or in the editor. Reads by scripts, Agents and scans do not.
  */
@@ -8,7 +8,7 @@
 export const VIEWS_SINCE = "2026-12-20";
 
 export const viewsExplanation =
-  "Browsers that opened this circuit, each counted once a day. Its author's own views are not counted.";
+  "Each browser that opens a circuit counts once a day; its author's own views do not count.";
 
 export function viewsLabel(views: number) {
   return views.toLocaleString() + (views === 1 ? " view" : " views");

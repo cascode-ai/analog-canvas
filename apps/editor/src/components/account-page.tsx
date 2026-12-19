@@ -570,7 +570,8 @@ function AccountProfile({ onEditProfile }: { onEditProfile: () => void }) {
       )
       .then(
         (data) => active && setUsername(data?.username || null),
-        () => active && setUsername(null),
+        // A failed reread keeps the profile shown.
+        () => active && setUsername((shown) => shown ?? null),
       );
     return () => {
       active = false;
@@ -587,7 +588,6 @@ function AccountProfile({ onEditProfile }: { onEditProfile: () => void }) {
       <PortfolioRoute
         username={username}
         embedded
-        manage={<MySubmissionsContent />}
         onEditProfile={onEditProfile}
       />
     </Suspense>

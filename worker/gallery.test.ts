@@ -181,7 +181,10 @@ describe("Gallery views", () => {
     routeGalleryRequest(
       new Request(`${ORIGIN}/api/gallery/${id}/view`, {
         method: "POST",
-        headers: { Origin: ORIGIN, ...Object.fromEntries(new Headers(headers)) },
+        headers: {
+          Origin: ORIGIN,
+          ...Object.fromEntries(new Headers(headers)),
+        },
       }),
       env,
     );
@@ -233,8 +236,25 @@ describe("Gallery views", () => {
         )
       )?.status,
     ).toBe(403);
+    // A request that names no origin is a script's, not a browser's.
+    expect(
+      (
+        await routeGalleryRequest(
+          new Request(`${ORIGIN}/api/gallery/${id}/view`, { method: "POST" }),
+          env,
+        )
+      )?.status,
+    ).toBe(403);
     expect((await view(env, "nosuchentry"))?.status).toBe(404);
     expect(counted(env)).toEqual([{ entry_id: id, opens: 3 }]);
+    // The table of the earliest daily counts is gone.
+    expect(
+      env.gallerySql
+        .exec(
+          "SELECT name FROM sqlite_master WHERE name = 'gallery_daily_opens'",
+        )
+        .toArray(),
+    ).toEqual([]);
     // Counting changes nothing a backup holds.
     expect(await revision()).toBe(before);
   });

@@ -320,12 +320,6 @@ export function createGalleryExampleCommands({
       setStatus("This gallery entry is unavailable");
       return null;
     }
-    // Opening a public circuit in the editor is a view of it (#3095),
-    // counted off the editor's first paint.
-    if (payload.status === "public" && !import.meta.env?.ICM_DESKTOP)
-      void import("../../gallery-views").then(({ recordGalleryView }) =>
-        recordGalleryView(entryId),
-      );
     return { ...payload, projectText: payload.projectText };
   };
 
@@ -343,6 +337,12 @@ export function createGalleryExampleCommands({
     if (import.meta.env?.ICM_DESKTOP) return;
     const payload = await readGalleryEntry(entryId);
     if (!payload) return;
+    // Opening a public circuit is a view of it (#3095); placing one as a Cell
+    // or refreshing a restored tab is not. Counted off the first paint.
+    if (payload.status === "public")
+      void import("../../gallery-views").then(({ recordGalleryView }) =>
+        recordGalleryView(entryId),
+      );
     try {
       await installGalleryEntry(
         entryId,

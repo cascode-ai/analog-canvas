@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { readSessionUser } from "./account";
 import type {
   Category,
@@ -6,7 +6,7 @@ import type {
   Portfolio,
   Records,
 } from "./portfolio";
-import { useProfileEpoch, readCredit } from "./portfolio-visibility";
+import { useProfileEpoch, readCredit, settle } from "./portfolio-visibility";
 
 const PortfolioPage = lazy(() => import("./portfolio"));
 
@@ -29,15 +29,12 @@ export default function PortfolioRoute({
   username,
   visitStats,
   embedded = false,
-  manage,
   onEditProfile,
 }: {
   username: string;
   visitStats?: { pv: number; uv: number } | null | undefined;
   /** Inside the account page: no Gallery header of its own. */
   embedded?: boolean;
-  /** The owner's own list of every submission, public or not. */
-  manage?: ReactNode;
   onEditProfile?: () => void;
 }) {
   const epoch = useProfileEpoch();
@@ -69,14 +66,14 @@ export default function PortfolioRoute({
     () =>
       readCredit<Portfolio>(
         "portfolio/" + username + "?offset=" + page * 30 + "&overview=1",
-        (data) => {
+        (data, status) => {
           if (data && !embedded && location.pathname !== "/@" + data.username)
             history.replaceState(
               history.state,
               "",
               "/@" + data.username + location.search + location.hash,
             );
-          set(data);
+          set(settle(data, status));
         },
       ),
     [page, refresh, username, epoch, embedded],
@@ -86,7 +83,7 @@ export default function PortfolioRoute({
     if (!wantsRecords) return;
     return readCredit<Records>(
       "portfolio/" + username + "?records=1",
-      setRecords,
+      (data, status) => setRecords(settle(data, status)),
     );
   }, [wantsRecords, username, epoch]);
   function show(next: Category, nextKind: ContributionKind | "all" = "all") {
@@ -115,7 +112,6 @@ export default function PortfolioRoute({
         show={show}
         reload={() => reload((n) => n + 1)}
         embedded={embedded}
-        manage={manage}
         onEditProfile={onEditProfile}
       />
     </Suspense>

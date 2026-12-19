@@ -359,7 +359,7 @@ Open the circuit count for the author filter, then **View all contributors**
 to search by name or @handle. Choose a count to see the public work behind it.
 The eye on a card counts its views; open **Insights** on a profile to see views
 by date and circuit. Your avatar opens your own profile.
-See [how views are counted](../specs/community-gallery.md#directory-and-insights).
+See [how views are counted](../specs/community-gallery.md#reader-access).
 
 Gallery **Share to Gallery** points to the Editor, My shelf and Review. In the Editor,
 choose **Share to Gallery**, check the circuit, public credit, CC0 terms and optional

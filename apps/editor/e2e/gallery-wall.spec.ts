@@ -69,7 +69,7 @@ test("a profile reads one overview before its page code arrives, keeps it on foc
     const query = new URL(route.request().url()).searchParams;
     expect(query.get("overview")).toBe("1");
     expect(query.get("offset")).toBe("0");
-    if (++reads > 1) return route.fulfill({ status: 404 });
+    if (++reads > 1) return route.fulfill({ status: reads === 2 ? 503 : 404 });
     return route.fulfill({
       json: {
         username: "kai_1",
@@ -99,12 +99,18 @@ test("a profile reads one overview before its page code arrives, keeps it on foc
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator(".portfolio-work")).toContainText(ENTRY.name);
   expect(reads).toBe(1);
-  // A profile changed in another tab is read again.
-  await page.evaluate(() =>
-    window.dispatchEvent(
-      new StorageEvent("storage", { key: "gallery-profile-changed" }),
-    ),
-  );
+  // A profile changed in another tab is read again. A failed read keeps
+  // what is shown; only a profile that is gone clears it.
+  const changed = () =>
+    page.evaluate(() =>
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "gallery-profile-changed" }),
+      ),
+    );
+  await changed();
+  await expect.poll(() => reads).toBe(2);
+  await expect(page.locator(".portfolio-work")).toContainText(ENTRY.name);
+  await changed();
   await expect(page.getByText("Profile unavailable.")).toBeVisible();
   await expect(page.locator(".portfolio-work")).toHaveCount(0);
 });
@@ -4119,6 +4125,7 @@ test.describe("Contributor portfolio", () => {
               },
             ],
             more: false,
+            reused: true,
           },
         });
       if (params.has("records"))
@@ -4154,7 +4161,7 @@ test.describe("Contributor portfolio", () => {
     await page.goto("/");
     const eye = page.getByRole("button", { name: /^11 views\./ });
     await eye.tap();
-    await expect(page.getByText(/each counted once a day/)).toBeVisible();
+    await expect(page.getByText(/counts once a day/)).toBeVisible();
     await expect(page).toHaveURL("/");
     // Its explanation is no view; opening the circuit is.
     expect(counted).toEqual([]);

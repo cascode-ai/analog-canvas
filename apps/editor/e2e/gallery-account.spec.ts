@@ -1693,7 +1693,7 @@ test("account settings saves the public portfolio without sending account creden
   );
 });
 
-test("the account opens on its own profile, which manages its submissions and asks for a chosen handle", async ({
+test("the account opens on its own profile, which manages its submissions there and at its public address and asks for a chosen handle", async ({
   page,
 }) => {
   await signIn(page, sessionUser());
@@ -1741,4 +1741,7 @@ test("the account opens on its own profile, which manages its submissions and as
   await panel.getByRole("button", { name: "Choose your own handle" }).click();
   await expect(page.getByTestId("account-panel-settings")).toBeVisible();
   await expect(page).toHaveURL(/\/account\?tab=settings$/);
+  // The public address offers its owner the same Manage section.
+  await page.goto("/@" + handle + "#manage");
+  await expect(page.getByTestId("mine-content")).toBeVisible();
 });

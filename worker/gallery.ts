@@ -610,7 +610,11 @@ export async function routeGalleryRequest(
     segments[1] === "view" &&
     request.method === "POST"
   ) {
-    if (!sameOrigin(request))
+    // A browser's POST always says where it comes from; one that says
+    // nothing is a script's.
+    const declared =
+      request.headers.has("Origin") || request.headers.has("Sec-Fetch-Site");
+    if (!declared || !sameOrigin(request))
       return Response.json({ error: "forbidden" }, { status: 403 });
     if (hasBearer(request)) return Response.json({ recorded: false });
     const viewed = gallerySourceOfEntryId(segments[0]!);
