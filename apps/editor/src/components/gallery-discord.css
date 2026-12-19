@@ -60,13 +60,20 @@
   outline-offset: 2px;
 }
 
+/* A short gap keeps the link and its ×, without the quote. */
 @container (width < 350px) {
+  .gallery-discord-quote {
+    display: none;
+  }
+}
+
+@container (width < 170px) {
   .gallery-discord-invitation {
     display: none;
   }
 }
 
-@media (width < 960px) {
+@media (width < 640px) {
   .gallery-discord-space {
     display: none;
   }

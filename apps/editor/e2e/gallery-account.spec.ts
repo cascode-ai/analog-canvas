@@ -872,7 +872,7 @@ test("the first desktop visit offers a Discord question once, even if ignored", 
   await expect(ask).toBeVisible();
   await expect(ask).toHaveAttribute("href", discordInvite);
   const top = (await tile.boundingBox())!.y;
-  await page.setViewportSize({ width: 959, height: 720 });
+  await page.setViewportSize({ width: 639, height: 720 });
   await expect(ask).toBeHidden();
   await page.setViewportSize({ width: 1024, height: 720 });
   await expect(ask).toBeVisible();
@@ -883,6 +883,98 @@ test("the first desktop visit offers a Discord question once, even if ignored", 
   ).toBeVisible();
   await expect(ask).toHaveCount(0);
   expect((await tile.boundingBox())!.y).toBe(top);
+});
+
+test("a visit with no room for the Discord question leaves it for a later visit", async ({
+  page,
+}) => {
+  await mockGallery(page, [ENTRY]);
+  // `?short-gap`: the gap between the tabs and the order controls is too
+  // short for the question, whatever this machine's fonts.
+  await page.addInitScript(() => {
+    if (!new URLSearchParams(location.search).has("short-gap")) return;
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = ".gallery-discord-space { max-width: 120px; }";
+      document.head.append(style);
+    });
+  });
+  const tile = page.getByTestId(`gallery-tile-${ENTRY.id}`);
+  const ask = page.getByRole("link", { name: /Ask in #circuits/ });
+  await page.setViewportSize({ width: 600, height: 720 });
+  await page.goto("/");
+  await expect(tile).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await page.goto("/?short-gap");
+  await expect(tile).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  // Half a screen has room for it.
+  await page.setViewportSize({ width: 870, height: 720 });
+  await page.goto("/");
+  await expect(ask).toBeVisible();
+  await page.reload();
+  await expect(tile).toBeVisible();
+  await expect(ask).toHaveCount(0);
+});
+
+test("a Discord question once shown outlasts a wall reload in a short gap", async ({
+  page,
+}) => {
+  await mockGallery(page, [ENTRY]);
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await page.goto("/");
+  const ask = page.getByRole("link", { name: /Ask in #circuits/ });
+  await expect(ask).toBeVisible();
+  const short = await page.addStyleTag({
+    content: ".gallery-discord-space { max-width: 120px; }",
+  });
+  await expect(ask).toBeHidden();
+  await page.getByTestId("gallery-order-button").click();
+  await Promise.all([
+    page.waitForResponse((response) =>
+      new URL(response.url()).pathname.startsWith("/api/gallery"),
+    ),
+    page.getByTestId("gallery-order-newest").click(),
+  ]);
+  await expect(page.locator(".gallery-wall")).not.toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  await short.evaluate((style) => (style as Element).remove());
+  await expect(ask).toBeVisible();
+});
+
+test("a Gallery opened in a background tab asks once the tab is shown", async ({
+  page,
+}) => {
+  await mockGallery(page, [ENTRY]);
+  await page.addInitScript(() => {
+    let hidden = true;
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (hidden ? "hidden" : "visible"),
+    });
+    Object.assign(window, {
+      showTab() {
+        hidden = false;
+        document.dispatchEvent(new Event("visibilitychange"));
+      },
+    });
+  });
+  const visited = () =>
+    page.evaluate(() => localStorage.getItem("icm.gallery.discord.visited"));
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await page.goto("/");
+  await expect(page.getByTestId(`gallery-tile-${ENTRY.id}`)).toBeVisible();
+  const ask = page.getByRole("link", { name: /Ask in #circuits/ });
+  await expect(ask).toHaveCount(0);
+  expect(await visited()).toBeNull();
+  await page.evaluate(() =>
+    (window as unknown as { showTab(): void }).showTab(),
+  );
+  await expect(ask).toBeVisible();
+  expect(await visited()).toBe("1");
 });
 
 test("dismissing the Discord question by keyboard returns focus to the permanent link", async ({
