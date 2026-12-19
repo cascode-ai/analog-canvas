@@ -1436,6 +1436,25 @@ describe("visitor counting", () => {
     expect(await hit(again, HASH_A)).toMatchObject({ pv: 8, uv: 3 });
     expect(await hit(again, HASH_B)).toMatchObject({ pv: 9, uv: 4 });
   });
+
+  it("keeps each of the app's own pages in a row once Gallery entries fill the cap", async () => {
+    vi.useFakeTimers({ now: DAY_ONE });
+    const analytics = new AnalyticsDO(sqliteState());
+    const entries = Array.from({ length: 255 }, (_, index) => `/g/e${index}`);
+    for (const path of [...entries, ...entries])
+      await hit(analytics, HASH_A, { path });
+    // Seen once, the named pages are the least viewed paths.
+    for (const path of ["/changelog", "/plugins/", "/g/e255", "/g/e255"])
+      await hit(analytics, HASH_A, { path });
+    // A path per person, like one per entry, shares the cap.
+    await hit(analytics, HASH_A, { path: "/@reader" });
+    const { paths } = await summary(analytics);
+    expect(paths).toContainEqual({ path: "/changelog", pv: 1, uv: 0 });
+    expect(paths).toContainEqual({ path: "/plugins/", pv: 1, uv: 0 });
+    const kept = paths.map(({ path }) => path);
+    expect(kept).toContain("__other__");
+    expect(kept).not.toContain("/@reader");
+  });
 });
 
 describe("page-load times (#1581)", () => {
