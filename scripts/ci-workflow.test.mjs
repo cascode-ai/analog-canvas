@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import vitestConfig from "../vitest.config.ts";
 import { STATIC_CHECK_COMMANDS } from "./ci-static.mjs";
+import { UNIT_SHARD_PROJECTS } from "./run-unit-shard.mjs";
 import { permitsCondition, workflow } from "./test-support/workflow.mjs";
 
 const { jobs } = await workflow(".github/workflows/ci.yml");
@@ -263,7 +264,10 @@ describe("CI workflow", () => {
       expect([undefined, "false"]).toContain(item["continue-on-error"]);
     // Shards resolve sources: no shared build to wait for or to trust.
     expect(
-      stepRunning(unit, "pnpm ci:unit --shard=${{ matrix.shard }}").env,
+      stepRunning(
+        unit,
+        "node scripts/run-unit-shard.mjs --shard=${{ matrix.shard }}",
+      ).env,
     ).toBeUndefined();
     expect(
       unit.steps.some((step) => step.uses === "actions/download-artifact@v4"),
@@ -315,6 +319,7 @@ describe("CI workflow", () => {
     const sharded = projects(scripts["ci:unit"]);
     const affected = projects(scripts["ci:unit:affected"]);
     const built = projects(scripts["ci:unit:built"]);
+    expect(UNIT_SHARD_PROJECTS).toEqual(sharded);
     expect(affected).toEqual(sharded);
     expect(built).toEqual(["standalone"]);
     expect([...sharded, ...built].sort()).toEqual(
