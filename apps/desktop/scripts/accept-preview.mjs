@@ -169,14 +169,19 @@ async function closePreview() {
     return;
   }
   await running.evaluate(({ BrowserWindow, dialog }) => {
+    delete globalThis.__keepOpenPrompt;
     dialog.showMessageBox = async (_window, options) => {
-      if (options.defaultId !== 0 || options.cancelId !== 0)
-        throw new Error("Close must default to Keep open");
+      globalThis.__keepOpenPrompt = [options.defaultId, options.cancelId];
       return { response: 0, checkboxChecked: false };
     };
     BrowserWindow.getAllWindows()[0].close();
   });
-  await expect.poll(() => running.windows().length).toBe(1);
+  // The window already exists while the first close is deciding. A second
+  // request during that decision is ignored, so wait for the prompt first.
+  await expect
+    .poll(() => running.evaluate(() => globalThis.__keepOpenPrompt))
+    .toEqual([0, 0]);
+  assert.equal(running.windows().length, 1);
   const closed = running.windows()[0].waitForEvent("close");
   await running.evaluate(({ BrowserWindow, dialog }) => {
     dialog.showMessageBox = async () => ({
