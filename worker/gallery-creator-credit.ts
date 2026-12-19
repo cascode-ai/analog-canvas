@@ -14,13 +14,21 @@ type Row = {
   open_circuit: string | null;
   parent_entry_id: string | null;
   inherited: number;
+  ai_generated: number;
+  /** Bylines of the kept earlier versions, as a JSON array. */
+  versions: string;
+  /** Another seat recorded a change: a possible take-over (#1499). */
+  seat_edited: number;
 };
+const seatIds = AI_SEATS.map(({ userId }) => "'" + userId + "'").join(",");
 function rows(sql: SqlStorage, key: string, page: boolean) {
   return sql
     .exec<Row>(
       `SELECT e.id,e.author,e.owner_user_id,e.open_circuit,e.parent_entry_id,c.seq AS revision,
-  e.submitter_provider IN ${humanProviders} AS human,
-  EXISTS(SELECT 1 FROM gallery_entries p WHERE p.id=e.parent_entry_id AND p.owner_user_id=e.owner_user_id AND p.status='public') AS inherited
+  e.submitter_provider IN ${humanProviders} AS human,e.ai_generated,
+  EXISTS(SELECT 1 FROM gallery_entries p WHERE p.id=e.parent_entry_id AND p.owner_user_id=e.owner_user_id AND p.status='public') AS inherited,
+  (SELECT json_group_array(v.author) FROM gallery_entry_versions v WHERE v.entry_id=e.id) AS versions,
+  EXISTS(SELECT 1 FROM entry_fixes f WHERE f.entry_id=e.id AND f.editor_id IN (${seatIds}) AND f.editor_id<>e.owner_user_id) AS seat_edited
   FROM gallery_entries e JOIN gallery_entry_changes c ON c.entry_id=e.id
   WHERE e.id ${page ? ">" : "="} ? AND e.status='public' AND ${locallyOwnedResources(sql, "e.id")}
   ORDER BY e.id LIMIT ${page ? 31 : 1}`,
@@ -29,21 +37,44 @@ function rows(sql: SqlStorage, key: string, page: boolean) {
     .toArray();
 }
 
+// A seat's legacy work qualifies only when nothing suggests another seat
+// made or took it over: the AI mark, the seat's own byline on the work and
+// every kept version, and no other seat's fix or grant.
+function seatOnly(row: Row, ledger: Ledger | null) {
+  const seat = AI_SEATS.find(({ userId }) => userId === row.owner_user_id);
+  if (!seat) return false;
+  const names = [seat.displayName, seat.formerName];
+  const otherSeat = (id: unknown) =>
+    id !== seat.userId && AI_SEATS.some(({ userId }) => userId === id);
+  return (
+    row.ai_generated === 1 &&
+    names.includes(row.author) &&
+    (JSON.parse(row.versions) as string[]).every((name) =>
+      names.includes(name),
+    ) &&
+    !row.seat_edited &&
+    !ledger?.history.some((grant) =>
+      otherSeat((grant as { publisher?: unknown }).publisher),
+    )
+  );
+}
+
 function evidence(row: Row) {
   const ledger = readLedger(row.open_circuit);
   if (ledger?.history[0]?.target === "new") return "creation";
   if (ledger?.legacyCredit) return "recorded";
+  const seat = AI_SEATS.some(({ userId }) => userId === row.owner_user_id);
   if (
     // Only propose repairs that can restore the exact input bytes.
-    (row.open_circuit !== null && JSON.stringify(ledger) !== row.open_circuit) ||
+    (row.open_circuit !== null &&
+      JSON.stringify(ledger) !== row.open_circuit) ||
     !row.owner_user_id ||
-    AI_SEATS.some((seat) => seat.userId === row.owner_user_id) ||
-    !row.human ||
+    (seat ? !seatOnly(row, ledger) : !row.human) ||
     (ledger && "originalActor" in ledger)
   )
     return "unresolved";
   if (row.parent_entry_id) return row.inherited ? "inherited" : "unresolved";
-  return "human";
+  return seat ? "seat" : "human";
 }
 const invalid = () =>
   Response.json({ error: "invalid-request" }, { status: 400 });
@@ -98,7 +129,8 @@ export function creatorCredit(
     if (row.revision !== revision) return conflict();
     let value: string | null;
     if (action === "apply") {
-      if (kind !== "human" && kind !== "inherited") return conflict();
+      if (kind !== "human" && kind !== "inherited" && kind !== "seat")
+        return conflict();
       // The entry change trigger advances this counter once in our transaction.
       const applied = sql
         .exec<{ seq: number }>(

@@ -11,7 +11,8 @@ import { PERIOD_VIEWS } from "./gallery-store-views";
 
 // A curator can sign the publication of a child attributed to its parent's
 // account (#2658). Only AI seats can take over another seat's work (#1499).
-// A legacy seat without a creation grant has no reliable pre-transfer actor.
+// A legacy seat without a creation grant has no reliable pre-transfer actor
+// unless the Owner recorded the current seat's credit (gallery-creator-credit).
 const seats = AI_SEATS.map(({ userId }) => "'" + userId + "'").join(",");
 export const humanProviders = "('email','github','google')";
 const publisher = "json_extract(e.open_circuit,'$.history[0].publisher')";
@@ -24,11 +25,10 @@ const creator = `CASE WHEN json_extract(e.open_circuit,'$.history[0].target')='n
  WHEN ${publisher} IN (${seats}) THEN ${publisher}
  WHEN e.owner_user_id IN (${seats}) AND json_array_length(e.open_circuit,'$.history')>1 THEN NULL
  ELSE e.owner_user_id END
- WHEN e.owner_user_id NOT IN (${seats}) THEN CASE
  WHEN json_extract(e.open_circuit,'$.legacyCredit.actor') = e.owner_user_id THEN e.owner_user_id
- WHEN
+ WHEN e.owner_user_id NOT IN (${seats}) AND
  (SELECT legacy.submitter_provider FROM gallery_entries legacy WHERE legacy.id=e.id)
- IN ${humanProviders} THEN e.owner_user_id END END`;
+ IN ${humanProviders} THEN e.owner_user_id END`;
 const origins = `${cardsTable}, json_each(e.open_circuit,'$.sources') s`;
 const source = "json_extract(s.value,'$.entryId')";
 
