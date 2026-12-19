@@ -4947,6 +4947,7 @@ function WorkspaceEditor({
     }
     canvasDragSessionRef.current?.cancel();
     clearTransientCanvasState();
+    setBulkDrawInstanceId(null);
     paintSnapGuides([]);
     setTool(nextTool);
     if (nextTool !== "pointer") {
@@ -5763,7 +5764,10 @@ function WorkspaceEditor({
       draftStepCount: wireDraftSteps.length,
       applyCanvasPoint: applyWireCanvasPoint,
       resolveCanvasSnap: resolveWireCanvasSnap,
-      complete: completeWire,
+      complete: () => {
+        completeWire();
+        setBulkDrawInstanceId(null);
+      },
       cancel: () => {
         setWireSource(null, null);
         setWirePreview(null);
@@ -8294,6 +8298,26 @@ function WorkspaceEditor({
             wireSnapTarget:
               wireSource && wirePreviewTarget?.kind !== "free"
                 ? wirePreviewTarget?.point
+                : undefined,
+            wireBulkSnapTarget:
+              wireSource &&
+              wirePreviewTarget?.kind === "endpoint" &&
+              wirePreviewTarget.source.routePresentation === "bulk-dashed" &&
+              wirePreviewTarget.source.endpoint.kind === "terminal" &&
+              wirePreviewTarget.source.endpoint.pinName === "B"
+                ? (() => {
+                    const instanceId =
+                      wirePreviewTarget.source.endpoint.instanceId;
+                    const instance = document.instances.find(
+                      (candidate) => candidate.id === instanceId,
+                    );
+                    return {
+                      point: wirePreviewTarget.point,
+                      instanceId,
+                      label: `${instance?.reference ?? instanceId}.B`,
+                      outward: wirePreviewTarget.source.connection.outward,
+                    };
+                  })()
                 : undefined,
             bulkRoutePreview: wireSource?.routePresentation === "bulk-dashed",
             snapGuideLayerRef,

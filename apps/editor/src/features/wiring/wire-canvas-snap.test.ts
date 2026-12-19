@@ -5,11 +5,18 @@ import {
   resolveDocumentRoutingGeometry,
   resolveEndpointConnection,
 } from "@icm/derived";
-import type { WireSource } from "@icm/edit-engine";
+import {
+  executeTransaction,
+  proposeWireCommitThroughContacts,
+  type WireSource,
+} from "@icm/edit-engine";
 import { createEmptyDocument } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
 
+import { visibleBulkWireSources } from "../../app/use-editor-derived-model";
+import { buildEndpointObjectIndex } from "./route-interaction-geometry";
+import { applyDefaultMosBulkClearEdits } from "./use-wire-interaction";
 import {
   buildWireCanvasSnapIndex,
   resolveWireCanvasSnap,
@@ -566,5 +573,460 @@ describe("wire canvas snap", () => {
     expect(
       resolveWireCanvasSnap(context, { x: 74, y: 41 }, false).point,
     ).toEqual({ x: 70, y: 40 });
+  });
+
+  it("exposes hidden MOS bulk terminals only while bulk wiring is active and preserves explicit bulk routes (#3037)", () => {
+    const document = createEmptyDocument(
+      "mos-bulk-sources",
+      "MOS bulk sources",
+    );
+    document.presentation.grid = 10;
+    document.nets.push(
+      {
+        id: "net-vss",
+        terminals: [
+          { instanceId: "M1", pinName: "B" },
+          { instanceId: "M2", pinName: "B" },
+        ],
+      },
+      {
+        id: "net-explicit",
+        terminals: [{ instanceId: "M4", pinName: "B" }],
+      },
+    );
+    document.instances.push(
+      {
+        id: "M1",
+        symbolId: "nmos",
+        placement: {
+          position: { x: 100, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+        mosBulkBinding: { origin: "cell-default", netId: "net-vss" },
+      },
+      {
+        id: "M2",
+        symbolId: "nmos",
+        placement: {
+          position: { x: 200, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+        mosBulkBinding: { origin: "cell-default", netId: "net-vss" },
+      },
+      {
+        id: "M4",
+        symbolId: "nmos",
+        placement: {
+          position: { x: 300, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+        // Stale mosBulkBinding alongside an explicit bulk route must keep the
+        // explicit netId and must not emit clear_mos_bulk_default.
+        mosBulkBinding: { origin: "cell-default", netId: "net-vss" },
+      },
+      {
+        id: "Q1",
+        symbolId: "npn",
+        placement: {
+          position: { x: 400, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+      },
+    );
+    document.junctions.push({
+      id: "j-explicit",
+      netId: "net-explicit",
+      position: { x: 340, y: 100 },
+    });
+    document.routes.push(
+      createRoutePath({
+        id: "r-explicit",
+        netId: "net-explicit",
+        start: { kind: "terminal", instanceId: "M4", pinName: "B" },
+        end: { kind: "junction", junctionId: "j-explicit" },
+        bends: [],
+        modes: ["manual"],
+        presentation: "bulk-dashed",
+      }),
+    );
+    document.noConnects.push({
+      id: "nc-m2-b",
+      endpoint: { kind: "terminal", instanceId: "M2", pinName: "B" },
+    });
+
+    const index = buildEndpointObjectIndex(document);
+    // Inactive (idle, pointer tool, or normal non-bulk wire): never exposes hidden B pins.
+    expect(visibleBulkWireSources(document, resolver, false, index)).toEqual(
+      [],
+    );
+
+    // Active bulk wire exposes MOS bulk terminals (excluding BJT Q1 and hiddenGroupObjects).
+    const hidden = new Set(["M1"]);
+    const bulkSources = visibleBulkWireSources(
+      document,
+      resolver,
+      true,
+      index,
+      hidden,
+    );
+    expect(
+      bulkSources.map((item) =>
+        item.endpoint.kind === "terminal"
+          ? `${item.endpoint.instanceId}.${item.endpoint.pinName}`
+          : "",
+      ),
+    ).toEqual(["M2.B", "M4.B"]);
+    const m2 = bulkSources[0]!;
+    const m4 = bulkSources[1]!;
+    expect(m2.netId).toBeNull();
+    expect(m2.preludeEdits).toEqual([
+      { kind: "remove_no_connect", noConnectId: "nc-m2-b" },
+    ]);
+    // M4 already has an explicit bulk route, so its real netId is preserved and
+    // applyDefaultMosBulkClearEdits does not emit a failing clear_mos_bulk_default.
+    expect(m4.netId).toBe("net-explicit");
+    expect(
+      applyDefaultMosBulkClearEdits(document, m2.endpoint, m4.endpoint, []),
+    ).toEqual([{ kind: "clear_mos_bulk_default", instanceId: "M2" }]);
+  });
+
+  it("snaps to another MOS back bulk within 2 grid units and flags coincident route/endpoint ambiguity (#3037)", () => {
+    const document = createEmptyDocument("mos-bulk-snap", "MOS bulk snap");
+    document.presentation.grid = 10;
+    document.nets.push({
+      id: "net-vss",
+      terminals: [
+        { instanceId: "M1", pinName: "B" },
+        { instanceId: "M2", pinName: "B" },
+      ],
+    });
+    document.instances.push(
+      {
+        id: "M1",
+        symbolId: "nmos",
+        placement: {
+          position: { x: 100, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+        mosBulkBinding: { origin: "cell-default", netId: "net-vss" },
+      },
+      {
+        id: "M2",
+        symbolId: "nmos",
+        placement: {
+          position: { x: 200, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+        mosBulkBinding: { origin: "cell-default", netId: "net-vss" },
+      },
+    );
+
+    const index = buildEndpointObjectIndex(document);
+    const bulkSources = visibleBulkWireSources(document, resolver, true, index);
+    const m1Bulk = bulkSources[0]!;
+    const m2Bulk = bulkSources[1]!;
+    const m2Source: WireSource = {
+      endpoint: { kind: "terminal", instanceId: "M2", pinName: "S" },
+      connection: resolveEndpointConnection(
+        document,
+        resolver,
+        { kind: "terminal", instanceId: "M2", pinName: "S" },
+        index,
+      )!,
+      netId: null,
+      preludeEdits: [],
+    };
+    const m2Drain: WireSource = {
+      endpoint: { kind: "terminal", instanceId: "M2", pinName: "D" },
+      connection: resolveEndpointConnection(
+        document,
+        resolver,
+        { kind: "terminal", instanceId: "M2", pinName: "D" },
+        index,
+      )!,
+      netId: null,
+      preludeEdits: [],
+    };
+
+    const context: WireCanvasSnapContext = {
+      document,
+      resolver,
+      wiringEndpoints: [m1Bulk, m2Bulk, m2Source, m2Drain],
+      routeGeometryRecords: [],
+      contactComponents: [],
+      wireSource: m1Bulk,
+      wireWaypoints: [{ x: 150, y: 140 }],
+      captureTolerance: 7,
+    };
+
+    const behind = {
+      x: m2Bulk.connection.contactPoint.x + 18,
+      y: m2Bulk.connection.contactPoint.y,
+    };
+    // Within 2 grid units behind M2.B (even after intermediate waypoints): snaps to M2.B.
+    const snapped = resolveWireCanvasSnap(context, behind, false);
+    expect(snapped.endpoint?.endpoint).toEqual({
+      kind: "terminal",
+      instanceId: "M2",
+      pinName: "B",
+    });
+    expect(snapped.point).toEqual(m2Bulk.connection.contactPoint);
+
+    // Alt (suppressSnap) disables proximity snap cleanly.
+    const suppressed = resolveWireCanvasSnap(context, behind, true);
+    expect(suppressed.endpoint).toBeUndefined();
+
+    // Beyond 2 grid units: falls back to normal grid.
+    expect(
+      resolveWireCanvasSnap(
+        context,
+        {
+          x: m2Bulk.connection.contactPoint.x + 24,
+          y: m2Bulk.connection.contactPoint.y,
+        },
+        false,
+      ).endpoint,
+    ).toBeUndefined();
+
+    // Closer to M2.S than M2.B: does not hijack to M2.B.
+    expect(
+      resolveWireCanvasSnap(
+        context,
+        {
+          x: m2Source.connection.contactPoint.x,
+          y: m2Source.connection.contactPoint.y - 4,
+        },
+        false,
+      ).endpoint?.endpoint,
+    ).toEqual({ kind: "terminal", instanceId: "M2", pinName: "S" });
+
+    // Normal (non-bulk) wire does not get 2-grid proximity capture to M2.B.
+    expect(
+      resolveWireCanvasSnap({ ...context, wireSource: m2Drain }, behind, false)
+        .endpoint,
+    ).toBeUndefined();
+
+    // An unrelated route crossing directly over M2.B must trigger ambiguity
+    // even when snapped from 18 units away (beyond normal captureTolerance).
+    const withCrossing = structuredClone(document);
+    withCrossing.nets.push({ id: "net-other", terminals: [] });
+    withCrossing.junctions.push(
+      {
+        id: "j-top",
+        netId: "net-other",
+        position: {
+          x: m2Bulk.connection.contactPoint.x,
+          y: m2Bulk.connection.contactPoint.y - 40,
+        },
+      },
+      {
+        id: "j-bot",
+        netId: "net-other",
+        position: {
+          x: m2Bulk.connection.contactPoint.x,
+          y: m2Bulk.connection.contactPoint.y + 40,
+        },
+      },
+    );
+    const crossingRoute = createRoutePath({
+      id: "r-cross",
+      netId: "net-other",
+      start: { kind: "junction", junctionId: "j-top" },
+      end: { kind: "junction", junctionId: "j-bot" },
+      bends: [],
+      modes: ["manual"],
+    });
+    withCrossing.routes.push(crossingRoute);
+    const routing = resolveDocumentRoutingGeometry(withCrossing, resolver);
+    const ambiguous = resolveWireCanvasSnap(
+      {
+        ...context,
+        document: withCrossing,
+        routeGeometryRecords: [
+          { route: crossingRoute, geometry: routing.routes.get("r-cross")! },
+        ],
+        contactComponents: deriveVisibleConnectivity(
+          withCrossing,
+          resolver,
+        ).flatMap((net) => net.components),
+      },
+      behind,
+      false,
+    );
+    expect(ambiguous.ambiguous).toBe(true);
+    expect(ambiguous.endpoint).toBeUndefined();
+  });
+
+  it("commits body-to-body MOS bulk wires cleanly without merging default VSS (#3037)", () => {
+    const document = createEmptyDocument("mos-bulk-commit", "MOS bulk commit");
+    document.presentation.grid = 10;
+    document.nets.push({
+      id: "net-vss",
+      terminals: [
+        { instanceId: "M1", pinName: "B" },
+        { instanceId: "M2", pinName: "B" },
+      ],
+    });
+    document.instances.push(
+      {
+        id: "M1",
+        symbolId: "nmos",
+        placement: {
+          position: { x: 100, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+        mosBulkBinding: { origin: "cell-default", netId: "net-vss" },
+      },
+      {
+        id: "M2",
+        symbolId: "nmos",
+        placement: {
+          position: { x: 200, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+        mosBulkBinding: { origin: "cell-default", netId: "net-vss" },
+      },
+    );
+    document.noConnects.push({
+      id: "nc-m2-b",
+      endpoint: { kind: "terminal", instanceId: "M2", pinName: "B" },
+    });
+
+    const index = buildEndpointObjectIndex(document);
+    const [m1Bulk, m2Bulk] = visibleBulkWireSources(
+      document,
+      resolver,
+      true,
+      index,
+    );
+    const proposal = proposeWireCommitThroughContacts(
+      m1Bulk!,
+      m2Bulk!,
+      [{ x: 150, y: 140 }],
+      [],
+      1,
+      { routingMode: "orthogonal", cornerOrder: "auto" },
+    );
+    const edits = applyDefaultMosBulkClearEdits(
+      document,
+      m1Bulk!.endpoint,
+      m2Bulk!.endpoint,
+      proposal.edits,
+    );
+    const applied = executeTransaction(
+      document,
+      {
+        transactionId: "tx-bulk-pair",
+        documentId: document.id,
+        expectedRevision: document.revision,
+        actor: { kind: "human", id: "test" },
+        edits,
+      },
+      { symbolResolver: resolver },
+    );
+    expect(applied.ok ? "ok" : applied.error).toBe("ok");
+    if (!applied.ok) return;
+    expect(
+      applied.document.instances.find((i) => i.id === "M1")!.mosBulkBinding,
+    ).toBeUndefined();
+    expect(
+      applied.document.instances.find((i) => i.id === "M2")!.mosBulkBinding,
+    ).toBeUndefined();
+    expect(applied.document.noConnects).toEqual([]);
+    const bulkRoute = applied.document.routes.find(
+      (route) => route.presentation === "bulk-dashed",
+    );
+    expect(bulkRoute).toBeDefined();
+    expect(bulkRoute!.netId).not.toBe("net-vss");
+    const sharedNet = applied.document.nets.find(
+      (net) => net.id === bulkRoute!.netId,
+    )!;
+    expect(sharedNet.terminals).toEqual(
+      expect.arrayContaining([
+        { instanceId: "M1", pinName: "B" },
+        { instanceId: "M2", pinName: "B" },
+      ]),
+    );
+
+    // Connecting a third default-bound MOS body M3.B onto the explicit M1.B/M2.B
+    // net clears M3's default VSS binding and joins M1/M2's net without merging VSS.
+    const withM3 = structuredClone(applied.document);
+    withM3.instances.push({
+      id: "M3",
+      symbolId: "nmos",
+      placement: {
+        position: { x: 200, y: 200 },
+        rotation: 0,
+        mirror: "none",
+      },
+      mosBulkBinding: { origin: "cell-default", netId: "net-vss" },
+    });
+    withM3.nets
+      .find((net) => net.id === "net-vss")!
+      .terminals.push({ instanceId: "M3", pinName: "B" });
+    const sourcesWithM3 = visibleBulkWireSources(
+      withM3,
+      resolver,
+      true,
+      buildEndpointObjectIndex(withM3),
+    );
+    const m2Explicit = sourcesWithM3.find(
+      (s) => s.endpoint.kind === "terminal" && s.endpoint.instanceId === "M2",
+    )!;
+    const m3Default = sourcesWithM3.find(
+      (s) => s.endpoint.kind === "terminal" && s.endpoint.instanceId === "M3",
+    )!;
+    expect(m2Explicit.netId).toBe(sharedNet.id);
+    expect(m3Default.netId).toBeNull();
+    const proposal2 = proposeWireCommitThroughContacts(
+      m2Explicit,
+      m3Default,
+      [],
+      [],
+      2,
+      { routingMode: "orthogonal", cornerOrder: "auto" },
+    );
+    const applied2 = executeTransaction(
+      withM3,
+      {
+        transactionId: "tx-bulk-third",
+        documentId: withM3.id,
+        expectedRevision: withM3.revision,
+        actor: { kind: "human", id: "test" },
+        edits: applyDefaultMosBulkClearEdits(
+          withM3,
+          m2Explicit.endpoint,
+          m3Default.endpoint,
+          proposal2.edits,
+        ),
+      },
+      { symbolResolver: resolver },
+    );
+    expect(applied2.ok ? "ok" : applied2.error).toBe("ok");
+    if (!applied2.ok) return;
+    expect(
+      applied2.document.instances.find((i) => i.id === "M3")!.mosBulkBinding,
+    ).toBeUndefined();
+    expect(
+      applied2.document.nets.find((net) => net.id === "net-vss")?.terminals ??
+        [],
+    ).toEqual([]);
+    expect(
+      applied2.document.nets.find((net) => net.id === sharedNet.id)!.terminals,
+    ).toEqual(
+      expect.arrayContaining([
+        { instanceId: "M1", pinName: "B" },
+        { instanceId: "M2", pinName: "B" },
+        { instanceId: "M3", pinName: "B" },
+      ]),
+    );
   });
 });

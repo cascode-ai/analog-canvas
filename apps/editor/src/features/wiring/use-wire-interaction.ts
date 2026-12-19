@@ -45,6 +45,7 @@ import {
 import {
   derivePowerRailComponent,
   endpointKey,
+  hasExplicitMosBulkRoute,
   isMosBulkTerminal,
   resolveEndpointConnection,
   resolveElectricalContactTargets,
@@ -208,6 +209,86 @@ function segmentDragOrigin(
  * Owns wire sessions and route-specific drag lifecycles. The App remains the
  * cross-domain canvas pointer arbiter.
  */
+/**
+ * Clear hidden default MOS bulk bindings for every bulk endpoint involved in
+ * a wire commit (including body-to-body connections where both ends start on
+ * default supply bindings).
+ */
+export function applyDefaultMosBulkClearEdits(
+  document: SchematicDocument,
+  sourceEndpoint: RouteEndpoint,
+  targetEndpoint: RouteEndpoint,
+  proposalEdits: readonly SchematicEdit[],
+): SchematicEdit[] {
+  const defaultBoundInstances = [sourceEndpoint, targetEndpoint]
+    .flatMap((endpoint) => {
+      if (
+        endpoint.kind !== "terminal" ||
+        !isMosBulkTerminal(document, endpoint)
+      ) {
+        return [];
+      }
+      const instance = document.instances.find(
+        (candidate) => candidate.id === endpoint.instanceId,
+      );
+      return instance?.mosBulkBinding &&
+        !hasExplicitMosBulkRoute(document, instance.id)
+        ? [instance]
+        : [];
+    })
+    .filter(
+      (instance, index, all) =>
+        all.findIndex((other) => other.id === instance.id) === index,
+    );
+  if (defaultBoundInstances.length === 0) return [...proposalEdits];
+  const clearEdits: SchematicEdit[] = defaultBoundInstances
+    .filter(
+      (instance) =>
+        !proposalEdits.some(
+          (edit) =>
+            edit.kind === "clear_mos_bulk_default" &&
+            edit.instanceId === instance.id,
+        ),
+    )
+    .map((instance) => ({
+      kind: "clear_mos_bulk_default" as const,
+      instanceId: instance.id,
+    }));
+  const singleDefaultBound =
+    defaultBoundInstances.length === 1 ? defaultBoundInstances[0] : undefined;
+  const rewrittenEdits = singleDefaultBound
+    ? proposalEdits.map((edit) => {
+        if (
+          edit.kind !== "connect_endpoints" ||
+          ![edit.from, edit.to].some(
+            (end) =>
+              end.kind === "terminal" &&
+              end.instanceId === singleDefaultBound.id &&
+              end.pinName === "B",
+          )
+        ) {
+          return edit;
+        }
+        const target =
+          edit.from.kind === "terminal" &&
+          edit.from.instanceId === singleDefaultBound.id &&
+          edit.from.pinName === "B"
+            ? edit.to
+            : edit.from;
+        return {
+          ...edit,
+          from: target,
+          to: {
+            kind: "terminal" as const,
+            instanceId: singleDefaultBound.id,
+            pinName: "B",
+          },
+        };
+      })
+    : proposalEdits;
+  return [...clearEdits, ...rewrittenEdits];
+}
+
 export function useWireInteraction(capabilities: UseWireInteractionOptions) {
   const [pendingChoice, setPendingChoice] = useState<{
     choice: WireMemberChoice;
@@ -463,54 +544,12 @@ export function useWireInteraction(capabilities: UseWireInteractionOptions) {
           cornerOrder: shape.cornerOrder,
         },
       );
-      const bulkEndpoint = [wire.source.endpoint, candidate.endpoint].find(
-        (endpoint) => endpoint.kind === "terminal" && endpoint.pinName === "B",
+      const edits = applyDefaultMosBulkClearEdits(
+        options.document,
+        wire.source.endpoint,
+        candidate.endpoint,
+        proposal.edits,
       );
-      const defaultBoundInstance =
-        bulkEndpoint?.kind === "terminal"
-          ? options.document.instances.find(
-              (instance) => instance.id === bulkEndpoint.instanceId,
-            )
-          : undefined;
-      const edits =
-        defaultBoundInstance?.mosBulkBinding &&
-        !proposal.edits.some(
-          (edit) =>
-            edit.kind === "clear_mos_bulk_default" &&
-            edit.instanceId === defaultBoundInstance.id,
-        )
-          ? [
-              {
-                kind: "clear_mos_bulk_default" as const,
-                instanceId: defaultBoundInstance.id,
-              },
-              ...proposal.edits.map((edit) => {
-                if (
-                  edit.kind !== "connect_endpoints" ||
-                  ![edit.from, edit.to].some(
-                    (end) =>
-                      end.kind === "terminal" &&
-                      end.instanceId === defaultBoundInstance.id &&
-                      end.pinName === "B",
-                  )
-                )
-                  return edit;
-                const target =
-                  edit.from.kind === "terminal" && edit.from.pinName === "B"
-                    ? edit.to
-                    : edit.from;
-                return {
-                  ...edit,
-                  from: target,
-                  to: {
-                    kind: "terminal" as const,
-                    instanceId: defaultBoundInstance.id,
-                    pinName: "B",
-                  },
-                };
-              }),
-            ]
-          : proposal.edits;
       const namedEdits = wire.label
         ? planNamedWireEdits(
             options.document,
@@ -800,9 +839,12 @@ export function useWireInteraction(capabilities: UseWireInteractionOptions) {
       options.setStatus("Selected instance has no routable Razavi bulk anchor");
       return;
     }
+    const hasDefaultOnlyBinding =
+      Boolean(instance.mosBulkBinding) &&
+      !hasExplicitMosBulkRoute(options.document, instance.id);
     const source: WireSource = {
       endpoint,
-      netId: instance.mosBulkBinding
+      netId: hasDefaultOnlyBinding
         ? null
         : endpointNetId(options.document, endpoint),
       connection,

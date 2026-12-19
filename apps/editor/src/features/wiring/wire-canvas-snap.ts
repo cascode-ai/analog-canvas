@@ -167,6 +167,77 @@ export interface WireCanvasSnapResult {
   guides: SnapGuideLine[];
 }
 
+function findNearbyMosBulkTarget(
+  index: WireCanvasSnapIndex,
+  point: Point,
+  tolerance: number,
+  activeSourceAnchorId: string | null,
+  drawingScene?: ResolvedDrawingScene,
+): IndexedEndpointTarget | undefined {
+  const candidates = nearbyIndices(
+    index.endpointBuckets,
+    point,
+    tolerance,
+    index.cellSize,
+  )
+    .map((endpointIndex) => index.endpointTargets[endpointIndex]!)
+    .flatMap((target) => {
+      if (target.anchor.id === activeSourceAnchorId) return [];
+      if (target.source.routePresentation !== "bulk-dashed") return [];
+      if (
+        target.source.endpoint.kind !== "terminal" ||
+        target.source.endpoint.pinName !== "B"
+      ) {
+        return [];
+      }
+      if (!(
+        drawingScene?.isEndpointVisibleAt(
+          target.source.endpoint,
+          target.anchor.point,
+        ) ?? true
+      )) {
+        return [];
+      }
+      const distance = Math.hypot(
+        target.anchor.point.x - point.x,
+        target.anchor.point.y - point.y,
+      );
+      if (distance > tolerance) return [];
+      // Do not hijack a pointer that is actually closer to D, G, or S on the
+      // same MOS instance than to its back bulk anchor.
+      const instanceId = target.source.endpoint.instanceId;
+      const closerSameInstanceTerminal = nearbyIndices(
+        index.endpointBuckets,
+        point,
+        distance,
+        index.cellSize,
+      ).some((otherIndex) => {
+        const other = index.endpointTargets[otherIndex]!;
+        if (
+          other.source.endpoint.kind !== "terminal" ||
+          other.source.endpoint.instanceId !== instanceId ||
+          other.source.endpoint.pinName === "B"
+        ) {
+          return false;
+        }
+        return (
+          Math.hypot(
+            other.anchor.point.x - point.x,
+            other.anchor.point.y - point.y,
+          ) <
+          distance - 1e-6
+        );
+      });
+      return closerSameInstanceTerminal ? [] : [{ target, distance }];
+    })
+    .sort(
+      (left, right) =>
+        left.distance - right.distance ||
+        left.target.anchor.id.localeCompare(right.target.anchor.id),
+    );
+  return candidates[0]?.target;
+}
+
 /** Resolve one wire-canvas pointer to a grid, endpoint, or routed conductor. */
 export function resolveWireCanvasSnap(
   {
@@ -294,13 +365,28 @@ export function resolveWireCanvasSnap(
         : {}),
     },
   );
-  const capturedPoint = {
-    x: point.x + resolved.delta.x,
-    y: point.y + resolved.delta.y,
-  };
-  const capturedRoute = routeTargets.find(
-    (candidate) => candidate.anchor.id === resolved.pointMatch?.id,
-  );
+  const bulkSnapActive = wireSource?.routePresentation === "bulk-dashed";
+  const bulkProximityTarget =
+    bulkSnapActive && !resolved.pointMatch
+      ? findNearbyMosBulkTarget(
+          index,
+          point,
+          Math.max(captureTolerance, document.presentation.grid * 2),
+          activeSourceAnchorId,
+          drawingScene,
+        )
+      : undefined;
+  const capturedPoint = bulkProximityTarget
+    ? bulkProximityTarget.anchor.point
+    : {
+        x: point.x + resolved.delta.x,
+        y: point.y + resolved.delta.y,
+      };
+  const capturedRoute = bulkProximityTarget
+    ? undefined
+    : routeTargets.find(
+        (candidate) => candidate.anchor.id === resolved.pointMatch?.id,
+      );
   const snappedPoint = capturedRoute
     ? routeTapPoint(
         capturedPoint,
@@ -310,12 +396,62 @@ export function resolveWireCanvasSnap(
         arrival,
       )
     : capturedPoint;
+  const effectiveEndpointTargets = bulkProximityTarget
+    ? nearbyIndices(index.endpointBuckets, snappedPoint, 1e-6, index.cellSize)
+        .map((endpointIndex) => index.endpointTargets[endpointIndex]!)
+        .filter(
+          (target) =>
+            target.anchor.id !== activeSourceAnchorId &&
+            (drawingScene?.isEndpointVisibleAt(
+              target.source.endpoint,
+              target.anchor.point,
+            ) ??
+              true) &&
+            Math.abs(target.anchor.point.x - snappedPoint.x) < 1e-6 &&
+            Math.abs(target.anchor.point.y - snappedPoint.y) < 1e-6,
+        )
+    : endpointTargets;
+  const effectiveRouteTargets = bulkProximityTarget
+    ? nearbyIndices(
+        index.routeBuckets,
+        snappedPoint,
+        1e-6,
+        index.cellSize,
+      ).flatMap((routeSegmentIndex) => {
+        const segment = index.routeSegments[routeSegmentIndex]!;
+        const projection = closestPointOnSegment(
+          snappedPoint,
+          segment.from,
+          segment.to,
+        );
+        return visibleConductorAt(projection) &&
+          Math.hypot(
+            projection.x - snappedPoint.x,
+            projection.y - snappedPoint.y,
+          ) < 1e-6
+          ? [
+              {
+                anchor: {
+                  id: `wire-route:${segment.routeId}:${segment.segmentIndex}`,
+                  point: snappedPoint,
+                  kind: "route" as const,
+                },
+                routeId: segment.routeId,
+                netId: segment.netId,
+                segmentIndex: segment.segmentIndex,
+                from: segment.from,
+                to: segment.to,
+              },
+            ]
+          : [];
+      })
+    : routeTargets;
   const atPoint = (candidate: { anchor: { id: string; point: Point } }) =>
     candidate.anchor.id !== activeSourceAnchorId &&
     Math.abs(candidate.anchor.point.x - snappedPoint.x) < 1e-6 &&
     Math.abs(candidate.anchor.point.y - snappedPoint.y) < 1e-6;
   const contactCandidates = [
-    ...endpointTargets.filter(atPoint).map((candidate) => ({
+    ...effectiveEndpointTargets.filter(atPoint).map((candidate) => ({
       kind: "endpoint" as const,
       id: candidate.anchor.id,
       point: candidate.anchor.point,
@@ -324,7 +460,7 @@ export function resolveWireCanvasSnap(
     })),
     // Check electrical ambiguity at the chosen landing as well. A tap
     // quantized onto a crossing must not silently choose one of its Nets.
-    ...routeTargets
+    ...effectiveRouteTargets
       .filter((candidate) => {
         const projection = closestPointOnSegment(
           snappedPoint,
@@ -364,13 +500,13 @@ export function resolveWireCanvasSnap(
   const ambiguous = contactTargets.length > 1;
   const contact = ambiguous ? undefined : contactTargets[0];
   const endpoint = contact?.endpoint
-    ? endpointTargets.find(
+    ? effectiveEndpointTargets.find(
         (candidate) => candidate.anchor.id === contact.endpoint!.id,
       )?.source
     : undefined;
   const route =
     !endpoint && contact?.route
-      ? routeTargets.find(
+      ? effectiveRouteTargets.find(
           (candidate) => candidate.anchor.id === contact.route!.id,
         )
       : undefined;
@@ -387,6 +523,6 @@ export function resolveWireCanvasSnap(
           },
         }
       : {}),
-    guides: resolved.guides,
+    guides: bulkProximityTarget ? [] : resolved.guides,
   };
 }
