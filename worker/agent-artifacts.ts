@@ -8,6 +8,7 @@ import type { DurableStorageLike } from "./agent-session-runtime";
 // Byte transfer limits, independent of JSON/RPC preview budgets.
 export const MAX_AGENT_ARTIFACT_BYTES = MAX_ARTIFACT_BYTES;
 const MAX_AGENT_ARTIFACT_TOTAL_BYTES = 1024 * 1024 * 1024;
+export const ARTIFACT_CLEANUP_KEY = "agent-artifact-cleanup";
 const INDEX_KEY = "agent-artifact-index";
 type Entry = {
   key: string;
@@ -205,17 +206,25 @@ export class AgentArtifacts {
     };
   }
   /**
-   * Forget every transfer, then delete its bytes. Returns the keys still
-   * stored, for the session to retry: it ends whether or not R2 takes them.
+   * Keep the durable index until R2 confirms deletion. A restart during
+   * a batch can safely replay it, including already deleted keys.
    */
   async clear(): Promise<string[]> {
     await this.ready;
     this.closing = true;
     await Promise.allSettled(this.pending.values());
-    const keys = Object.values(this.index).map(({ key }) => key);
+    const keys = Object.values(this.index)
+      .filter((entry) => this.resident(entry))
+      .map(({ key }) => key);
+    const left = await this.deleteObjects(keys);
+    const previous = await this.storage.get<string[]>(ARTIFACT_CLEANUP_KEY);
+    const pending = [...new Set([...(previous ?? []), ...left])];
+    // Hand off failures before discarding the original index. The session
+    // keeps this queue across teardown and retries it from the alarm.
+    if (left.length) await this.storage.put(ARTIFACT_CLEANUP_KEY, pending);
     this.index = Object.create(null) as Record<string, Entry>;
-    await this.storage.put(INDEX_KEY, {});
-    return this.deleteObjects(keys);
+    await this.persist();
+    return pending;
   }
 
   /**
@@ -224,7 +233,7 @@ export class AgentArtifacts {
    * expired; when that failed, the session could neither end nor answer.
    */
   async deleteObjects(keys: readonly string[]): Promise<string[]> {
-    if (!this.bucket) return [];
+    if (!this.bucket) return [...keys];
     let left = [...keys];
     try {
       while (left.length) {

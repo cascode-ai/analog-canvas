@@ -63,10 +63,24 @@ export function installBackupIndex(sql: SqlStorage): void {
   ) WITHOUT ROWID`);
   sql.exec(`CREATE INDEX IF NOT EXISTS backup_changed_keys_revision
     ON backup_changed_keys(scope, revision, table_name, row_key)`);
+  // Replace only the original UPDATE triggers, inside the install transaction.
+  const legacy = new Set(
+    sql
+      .exec<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'backup_keys_*_update' AND sql LIKE '%VALUES (%'",
+      )
+      .toArray()
+      .map((row) => row.name),
+  );
   for (const [scope, tables] of Object.entries(BACKUP_SCOPES)) {
     sql.exec("INSERT OR IGNORE INTO backup_change_clock VALUES (?, 0)", scope);
     for (const table of tables) {
       const definition = BACKUP_TABLES[table];
+      const update = `backup_keys_${scope}_${table}_update`;
+      if (legacy.has(update)) sql.exec(`DROP TRIGGER ${update}`);
+      const moved = definition.keys
+        .map((key) => `OLD.${key} IS NOT NEW.${key}`)
+        .join(" OR ");
       for (const event of ["INSERT", "UPDATE", "DELETE"]) {
         const sides =
           event === "UPDATE"
@@ -76,8 +90,9 @@ export function installBackupIndex(sql: SqlStorage): void {
           .map(
             (side) => `
           INSERT INTO backup_changed_keys(scope, table_name, row_key, revision)
-          VALUES ('${scope}', '${table}', json_array(${definition.keys.map((key) => `${side}.${key}`).join(", ")}),
-            (SELECT revision FROM backup_change_clock WHERE scope = '${scope}'))
+          SELECT '${scope}', '${table}', json_array(${definition.keys.map((key) => `${side}.${key}`).join(", ")}), revision
+          FROM backup_change_clock WHERE scope = '${scope}'
+            ${event === "UPDATE" && side === "OLD" ? `AND (${moved})` : ""}
           ON CONFLICT(scope, table_name, row_key) DO UPDATE SET revision = excluded.revision;
         `,
           )

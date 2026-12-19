@@ -201,7 +201,7 @@ export function schemaBackup(
   });
 }
 
-/** Restore the Project-bearing tables while enforcing current retention. */
+/** Restore Store rows while enforcing current retention. */
 export function schemaRestore(
   state: DurableObjectStateLike,
   rawBackup: unknown,
@@ -225,6 +225,14 @@ export function schemaRestore(
       : new Date().toISOString();
   const galleryEntries = tableRows(tables?.galleryEntries);
   const galleryEntryVersions = tableRows(tables?.galleryEntryVersions);
+  // Older Project-only captures cannot replace an existing set of likes.
+  const galleryLikes =
+    tables?.galleryLikes === undefined
+      ? sql.exec("SELECT 1 FROM gallery_likes LIMIT 1").toArray().length
+        ? null
+        : []
+      : tableRows(tables.galleryLikes);
+  const entryIds = new Set(galleryEntries?.map((row) => row.id));
   const layouts =
     tables?.shelfLayouts === undefined ? [] : tableRows(tables.shelfLayouts);
   const cloudProjects = tableRows(tables?.cloudProjects);
@@ -235,6 +243,16 @@ export function schemaRestore(
   if (
     !galleryEntries ||
     !galleryEntryVersions ||
+    !galleryLikes ||
+    galleryLikes.some(
+      (row) =>
+        typeof row.entry_id !== "string" ||
+        !entryIds.has(row.entry_id) ||
+        typeof row.user_id !== "string" ||
+        typeof row.liked_at !== "string" ||
+        (row.hearts !== undefined &&
+          (!Number.isSafeInteger(row.hearts) || Number(row.hearts) < 1)),
+    ) ||
     !layouts ||
     !cloudProjects ||
     !cloudProjectVersions
@@ -245,6 +263,7 @@ export function schemaRestore(
     );
   }
   const retainedVersionCount = state.storage.transactionSync(() => {
+    sql.exec("DELETE FROM gallery_likes");
     sql.exec("DELETE FROM gallery_entries");
     sql.exec("DELETE FROM gallery_entry_transistors");
     sql.exec("DELETE FROM gallery_entry_devices");
@@ -362,6 +381,12 @@ export function schemaRestore(
           String(row.id),
         );
     }
+    for (const row of galleryLikes)
+      sql.exec(
+        "INSERT INTO gallery_likes(entry_id,user_id,liked_at,hearts) VALUES (?,?,?,?)",
+        ...rowValues(row, ["entry_id", "user_id", "liked_at"]),
+        Number(row.hearts ?? 1),
+      );
     deleteOrphanGalleryData(sql);
     pruneGalleryEntryVersions(sql);
     // Such a backup's testbenches move again with the next pass.
@@ -435,11 +460,13 @@ export function schemaRestore(
     restored: true,
     records:
       galleryEntries.length +
+      galleryLikes.length +
       retainedVersionCount +
       layouts.length +
       cloudProjects.length +
       retainedCloudVersions,
     tables: {
+      galleryLikes: galleryLikes.length,
       galleryEntries: galleryEntries.length,
       galleryEntryVersions: retainedVersionCount,
       shelfLayouts: layouts.length,

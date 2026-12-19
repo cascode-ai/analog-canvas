@@ -576,7 +576,7 @@ export class GalleryDO {
       ) WITHOUT ROWID
     `);
     installShelf(this.sql);
-    installBackupRevisions(this.sql);
+    this.state.storage.transactionSync(() => installBackupRevisions(this.sql));
     this.state.storage.transactionSync(() => {
       const applied = this.sql
         .exec<{ id: string }>(
@@ -1298,6 +1298,11 @@ export class GalleryDO {
       case "schema-converge":
         return schemaConverge(this.state, body.apply === true);
       case "schema-restore":
+        if (this.env?.RESOURCE_REGION)
+          return Response.json(
+            { error: "regional-coordination-required" },
+            { status: 409 },
+          );
         return schemaRestore(this.state, body.backup);
       default:
         return Response.json({ error: "Unknown operation" }, { status: 404 });

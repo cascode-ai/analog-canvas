@@ -75,7 +75,7 @@ import {
   type PendingForward,
   type WebSocketPairConstructor,
 } from "./agent-session-runtime";
-import { AgentArtifacts } from "./agent-artifacts";
+import { AgentArtifacts, ARTIFACT_CLEANUP_KEY } from "./agent-artifacts";
 import {
   DEVICE_INDEX_INTERNAL,
   DEVICE_TRUST_INTERNAL,
@@ -129,8 +129,6 @@ function scopedRequestHash(
   );
 }
 
-/** Downloads an ended session still has to delete from R2. */
-const ARTIFACT_CLEANUP_KEY = "agent-artifact-cleanup";
 const ARTIFACT_CLEANUP_RETRY_MS = 60_000;
 /** The release the paired adapter named, for the editor to show (#1844). */
 const ADAPTER_VERSION_KEY = "agent-adapter-version";
@@ -2663,28 +2661,33 @@ export class AgentSessionDO {
       await this.edits.flush(binding, this.machine.sessionId);
       await this.traffic.flush(binding, this.machine.sessionId);
     }
-    const left = [
-      ...((await this.state.storage.get<string[]>(ARTIFACT_CLEANUP_KEY)) ?? []),
-      ...(await this.artifacts.clear()),
-    ];
     const storage = this.state.storage;
-    if (!this.deviceRevokedUntil) {
+    // End access before R2 I/O. A restart can resume from the artifact index.
+    if (storage.delete && (await this.artifacts.usage()).identityCount) {
+      await Promise.all([
+        storage.delete([SESSION_STATE_KEY]),
+        storage.setAlarm?.(Date.now() + ARTIFACT_CLEANUP_RETRY_MS),
+      ]);
+    }
+    const left = await this.artifacts.clear();
+    if (left.length)
+      await storage.setAlarm?.(Date.now() + ARTIFACT_CLEANUP_RETRY_MS);
+    if (!this.deviceRevokedUntil && !left.length) {
       await storage.deleteAll?.();
     } else if (storage.list && storage.delete) {
-      // Leave the terminal marker in place throughout cleanup.
+      // Preserve both the terminal marker and outstanding R2 work.
       for (;;) {
         const entries = await storage.list({ limit: 128 });
         const keys = [...entries.keys()].filter(
           (key) =>
-            key !== DEVICE_REVOKED_KEY && key !== DEVICE_REVOKED_TRUST_KEY,
+            key !== DEVICE_REVOKED_KEY &&
+            key !== DEVICE_REVOKED_TRUST_KEY &&
+            key !== ARTIFACT_CLEANUP_KEY,
         );
         if (keys.length === 0) break;
         await storage.delete(keys);
       }
     }
-    if (!left.length) return;
-    await this.state.storage.put(ARTIFACT_CLEANUP_KEY, left);
-    await this.state.storage.setAlarm?.(Date.now() + ARTIFACT_CLEANUP_RETRY_MS);
   }
 
   /** This session's standing with the device that opened it, if one did. */
