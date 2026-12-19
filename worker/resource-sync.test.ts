@@ -59,7 +59,9 @@ it("preserves both regions' existing opens and converges without counting a deli
     ).toBe(200);
   }
   const open = async (site: typeof cn) =>
-    expect((await site.call("/api/gallery/ag-opens")).status).toBe(200);
+    expect((await site.call("/api/gallery/ag-opens/view", "POST")).status).toBe(
+      200,
+    );
   await open(overseas);
   await open(overseas);
   await open(cn);
@@ -167,10 +169,17 @@ it("pages historical opens while new opens continue, and keeps the peer stream p
   ).toBe(401);
   const first = await transfer(source, peer, "gallery-opens");
   expect(JSON.parse(first.payload).rows).toHaveLength(500);
-  // The Owner's read is a new accepted open while the last historical page waits.
+  // The Owner's view is a new accepted open while the last historical page waits.
   expect(
-    (await source.call(`/api/gallery/${id}`, "GET", undefined, undefined, true))
-      .status,
+    (
+      await source.call(
+        `/api/gallery/${id}/view`,
+        "POST",
+        undefined,
+        undefined,
+        true,
+      )
+    ).status,
   ).toBe(200);
   const second = await transfer(source, peer, "gallery-opens");
   expect(JSON.parse(second.payload).rows).toHaveLength(2);
@@ -189,8 +198,15 @@ it("pages historical opens while new opens continue, and keeps the peer stream p
   delete peer.env.RESOURCE_REGION;
   peer.restart();
   expect(
-    (await peer.call(`/api/gallery/${id}`, "GET", undefined, undefined, true))
-      .status,
+    (
+      await peer.call(
+        `/api/gallery/${id}/view`,
+        "POST",
+        undefined,
+        undefined,
+        true,
+      )
+    ).status,
   ).toBe(200);
   peer.enable();
   await transfer(peer, source, "gallery-opens");

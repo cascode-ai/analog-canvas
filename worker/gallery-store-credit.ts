@@ -1,10 +1,12 @@
 import { AI_SEATS } from "./auth";
+import { profileRecordsShown } from "../apps/editor/src/gallery-contributors";
 import { gallerySourceOfEntryId } from "./gallery-sources";
 import type { GalleryRevisionCache } from "./gallery-store-wall-cache";
 import type { SqlStorage } from "./gallery-store";
 import { activeReviews } from "./gallery-store-reviews";
 import { publicName } from "./open-circuit";
 import type { GalleryOrigin } from "./gallery-lineage";
+import { VIEWS_SINCE } from "../apps/editor/src/gallery-views";
 
 // A curator can sign the publication of a child attributed to its parent's
 // account (#2658). Only AI seats can take over another seat's work (#1499).
@@ -65,26 +67,24 @@ const work = `e.id,e.name,${byline} AS author,${creator} AS actor,
  CASE WHEN json_extract(e.open_circuit,'$.drawing') IS NOT NULL
  THEN json_extract(e.open_circuit,'$.current') END AS revisionId`;
 
+// A period of whole UTC days ending today, never before views began.
 function period(days: number) {
   const date = new Date();
   const end = date.toISOString().slice(0, 10);
   date.setUTCDate(date.getUTCDate() - days + 1);
-  return { start: date.toISOString().slice(0, 10), end };
+  const start = date.toISOString().slice(0, 10);
+  return { start: start < VIEWS_SINCE ? VIEWS_SINCE : start, end };
 }
 
-const recentOpens =
-  "(SELECT SUM(opens) FROM gallery_entry_opens WHERE entry_id=e.id AND day BETWEEN ? AND ?)";
+const periodViews =
+  "(SELECT COALESCE(SUM(opens),0) FROM gallery_entry_opens WHERE entry_id=e.id AND day BETWEEN ? AND ?)";
 
 export function cardCredits(sql: SqlStorage, ids: string[]) {
-  const { start, end } = period(30);
-  const input = JSON.stringify(ids);
   const cards = sql
-    .exec<Work & { opens: number | null }>(
-      `SELECT ${work},${recentOpens} AS opens FROM ${cardsTable} WHERE e.status='public'
+    .exec<Work>(
+      `SELECT ${work} FROM ${cardsTable} WHERE e.status='public'
  AND e.id IN (SELECT value FROM json_each(?))`,
-      start,
-      end,
-      input,
+      JSON.stringify(ids),
     )
     .toArray();
   return cards.map(fixerCredits(sql, ids));
@@ -239,7 +239,7 @@ export function contributorCountsByActor(
   }
   add(
     "fixes",
-    `SELECT f.editor_id AS actor, COUNT(*) n ${eligibleFixes(true)} GROUP BY actor`,
+    `SELECT f.editor_id AS actor, COUNT(DISTINCT e.id) n ${eligibleFixes(true)} GROUP BY actor`,
   );
   // Resolve each reviewed work once, even when thousands of reviews refer
   // to it. Keep SQLite on the card index under production table statistics.
@@ -281,7 +281,7 @@ export function previewCounts(
       ? count(`SELECT COUNT(*) n ${authored}`, actor, actor)
       : 0,
     reuses: includeWorks ? personalReuses(sql, actor) : 0,
-    fixes: count(`SELECT COUNT(*) n ${eligibleFixes()}`, actor, actor),
+    fixes: count(`SELECT COUNT(DISTINCT e.id) n ${eligibleFixes()}`, actor, actor),
     reviews: count(
       `SELECT COUNT(DISTINCT e.id) n ${eligibleReviews}`,
       actor,
@@ -299,9 +299,9 @@ export function portfolioInsights(
 ) {
   const { start, end } = period(days);
   const daily = sql
-    .exec<{ day: string; opens: number }>(
+    .exec<{ day: string; views: number }>(
       `WITH works AS (SELECT e.id ${authored})
-     SELECT o.day,SUM(o.opens) AS opens FROM works w CROSS JOIN gallery_entry_opens o
+     SELECT o.day,SUM(o.opens) AS views FROM works w CROSS JOIN gallery_entry_opens o
      ON o.entry_id=w.id AND o.day BETWEEN ? AND ? GROUP BY o.day ORDER BY o.day`,
       actor,
       actor,
@@ -310,10 +310,10 @@ export function portfolioInsights(
     )
     .toArray();
   const rows = sql
-    .exec<{ id: string; name: string; opens: number | null; likes: number }>(
-      `SELECT e.id,e.name,${recentOpens} AS opens,
+    .exec<{ id: string; name: string; views: number; likes: number }>(
+      `SELECT e.id,e.name,${periodViews} AS views,
      (SELECT COALESCE(SUM(hearts),0) FROM gallery_likes WHERE entry_id=e.id) AS likes
-     ${authored} ORDER BY e.created_at DESC,e.id LIMIT 31 OFFSET ?`,
+     ${authored} ORDER BY views DESC,e.created_at DESC,e.id LIMIT 31 OFFSET ?`,
       start,
       end,
       actor,
@@ -327,12 +327,11 @@ export function portfolioInsights(
     cache,
   );
   return {
+    since: VIEWS_SINCE,
     start,
     end,
     daily,
-    opens: daily.length
-      ? daily.reduce((total, row) => total + row.opens, 0)
-      : null,
+    views: daily.reduce((total, row) => total + row.views, 0),
     entries: rows
       .slice(0, 30)
       .map((row) => ({ ...row, reuses: reuses[row.id] ?? 0 })),
@@ -373,7 +372,10 @@ export function portfolioWorks(
       actor,
     )
     .toArray();
-  return { circuits, reuses: reuses.map(publicWork) };
+  return {
+    circuits,
+    reuses: reuses.slice(0, profileRecordsShown).map(publicWork),
+  };
 }
 function publicWork<T extends { author: string }>(row: T) {
   return { ...row, author: publicName(row.author) };
@@ -385,32 +387,33 @@ type RecordTarget = {
   recordId: string;
   at: string;
 };
+// The latest qualifying record per circuit, newest first, as the counts do.
+function latestPerCircuit<T extends { id: string; author: string }>(rows: T[]) {
+  const seen = new Set<string>();
+  return rows
+    .filter((row) => !seen.has(row.id) && seen.add(row.id))
+    .slice(0, profileRecordsShown)
+    .map(publicWork);
+}
 export function technicalCredit(sql: SqlStorage, actor: string) {
   const fixes = sql
-    .exec<RecordTarget & { fromRevision: string; toRevision: string }>(
-      `SELECT e.id,e.name,${byline} AS author,f.id AS recordId,f.created_at AS at,
- f.from_revision AS fromRevision,f.to_revision AS toRevision,f.devices,f.wires,f.labels
- ${eligibleFixes()}`,
+    .exec<RecordTarget>(
+      `SELECT e.id,e.name,${byline} AS author,f.id AS recordId,f.created_at AS at
+ ${eligibleFixes()} ORDER BY f.created_at DESC,f.id DESC`,
       actor,
       actor,
     )
     .toArray();
   const reviews = sql
-    .exec<RecordTarget & { revision: string; kind: string }>(
+    .exec<RecordTarget & { kind: string }>(
       `SELECT e.id,e.name,${byline} AS author,r.id AS recordId,r.created_at AS at,
- r.preview_revision AS revision,r.verdict AS kind,r.note ${eligibleReviews}
+ r.verdict AS kind,r.note ${eligibleReviews}
  ORDER BY r.created_at DESC,r.id`,
       actor,
       actor,
     )
     .toArray();
-  const seen = new Set<string>();
-  return {
-    fixes: fixes.map(publicWork),
-    reviews: reviews
-      .filter((r) => !seen.has(r.id) && seen.add(r.id))
-      .map(publicWork),
-  };
+  return { fixes: latestPerCircuit(fixes), reviews: latestPerCircuit(reviews) };
 }
 // A count row can describe an owner with only transferred or unresolved
 // work. A profile action needs at least one unambiguous public authorship.

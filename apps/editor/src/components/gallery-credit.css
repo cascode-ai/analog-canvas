@@ -89,7 +89,7 @@
   margin-left: 5px;
   text-decoration: none;
 }
-.opens-note {
+.views-note {
   box-sizing: border-box;
   width: min(345px, calc(100vw - 32px));
   border: 1px solid var(--icm-border);
@@ -103,12 +103,12 @@
   text-align: left;
   white-space: normal;
 }
-.opens-note strong {
+.views-note strong {
   display: block;
   color: var(--icm-text);
   margin-bottom: 4px;
 }
-.credit-opens {
+.credit-views {
   font-variant-numeric: tabular-nums;
 }
 .credit-filter {

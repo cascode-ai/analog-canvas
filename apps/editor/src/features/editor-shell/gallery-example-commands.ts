@@ -7,6 +7,7 @@ import type { SchematicClipboard } from "../clipboard/clipboard";
 import { GRID_INCOMPATIBLE } from "../clipboard/paste-proposal";
 import { OFFLINE_FAILURE, requestFailureOf } from "../../request-failure";
 import type { GalleryRelatedEntry } from "../../gallery-client";
+import { recordGalleryView } from "../../gallery-views";
 import { captureGalleryDrawing, prepareGalleryProject } from "./gallery-import";
 
 interface Lineage {
@@ -104,6 +105,7 @@ interface GalleryEntryPayload {
     subcomponents?: GalleryRelatedEntry[];
   };
   ownerUserId?: string | null;
+  status?: string;
   projectText?: string;
 }
 
@@ -319,6 +321,9 @@ export function createGalleryExampleCommands({
       setStatus("This gallery entry is unavailable");
       return null;
     }
+    // Opening a public circuit in the editor is a view of it (#3095).
+    if (payload.status === "public" && !import.meta.env?.ICM_DESKTOP)
+      recordGalleryView(entryId);
     return { ...payload, projectText: payload.projectText };
   };
 

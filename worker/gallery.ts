@@ -603,6 +603,31 @@ export async function routeGalleryRequest(
     );
     return Response.json(payload, { status });
   }
+  // A view (#3095): a browser showing a public circuit sends it once a day.
+  // A token's request is a script's or an Agent's read, never a view.
+  if (
+    segments.length === 2 &&
+    segments[1] === "view" &&
+    request.method === "POST"
+  ) {
+    if (!sameOrigin(request))
+      return Response.json({ error: "forbidden" }, { status: 403 });
+    if (hasBearer(request)) return Response.json({ recorded: false });
+    const viewed = gallerySourceOfEntryId(segments[0]!);
+    const { status, payload } = await callGallery(
+      viewed ? withGalleryStore(env, viewed) : env,
+      "record-view",
+      {
+        entryId: segments[0],
+        day: new Date().toISOString().slice(0, 10),
+        viewerId: (await sessionUserOf(request, env))?.id ?? "",
+      },
+    );
+    return Response.json(payload, {
+      status,
+      headers: { "cache-control": "no-store" },
+    });
+  }
 
   if (request.method === "GET") {
     try {
@@ -624,7 +649,6 @@ export async function routeGalleryRequest(
         return await bylinesResponse(
           env,
           (url.searchParams.get("ids") ?? "").split(","),
-          (await readSession())?.id,
         );
       if (segments.length === 2 && segments[1] === "tree")
         return await treeResponse(env, segments[0] ?? "");
@@ -1032,20 +1056,8 @@ export async function routeGalleryRequest(
       const refused = exactRevisionRefusal(url, payload.entry?.previewRevision);
       if (refused) return refused;
     }
-    // Reading a circuit is free and unlimited; it adds one to the circuit's
-    // opens for the day (never who), except for its author and a bulk
-    // download (`download=1`), which reads every circuit once.
-    if (
-      !publicCard &&
-      !summary &&
-      !download &&
-      payload.status === "public" &&
-      (!viewer || viewer.id !== payload.ownerUserId)
-    )
-      await callGallery(env, "record-open", {
-        entryId: segments[0],
-        day: new Date().toISOString().slice(0, 10),
-      });
+    // Reading a circuit is free and unlimited and never a view: a browser
+    // that shows it sends its view itself (`POST /api/gallery/<id>/view`).
     const readsSimulation =
       readsPublishedSimulation(payload.status, payload.entry) ||
       readsTestbench(viewer, held);

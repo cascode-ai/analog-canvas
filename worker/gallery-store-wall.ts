@@ -19,6 +19,7 @@ import { publicCard } from "./gallery-store-card";
 import { HAS_TESTBENCH } from "./gallery-testbench";
 import { galleryTagGroup } from "../apps/editor/src/gallery-taxonomy";
 import { GALLERY_PINNED_LIMIT } from "../apps/editor/src/gallery-presentation-order";
+import { VIEWS_SINCE } from "../apps/editor/src/gallery-views";
 import {
   validGalleryFields,
   gallerySearchQuery,
@@ -483,6 +484,8 @@ const KNOWN_PARTS =
 /** A circuit's likes: every account's hearts on it. */
 const WALL_LIKES =
   "(SELECT COALESCE(SUM(hearts), 0) FROM gallery_likes WHERE entry_id = e.id)";
+/** A circuit's views since counting began (#3095), as every card shows them. */
+export const WALL_VIEWS = `(SELECT COALESCE(SUM(o.opens), 0) FROM gallery_entry_opens o WHERE o.entry_id = e.id AND o.day >= '${VIEWS_SINCE}')`;
 /** Part counts as each part order sorts them, unknown counts at the end. */
 const WALL_PARTS = {
   parts: `COALESCE(${KNOWN_PARTS}, -1)`,
@@ -746,6 +749,7 @@ export function list(
         EntrySummaryRow & {
           status: string;
           likes: number;
+          views: number;
           liked_by_viewer: number;
           simulation_passes: number;
           facts: string | null;
@@ -764,7 +768,7 @@ export function list(
            (${visible.sql} AND ${SIMULATION_CHECK_PASSES_INDEXED}) AS simulation_passes,
            (SELECT seq FROM gallery_entry_changes WHERE entry_id=e.id) AS publication_revision,
            ${HAS_REFERENCE} AS has_reference,
-           ${WALL_LIKES} AS likes,
+           ${WALL_LIKES} AS likes, ${WALL_VIEWS} AS views,
            (SELECT COUNT(*) FROM gallery_likes
              WHERE entry_id = e.id AND user_id = ?) AS liked_by_viewer
          FROM gallery_entries e ${indexed}

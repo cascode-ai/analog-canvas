@@ -288,7 +288,7 @@ describe("the Owner's Data tab (#1446)", () => {
     ).toEqual([legacy]);
   });
 
-  it("counts every open of a circuit by someone else, the datasets' too", async () => {
+  it("counts every view of a circuit by someone else, the datasets' too", async () => {
     const env = environment();
     const maker = await makerOf(env);
     const owner = await ownerAccountOf(env);
@@ -317,14 +317,15 @@ describe("the Owner's Data tab (#1446)", () => {
         (
           await route(
             env,
-            new Request(`${ORIGIN}/api/gallery/${id}`, {
-              headers: cookieHeaders(cookie),
+            new Request(`${ORIGIN}/api/gallery/${id}/view`, {
+              method: "POST",
+              headers: { ...cookieHeaders(cookie), Origin: ORIGIN },
             }),
           )
         ).status,
       ).toBe(200);
-    // Every open counts, the same reader's again the same day too; the
-    // author's own and a tile's summary do not.
+    // Every view the server receives counts (a browser sends one a day);
+    // the author's own and a tile's summary read do not.
     for (let n = 0; n < 3; n += 1) await open(reader, bandgap);
     await open(reader, mirror);
     await open(reader, "ct-7");

@@ -7,7 +7,6 @@ import {
   GalleryStatsView,
   countedAgo,
   statsSourceFromSearch,
-  statsViewFromSearch,
   type GalleryStatsSummary,
 } from "./gallery-stats";
 
@@ -104,9 +103,7 @@ describe("the Gallery's statistics", () => {
     );
   });
 
-  it("opens the view and the stores a link names", () => {
-    expect(statsViewFromSearch("?tab=statistics&view=mine")).toBe("mine");
-    expect(statsViewFromSearch("?tab=statistics")).toBe("gallery");
+  it("opens the stores a link names", () => {
     expect(statsSourceFromSearch("?source=datasets")).toBe("datasets");
     expect(statsSourceFromSearch("?source=community")).toBe("community");
     expect(statsSourceFromSearch("?source=other")).toBe("all");

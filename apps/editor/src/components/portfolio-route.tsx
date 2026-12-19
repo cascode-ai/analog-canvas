@@ -1,89 +1,122 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { creditMetrics as categories } from "../gallery-contributors";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { readSessionUser } from "./account";
-import type { Category, Portfolio } from "./portfolio";
+import type {
+  Category,
+  ContributionKind,
+  Portfolio,
+  Records,
+} from "./portfolio";
 import { useProfileEpoch, readCredit } from "./portfolio-visibility";
 
 const PortfolioPage = lazy(() => import("./portfolio"));
 
-function category(): Category {
-  if (location.hash === "#insights") return "insights";
-  return categories.find((key) => "#" + key === location.hash) ?? "circuits";
-}
-function needsRecords(key: Category) {
-  return key === "fixes" || key === "reviews" || key === "reuses";
+const kinds: ContributionKind[] = ["fixes", "reviews", "reuses"];
+
+/** The section and contribution kind an address names (`#fixes` and so on). */
+function fromHash(): { view: Category; kind: ContributionKind | "all" } {
+  const key = location.hash.slice(1);
+  const kind = kinds.find((k) => k === key);
+  if (kind) return { view: "contributions", kind };
+  if (key === "contributions" || key === "insights" || key === "manage")
+    return { view: key, kind: "all" };
+  return { view: "circuits", kind: "all" };
 }
 
 // Start the authorized read alongside the page download. The route owns
-// the request through navigation, visibility changes and explicit refreshes.
+// the request through navigation, visibility changes and explicit refreshes;
+// a refresh keeps what is shown until its answer arrives.
 export default function PortfolioRoute({
   username,
   visitStats,
+  embedded = false,
+  manage,
+  onEditProfile,
 }: {
   username: string;
   visitStats?: { pv: number; uv: number } | null | undefined;
+  /** Inside the account page: no Gallery header of its own. */
+  embedded?: boolean;
+  /** The owner's own list of every submission, public or not. */
+  manage?: ReactNode;
+  onEditProfile?: () => void;
 }) {
   const epoch = useProfileEpoch();
   const [profile, set] = useState<Portfolio | null>();
-  const [selected, select] = useState<Category>(category);
-  const [records, requestRecords] = useState(() => needsRecords(category()));
+  const [records, setRecords] = useState<Records | null>();
+  const [{ view, kind }, select] = useState(fromHash);
   const [page, go] = useState(0);
   const [refresh, reload] = useState(0);
   const [viewer, identify] = useState<string | null>(null);
   useEffect(() => {
-    const changed = () => {
-      const key = category();
-      select(key);
-      if (needsRecords(key)) requestRecords(true);
-    };
+    const changed = () => select(fromHash());
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
   }, []);
-  useEffect(() => {
-    set(undefined);
-  }, [epoch, username]);
   useEffect(() => {
     let active = true;
     void readSessionUser(fetch).then((user) => {
       if (active && user.available) identify(user.user?.id ?? null);
     });
-    const cancel = readCredit<Portfolio>(
-      "portfolio/" +
-        username +
-        "?offset=" +
-        page * 30 +
-        (records ? "" : "&overview=1"),
-      (data) => {
-        if (data && location.pathname !== "/@" + data.username)
-          history.replaceState(
-            history.state,
-            "",
-            "/@" + data.username + location.search + location.hash,
-          );
-        set(data);
-      },
-    );
     return () => {
       active = false;
-      cancel();
     };
-  }, [page, refresh, username, epoch, records]);
-  function show(key: Category) {
-    location.hash = key;
-    select(key);
-    if (needsRecords(key)) requestRecords(true);
+  }, []);
+  useEffect(() => {
+    set(undefined);
+    setRecords(undefined);
+  }, [username]);
+  useEffect(
+    () =>
+      readCredit<Portfolio>(
+        "portfolio/" + username + "?offset=" + page * 30 + "&overview=1",
+        (data) => {
+          if (data && !embedded && location.pathname !== "/@" + data.username)
+            history.replaceState(
+              history.state,
+              "",
+              "/@" + data.username + location.search + location.hash,
+            );
+          set(data);
+        },
+      ),
+    [page, refresh, username, epoch, embedded],
+  );
+  const wantsRecords = view === "contributions";
+  useEffect(() => {
+    if (!wantsRecords) return;
+    return readCredit<Records>(
+      "portfolio/" + username + "?records=1",
+      setRecords,
+    );
+  }, [wantsRecords, username, epoch]);
+  function show(next: Category, nextKind: ContributionKind | "all" = "all") {
+    const hash =
+      next === "contributions" && nextKind !== "all" ? nextKind : next;
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname +
+        location.search +
+        (hash === "circuits" ? "" : "#" + hash),
+    );
+    select({ view: next, kind: nextKind });
   }
   return (
-    <Suspense fallback={<div>Loading portfolio…</div>}>
+    <Suspense fallback={<p role="status">Loading profile…</p>}>
       <PortfolioPage
         visitStats={visitStats}
         profile={profile}
+        records={records}
         viewer={viewer}
         page={page}
         go={go}
-        selected={selected}
+        view={view}
+        kind={kind}
         show={show}
         reload={() => reload((n) => n + 1)}
+        embedded={embedded}
+        manage={manage}
+        onEditProfile={onEditProfile}
       />
     </Suspense>
   );

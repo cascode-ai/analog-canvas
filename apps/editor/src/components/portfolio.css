@@ -6,12 +6,16 @@
   font-size: 14px;
   color: var(--icm-text);
 }
+.portfolio.embedded {
+  width: auto;
+  padding: 0;
+}
 .portfolio-person,
-.portfolio-counts,
 .portfolio nav,
 .portfolio-links,
+.portfolio-actions,
 .portfolio-pages,
-.portfolio-switch {
+.portfolio-kinds {
   display: flex;
   align-items: center;
   gap: 16px;
@@ -33,7 +37,7 @@
   font-size: 27px;
   font-weight: 600;
 }
-.portfolio h1 {
+.portfolio-person :is(h1, h2) {
   margin: 0 0 4px;
   color: var(--icm-text);
   font-size: 30px;
@@ -53,7 +57,8 @@
 }
 .portfolio-records a,
 .portfolio-links a,
-.portfolio-links button,
+.portfolio-actions :is(a, button),
+.portfolio-hint :is(a, button),
 .portfolio-pin button,
 .portfolio-pages button {
   color: var(--icm-accent);
@@ -69,7 +74,8 @@
   cursor: pointer;
 }
 .portfolio button:not(.gallery-tile-wrap *):hover,
-.portfolio-links a:hover {
+.portfolio-links a:hover,
+.portfolio-actions a:hover {
   text-decoration: underline;
 }
 .portfolio-handle {
@@ -77,37 +83,51 @@
   font-size: 15px;
   font-weight: 600;
 }
-.portfolio-counts {
-  margin: 14px 0 5px;
-  gap: clamp(10px, 4vw, 35px);
+.portfolio-actions {
+  flex: none;
+  gap: 14px;
+  margin-left: auto;
+  font-size: 13px;
 }
-.portfolio-counts button {
-  text-align: left;
+.portfolio-hint,
+.portfolio-note {
   color: var(--icm-text-muted);
-}
-.portfolio-counts strong {
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  margin-right: 3px;
-  color: var(--icm-text);
+  font-size: 13px;
 }
 .portfolio nav {
   gap: 22px;
   border-bottom: 1px solid var(--icm-border);
-  margin-bottom: 13px;
+  margin: 14px 0 13px;
 }
-.portfolio nav button:not(.gallery-tile-wrap *),
-.portfolio-switch button:not(.gallery-tile-wrap *) {
+.portfolio nav button:not(.gallery-tile-wrap *) {
   padding: 9px 0;
   color: var(--icm-text-muted);
   border-bottom: 2px solid transparent;
 }
-.portfolio nav button[aria-pressed="true"]:not(.gallery-tile-wrap *),
-.portfolio-switch button[aria-pressed="true"]:not(.gallery-tile-wrap *) {
+.portfolio nav span {
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.portfolio nav button[aria-pressed="true"]:not(.gallery-tile-wrap *) {
   border-color: var(--icm-accent);
   color: var(--icm-text);
   font-weight: 600;
+}
+.portfolio-kinds {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.portfolio-kinds button:not(.gallery-tile-wrap *) {
+  padding: 4px 10px;
+  border: 1px solid var(--icm-border);
+  border-radius: 999px;
+  color: var(--icm-text-muted);
+  font-size: 13px;
+}
+.portfolio-kinds button[aria-pressed="true"]:not(.gallery-tile-wrap *) {
+  border-color: var(--icm-accent);
+  color: var(--icm-accent);
 }
 .portfolio-pages {
   justify-content: space-between;
@@ -147,25 +167,42 @@
 .portfolio-work:has([data-reading]) .portfolio-pin {
   visibility: hidden;
 }
-.portfolio-counts button[aria-pressed="true"] strong,
-.portfolio-counts button:hover strong {
-  color: var(--icm-accent);
-}
 .portfolio-visibility small {
   font-size: 12px;
   color: var(--icm-text-muted);
 }
 
-.portfolio-records article {
-  padding: 16px 0;
-  line-height: 1.6;
+.portfolio-records ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.portfolio-records li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 11px 0;
+  line-height: 1.5;
   border-bottom: 1px solid var(--icm-border);
   overflow-wrap: anywhere;
 }
-.portfolio-records small {
-  display: block;
+.portfolio-records li > span {
+  flex: 1;
+  min-width: 0;
+}
+.portfolio-records :is(small, time) {
   color: var(--icm-text-muted);
   font-size: 13px;
+}
+.portfolio-records time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.portfolio-records li p {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  color: var(--icm-text-muted);
 }
 @media (max-width: 580px) {
   .portfolio {
@@ -177,19 +214,21 @@
     height: 48px;
     font-size: 20px;
   }
-  .portfolio h1 {
+  .portfolio-person :is(h1, h2) {
     font-size: 24px;
   }
-  .portfolio-counts {
-    justify-content: space-between;
+  .portfolio-person {
+    flex-wrap: wrap;
   }
-  .portfolio-counts strong {
-    display: block;
+  .portfolio-actions {
+    margin-left: 0;
   }
 }
 .portfolio-insights {
-  max-width: 800px;
   font-variant-numeric: tabular-nums;
+}
+.portfolio-insights + .stats-page {
+  margin-top: 28px;
 }
 .portfolio-insights header,
 .insights-bounds,

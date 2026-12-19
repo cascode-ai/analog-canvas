@@ -228,7 +228,7 @@ describe("AccountMenuView", () => {
     ).toEqual({ ok: false, message: "Too many wrong codes — send a new one." });
   });
 
-  it("opens the account page on the account's circuits, tabs at the side", () => {
+  it("opens the account page on the account's own profile, tabs at the side", () => {
     const owner = {
       id: "u1",
       displayName: "Token Zhang",
@@ -243,7 +243,8 @@ describe("AccountMenuView", () => {
     expect(markup).toContain("owner@example.com");
     expect(markup).toContain('data-testid="account-owner">Owner</span>');
     const tabs = [
-      'data-testid="account-tab-circuits"',
+      'data-testid="account-tab-profile"',
+      'data-testid="account-tab-statistics"',
       'data-testid="account-tab-projects"',
       'data-testid="account-tab-moderation"',
       'data-testid="account-tab-ai"',
@@ -251,12 +252,15 @@ describe("AccountMenuView", () => {
     ].map((needle) => markup.indexOf(needle));
     expect(tabs.every((index) => index >= 0)).toBe(true);
     expect([...tabs].sort((left, right) => left - right)).toEqual(tabs);
-    // One click in, the circuits are already there; nothing else is open.
+    // One click in, the profile is loading; nothing else is open. Its
+    // circuits' management list is one of its sections.
     expect(markup).toContain(
-      'aria-selected="true" data-testid="account-tab-circuits"',
+      'aria-selected="true" data-testid="account-tab-profile"',
     );
-    expect(markup).toContain('data-testid="account-panel-circuits"');
-    expect(markup).toContain('data-testid="mine-content"');
+    expect(markup).toContain('data-testid="account-panel-profile"');
+    expect(markup).toContain("Loading your profile…");
+    expect(markup).not.toContain("account-tab-circuits");
+    expect(markup).not.toContain("<h2>Profile</h2>");
     expect(markup).not.toContain('data-testid="account-delete"');
     expect(markup).not.toContain("/privacy");
     // Moderation is a tab of its own, not a page behind a link.
@@ -274,10 +278,10 @@ describe("AccountMenuView", () => {
       role: "user",
       isAdmin: true,
     };
-    // Another administrator has no Data tab, and its link opens the circuits.
+    // Another administrator has no Data tab, and its link opens the profile.
     const admin = pageFor(account, "data");
     expect(admin).not.toContain("account-tab-data");
-    expect(admin).toContain('data-testid="account-panel-circuits"');
+    expect(admin).toContain('data-testid="account-panel-profile"');
     const owner = pageFor({ ...account, isOwner: true }, "data");
     const tabs = [
       'data-testid="account-tab-moderation"',
@@ -327,13 +331,13 @@ describe("AccountMenuView", () => {
       "moderation",
     );
     expect(member).toContain("Signed in with Google");
-    // Every account has its own statistics.
+    // Every account has the Gallery's statistics.
     expect(member).toContain('data-testid="account-tab-statistics"');
     expect(member).not.toContain("account-tab-moderation");
     expect(member).not.toContain("account-tab-ai");
     expect(member).not.toContain("account-owner");
-    // A link to a tab this account lacks opens the circuits instead.
-    expect(member).toContain('data-testid="account-panel-circuits"');
+    // A link to a tab this account lacks opens the profile instead.
+    expect(member).toContain('data-testid="account-panel-profile"');
     const moderator = pageFor(
       {
         id: "mod",
@@ -347,7 +351,7 @@ describe("AccountMenuView", () => {
     );
     expect(moderator).toContain('data-testid="account-mod">Moderator</span>');
     expect(moderator).not.toContain("account-tab-moderation");
-    expect(moderator).toContain('data-testid="account-panel-circuits"');
+    expect(moderator).toContain('data-testid="account-panel-profile"');
   });
 
   it("names an AI account by its seat and keeps its deletion with the Owner", () => {
@@ -369,13 +373,15 @@ describe("AccountMenuView", () => {
   });
 
   it("reads the open tab from the address", () => {
-    expect(accountTabFromSearch("")).toBe("circuits");
+    expect(accountTabFromSearch("")).toBe("profile");
+    // The tab the profile replaced.
+    expect(accountTabFromSearch("?tab=circuits")).toBe("profile");
     expect(accountTabFromSearch("?tab=statistics")).toBe("statistics");
     expect(accountTabFromSearch("?tab=projects")).toBe("projects");
     expect(accountTabFromSearch("?tab=moderation")).toBe("moderation");
     expect(accountTabFromSearch("?tab=ai")).toBe("ai");
     expect(accountTabFromSearch("?tab=settings")).toBe("settings");
-    expect(accountTabFromSearch("?tab=elsewhere")).toBe("circuits");
+    expect(accountTabFromSearch("?tab=elsewhere")).toBe("profile");
   });
 });
 

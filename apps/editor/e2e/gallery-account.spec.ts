@@ -50,7 +50,7 @@ test("Gallery presentation loads on demand for an administrator in Settings", as
     });
   });
   await page.goto("/account");
-  await expect(page.getByTestId("account-panel-circuits")).toBeVisible();
+  await expect(page.getByTestId("account-panel-profile")).toBeVisible();
   expect(responses).toEqual([]);
 
   await page.getByRole("tab", { name: "Settings" }).click();
@@ -1663,14 +1663,13 @@ test("account settings saves the public portfolio without sending account creden
   await page.route("**/api/auth/portfolio", async (route) => {
     if (route.request().method() === "GET")
       return route.fulfill({
-        json: { username: "demo", visible: true, traffic: true, version: 0 },
+        json: { username: "demo", visible: true, version: 0 },
       });
     const data = route.request().postDataJSON();
     expect(data).toEqual({
       account: sessionUser().id,
       username: "new-handle",
       visible: false,
-      traffic: false,
       version: 0,
       bio: "Public bio",
       website: "",
@@ -1682,11 +1681,9 @@ test("account settings saves the public portfolio without sending account creden
   await page.goto("/account?tab=settings");
   const choice = page.getByLabel("Show my public profile");
   await expect(choice).toBeChecked();
-  const traffic = page.getByLabel("Show traffic statistics");
-  await expect(traffic).toBeChecked();
-  await traffic.uncheck();
+  // Views are public facts about public circuits: there is no setting.
+  await expect(page.getByLabel("Show traffic statistics")).toHaveCount(0);
   await choice.uncheck();
-  await expect(traffic).not.toBeChecked();
   await page.getByLabel("Public username").fill("new-handle");
   await page.getByLabel("Bio", { exact: true }).fill("Public bio");
   await page.getByRole("button", { name: "Save portfolio" }).click();
@@ -1694,4 +1691,54 @@ test("account settings saves the public portfolio without sending account creden
     "href",
     "/@new-handle",
   );
+});
+
+test("the account opens on its own profile, which manages its submissions and asks for a chosen handle", async ({
+  page,
+}) => {
+  await signIn(page, sessionUser());
+  await mockPreviews(page);
+  const handle = "maker-1a2b3c4d";
+  await page.route("**/api/auth/portfolio", (route) =>
+    route.fulfill({ json: { username: handle, visible: true, version: 0 } }),
+  );
+  await page.route(`**/api/gallery/portfolio/${handle}?*`, (route) =>
+    route.fulfill({
+      json: {
+        username: handle,
+        displayName: "Ada",
+        mine: true,
+        insights: true,
+        pins: [],
+        entries: [{ ...ENTRY, author: "Ada", canPin: true }],
+        counts: { circuits: 1, reuses: 0, fixes: 0, reviews: 0 },
+      },
+    }),
+  );
+  await page.route("**/api/gallery/mine", (route) =>
+    route.fulfill({ json: { entries: [] } }),
+  );
+  await page.goto("/account?tab=circuits");
+  const panel = page.getByTestId("account-panel-profile");
+  await expect(panel.getByRole("heading", { name: "Ada" })).toBeVisible();
+  // No contributions: no such section, and no zero counts.
+  await expect(
+    panel
+      .getByRole("navigation", { name: "Profile sections" })
+      .getByRole("button"),
+  ).toHaveText(["Circuits 1", "Insights", "Manage"]);
+  // The author's own cards do not repeat the author's name.
+  await expect(panel.locator(".portfolio-work")).toContainText(ENTRY.name);
+  await expect(
+    panel.getByRole("button", { name: "Show circuits by Ada" }),
+  ).toHaveCount(0);
+  await expect(
+    panel.getByRole("link", { name: "Public view ↗" }),
+  ).toHaveAttribute("href", "/@" + handle);
+  await panel.getByRole("button", { name: "Manage" }).click();
+  await expect(panel.getByTestId("mine-content")).toBeVisible();
+  await expect(page).toHaveURL(/\/account\?tab=circuits#manage$/);
+  await panel.getByRole("button", { name: "Choose your own handle" }).click();
+  await expect(page.getByTestId("account-panel-settings")).toBeVisible();
+  await expect(page).toHaveURL(/\/account\?tab=settings$/);
 });

@@ -47,11 +47,12 @@ function storage(event: StorageEvent) {
 function restored(event: PageTransitionEvent) {
   if (event.persisted) refresh();
 }
+// A profile changes when its owner saves it here or in another tab, or when
+// a page returns from the back-forward cache; returning to a tab is not one.
 function subscribe(listener: () => void) {
   if (!listeners.size) {
     window.addEventListener("storage", storage);
     window.addEventListener("pageshow", restored);
-    window.addEventListener("focus", refresh);
   }
   listeners.add(listener);
   return () => {
@@ -59,7 +60,6 @@ function subscribe(listener: () => void) {
     if (!listeners.size) {
       window.removeEventListener("storage", storage);
       window.removeEventListener("pageshow", restored);
-      window.removeEventListener("focus", refresh);
     }
   };
 }

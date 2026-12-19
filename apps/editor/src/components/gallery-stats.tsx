@@ -679,29 +679,17 @@ async function readJson<T>(url: string): Promise<T | null> {
 export const readGalleryStats = (source: GalleryStatsSource = "all") =>
   readJson<GalleryStatsPayload>(`/api/gallery/stats?source=${source}`);
 
-type StatsView = "gallery" | "mine";
-
-const VIEW_LABELS: Record<StatsView, string> = {
-  gallery: "Whole Gallery",
-  mine: "My circuits",
-};
-
 const SOURCE_LABELS: Record<GalleryStatsSource, string> = {
   all: "All",
   community: "Community",
   datasets: "Datasets",
 };
 
-const SCOPE_NOTES: Record<GalleryStatsSource | "mine", string> = {
+const SCOPE_NOTES: Record<GalleryStatsSource, string> = {
   all: "The community's public circuits and the reference datasets'",
   community: "Every public circuit in the community Gallery",
   datasets: "The reference datasets' redrawn circuits",
-  mine: "Your public circuits, beside the community Gallery",
 };
-
-/** The view a link names (`?view=mine`), or the whole Gallery. */
-export const statsViewFromSearch = (search: string): StatsView =>
-  new URLSearchParams(search).get("view") === "mine" ? "mine" : "gallery";
 
 /** The stores a link names (`?source=community` or `datasets`), or all. */
 export const statsSourceFromSearch = (search: string): GalleryStatsSource => {
@@ -733,14 +721,11 @@ const kept =
 
 /**
  * The account page's Statistics tab: the Gallery's statistics, from all its
- * stores, the community's or the datasets', and the account's own beside the
- * community's. Each is read when first shown and again on Refresh; a failed
- * refresh keeps the numbers already shown.
+ * stores, the community's or the datasets'. Each is read when first shown
+ * and again on Refresh; a failed refresh keeps the numbers already shown. An
+ * account's own sit in its profile's Insights (MyCircuitStatistics).
  */
 export function StatisticsContent() {
-  const [view, setView] = useState<StatsView>(() =>
-    statsViewFromSearch(window.location.search),
-  );
   const [source, setSource] = useState<GalleryStatsSource>(() =>
     statsSourceFromSearch(window.location.search),
   );
@@ -749,83 +734,44 @@ export function StatisticsContent() {
   const [galleries, setGalleries] = useState<
     Partial<Record<GalleryStatsSource, Load<GalleryStatsPayload>>>
   >({});
-  const [mine, setMine] = useState<Load<AuthorStatsPayload<CircuitStatsRow>>>({
-    status: "loading",
-  });
-  // The account's own sit beside the community's, whatever the Gallery view shows.
-  const needed: GalleryStatsSource = view === "gallery" ? source : "community";
   const requested = useRef(new Set<string>());
   useEffect(() => {
-    const round = `${needed}:${reads}`;
+    const round = `${source}:${reads}`;
     if (requested.current.has(round)) return;
     requested.current.add(round);
-    void readGalleryStats(needed).then((read) => {
+    void readGalleryStats(source).then((read) => {
       setGalleries((known) => ({
         ...known,
-        [needed]: kept(read)(known[needed]),
+        [source]: kept(read)(known[source]),
       }));
       setRefreshing(false);
     });
-  }, [needed, reads]);
-  useEffect(() => {
-    let cancelled = false;
-    void readJson<AuthorStatsPayload<CircuitStatsRow>>(
-      "/api/gallery/mine/stats",
-    ).then((read) => {
-      if (!cancelled) setMine(kept(read));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [reads]);
-  const library = galleries[needed] ?? { status: "loading" };
-  const shown = view === "gallery" ? library : mine;
-  const community = galleries.community;
+  }, [source, reads]);
+  const shown = galleries[source] ?? { status: "loading" };
   return (
     <div className="stats-page" data-testid="statistics">
       <div className="stats-toolbar">
-        <div className="stats-switch" role="tablist" aria-label="Statistics">
-          {(["gallery", "mine"] as const).map((item) => (
+        <div
+          className="stats-switch stats-switch-small"
+          role="group"
+          aria-label="Circuits counted"
+        >
+          {(["all", "community", "datasets"] as const).map((item) => (
             <button
               key={item}
               type="button"
-              role="tab"
-              aria-selected={view === item}
-              data-testid={`statistics-view-${item}`}
+              aria-pressed={source === item}
+              data-testid={`statistics-source-${item}`}
               onClick={() => {
-                setView(item);
-                remember("view", item === "mine" ? "mine" : null);
+                setSource(item);
+                remember("source", item === "all" ? null : item);
               }}
             >
-              {VIEW_LABELS[item]}
+              {SOURCE_LABELS[item]}
             </button>
           ))}
         </div>
-        {view === "gallery" ? (
-          <div
-            className="stats-switch stats-switch-small"
-            role="group"
-            aria-label="Circuits counted"
-          >
-            {(["all", "community", "datasets"] as const).map((item) => (
-              <button
-                key={item}
-                type="button"
-                aria-pressed={source === item}
-                data-testid={`statistics-source-${item}`}
-                onClick={() => {
-                  setSource(item);
-                  remember("source", item === "all" ? null : item);
-                }}
-              >
-                {SOURCE_LABELS[item]}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        <span className="stats-scope">
-          {SCOPE_NOTES[view === "gallery" ? source : "mine"]}
-        </span>
+        <span className="stats-scope">{SCOPE_NOTES[source]}</span>
         <button
           type="button"
           className="stats-refresh"
@@ -845,18 +791,43 @@ export function StatisticsContent() {
         <p className="gallery-status" data-testid="statistics-failed">
           Could not load the statistics — try again later.
         </p>
-      ) : view === "gallery" ? (
-        <GalleryStatsView
-          stats={shown.data as GalleryStatsPayload}
-          source={source}
-        />
       ) : (
-        <AuthorStatsView
-          stats={shown.data as AuthorStatsPayload<CircuitStatsRow>}
-          library={
-            community?.status === "ready" ? community.data.summary : undefined
-          }
-        />
+        <GalleryStatsView stats={shown.data} source={source} />
+      )}
+    </div>
+  );
+}
+
+/** The signed-in account's public circuits, beside the community Gallery. */
+export function MyCircuitStatistics() {
+  const [mine, setMine] = useState<Load<AuthorStatsPayload<CircuitStatsRow>>>({
+    status: "loading",
+  });
+  const [community, setCommunity] = useState<GalleryStatsPayload | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void readJson<AuthorStatsPayload<CircuitStatsRow>>(
+      "/api/gallery/mine/stats",
+    ).then((read) => {
+      if (!cancelled) setMine(kept(read)(undefined));
+    });
+    void readGalleryStats("community").then((read) => {
+      if (!cancelled) setCommunity(read);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return (
+    <div className="stats-page" data-testid="my-statistics">
+      {mine.status === "loading" ? (
+        <p className="gallery-status">Loading your statistics…</p>
+      ) : mine.status === "failed" ? (
+        <p className="gallery-status" data-testid="statistics-failed">
+          Could not load your statistics — try again later.
+        </p>
+      ) : (
+        <AuthorStatsView stats={mine.data} library={community?.summary} />
       )}
     </div>
   );

@@ -2,15 +2,12 @@ import {
   creditMetrics,
   directoryGroups,
   contributorsPerPage,
+  profileRecordsShown,
 } from "../apps/editor/src/gallery-contributors";
 import { validPortfolioHandle } from "../apps/editor/src/page-routes";
 import { callGallery } from "./gallery-requests";
 import type { GalleryEnv, GalleryEntrySummary } from "./gallery-store";
-import {
-  canReadTraffic,
-  portfolioBatchSize,
-  type Identity,
-} from "./portfolio-identity";
+import { portfolioBatchSize, type Identity } from "./portfolio-identity";
 import type {
   contributorCountsByActor,
   cardCredits,
@@ -38,40 +35,26 @@ function* actorBatches(ids: string[]) {
     yield ids.slice(i, i + portfolioBatchSize);
 }
 
-async function usernames(
-  env: GalleryEnv,
-  people: { actor: string | null }[],
-  cards?: { viewer: string | undefined },
-) {
+async function usernames(env: GalleryEnv, people: { actor: string | null }[]) {
   const ids = [
     ...new Set(
       people.flatMap((person) => (person.actor ? [person.actor] : [])),
     ),
   ];
   const names = new Map<string, string>();
-  const traffic = new Set<string>();
   for (const actors of actorBatches(ids)) {
-    const result = await lookup<{
-      names: Record<string, string>;
-      traffic?: string[];
-    }>(env, {
+    const result = await lookup<{ names: Record<string, string> }>(env, {
       actors,
-      ...(cards ? { cards: true, viewer: cards.viewer } : {}),
     });
-    for (const actor of result.traffic ?? []) traffic.add(actor);
     for (const [id, name] of Object.entries(result.names)) names.set(id, name);
   }
-  return <
-    T extends { actor: string | null; author: string; opens?: number | null },
-  >({
+  return <T extends { actor: string | null; author: string }>({
     actor,
-    opens,
     ...person
   }: T) => ({
     ...person,
     author: publicName(person.author),
     username: actor ? names.get(actor) : undefined,
-    ...(opens !== undefined && actor && traffic.has(actor) ? { opens } : {}),
   });
 }
 
@@ -85,16 +68,11 @@ async function stored<T>(
   return payload;
 }
 
-type CardCredit = Omit<ReturnType<typeof cardCredits>[number], "opens">;
-async function publicCredits(
-  env: GalleryEnv,
-  cards: CardCredit[],
-  options?: { viewer: string | undefined },
-) {
+type CardCredit = ReturnType<typeof cardCredits>[number];
+async function publicCredits(env: GalleryEnv, cards: CardCredit[]) {
   const link = await usernames(
     env,
     cards.flatMap((c) => [c, ...c.fixers]),
-    options,
   );
   return <T extends CardCredit>({ fixers, ...card }: T) => ({
     ...link(card),
@@ -127,11 +105,7 @@ function invalidBatch(ids: string[]) {
     ids.length > 60 || ids.some((id) => !/^[a-zA-Z0-9_-]{1,100}$/u.test(id))
   );
 }
-export async function bylinesResponse(
-  env: GalleryEnv,
-  ids: string[],
-  viewer?: string,
-) {
+export async function bylinesResponse(env: GalleryEnv, ids: string[]) {
   if (invalidBatch(ids)) return answer({ error: "invalid-request" }, 400);
   const cards = (
     await Promise.all(
@@ -147,7 +121,7 @@ export async function bylinesResponse(
       }),
     )
   ).flat();
-  const link = await publicCredits(env, cards, { viewer });
+  const link = await publicCredits(env, cards);
   return answer({ cards: cards.map(link) });
 }
 
@@ -190,7 +164,14 @@ export async function directoryResponse(
     !["asc", "desc"].includes(direction)
   )
     return answer({ error: "invalid-request" }, 400);
-  function page<T>(rows: T[], count: (r: T) => number, tie: (r: T) => string) {
+  // The answer names the columns and groups worth showing: a credit no
+  // one in the group has, or a group with no one, is left out.
+  function page<T>(
+    rows: T[],
+    count: (r: T) => number,
+    tie: (r: T) => string,
+    shown: { metrics?: string[]; groups?: string[] } = {},
+  ) {
     rows.sort(
       (a, b) =>
         (direction === "asc" ? 1 : -1) * (count(a) - count(b)) ||
@@ -201,6 +182,7 @@ export async function directoryResponse(
       rows: rows
         .slice(offset, offset + limit)
         .map((row, i) => ({ ...row, rank: offset + i + 1 })),
+      ...shown,
     });
   }
   const storesOfWall = wallStoresOf(env, null, false);
@@ -222,6 +204,7 @@ export async function directoryResponse(
       datasets,
       (r) => r.circuits,
       (r) => r.key,
+      { metrics: ["circuits"] },
     );
   }
   const stores = await Promise.all(
@@ -243,27 +226,37 @@ export async function directoryResponse(
         row.reviews += counts.reviews;
       }
     }
-  const ids = [...totals.keys()];
-  const rows = [];
-  for (const actors of actorBatches(ids)) {
-    const { people } = await lookup<{ people: Contributor[] }>(env, {
-      directory: true,
-      actors,
-    });
-    for (const { actor, username, displayName, ai } of people) {
-      if (
-        ai !== (group === "ai") ||
-        !(username.includes(query) || displayName.toLowerCase().includes(query))
-      )
-        continue;
-      const counts = totals.get(actor);
-      if (counts) rows.push({ username, displayName, ...counts });
-    }
-  }
+  const people = (
+    await Promise.all(
+      [...actorBatches([...totals.keys()])].map((actors) =>
+        lookup<{ people: Contributor[] }>(env, { directory: true, actors }),
+      ),
+    )
+  ).flatMap((batch) => batch.people);
+  const members = people.flatMap(({ actor, username, displayName, ai }) => {
+    const counts = totals.get(actor);
+    return counts && ai === (group === "ai")
+      ? [{ username, displayName, ...counts }]
+      : [];
+  });
+  const rows = members.filter(
+    ({ username, displayName }) =>
+      username.includes(query) || displayName.toLowerCase().includes(query),
+  );
   return page(
     rows,
     (r) => r[metric],
     (r) => r.username,
+    {
+      metrics: creditMetrics.filter(
+        (key) => key === "circuits" || members.some((row) => row[key] > 0),
+      ),
+      groups: directoryGroups.filter((key) =>
+        key === "datasets"
+          ? storesOfWall.some((store) => store.source)
+          : people.some((person) => person.ai === (key === "ai")),
+      ),
+    },
   );
 }
 
@@ -285,7 +278,9 @@ export async function portfolioResponse(
   const profile = await visibleProfile(env, username, viewer);
   if (!profile) return answer({ error: "not-found" }, 404);
   const actor = profile.actor;
-  const insights = canReadTraffic(profile, viewer);
+  // Views are public facts about public circuits; a hidden profile already
+  // answered 404 to everyone but its owner.
+  const insights = profile.human;
   const offset = Math.max(
     0,
     Math.min(
@@ -298,9 +293,11 @@ export async function portfolioResponse(
       ? "preview"
       : params.has("insights")
         ? "insights"
-        : params.get("overview") === "1"
-          ? "overview"
-          : "records";
+        : params.get("records") === "1"
+          ? "lists"
+          : params.get("overview") === "1"
+            ? "overview"
+            : "records";
   if (view === "insights") {
     const period = params.get("insights") ?? "";
     if (!insights) return answer({ error: "not-found" }, 404);
@@ -335,6 +332,34 @@ export async function portfolioResponse(
       displayName: profile.displayName,
       affiliation: profile.details.affiliation,
       counts,
+    });
+  }
+  if (view === "lists") {
+    // The contribution records alone, for a profile already showing its
+    // works and counts: no second read of its circuits.
+    const [{ reuses }, contributions] = await Promise.all([
+      stored<ReturnType<typeof portfolioWorks>>(env, "portfolio-works", {
+        actor,
+      }),
+      Promise.all(
+        wallStoresOf(env, null, false).map((store) =>
+          stored<ReturnType<typeof technicalCredit>>(
+            store.env,
+            "technical-credit",
+            { actor },
+          ),
+        ),
+      ),
+    ]);
+    // Each store lists its latest; the merge keeps the latest of them all.
+    const newest = <T extends { at: string }>(rows: T[]) =>
+      rows
+        .sort((a, b) => b.at.localeCompare(a.at))
+        .slice(0, profileRecordsShown);
+    return answer({
+      reuses,
+      fixes: newest(contributions.flatMap((c) => c.fixes)),
+      reviews: newest(contributions.flatMap((c) => c.reviews)),
     });
   }
   const overview = view === "overview";

@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { VIEWS_SINCE } from "../apps/editor/src/gallery-views";
 import { AuthDO, type AuthEnv } from "./auth";
 import { accounts } from "./regional-auth.test-support";
 import {
@@ -64,69 +65,87 @@ it("serializes both regions' handle claims and protects former and reserved name
   ])
     expect((await update(other, "unique", fields)).status).toBe(400);
 });
-it("distinguishes missing observations from measured traffic over inclusive UTC days", async () => {
-  const env = environment(),
-    cookie = await makerOf(env);
-  const id = await submitOne(env, "Earlier", { cookie }),
-    fresh = await submitOne(env, "New", { cookie });
-  const read = async (key: string) =>
-    (await route(env, new Request(ORIGIN + "/api/gallery/" + key))).json();
-  const cards = async () =>
-    (await read("bylines?ids=" + id + "," + fresh)).cards;
-  const path = "portfolio/" + (await cards())[0].username + "?insights=";
-  expect(await read(path + 30)).toMatchObject({
-    daily: [],
-    opens: null,
-    entries: [{ opens: null }, { opens: null }],
-  });
-  expect((await cards())[0]).toHaveProperty("opens", null);
-  const day = (n: number) =>
-    new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
-  for (const [ago, count] of [
-    [-1, 99],
-    [0, 2],
-    [29, 5],
-    [30, 10],
-    [90, 99],
-  ] as const)
-    env.gallerySql.exec(
-      "INSERT INTO gallery_entry_opens VALUES(?,?,?)",
-      id,
-      day(ago),
-      count,
+it("counts Insights views over inclusive UTC days from the day counting began", async () => {
+  const DAY = 86400000;
+  const at = (n: number) => Date.parse(VIEWS_SINCE + "T12:00:00Z") + n * DAY;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(at(40));
+  try {
+    const env = environment(),
+      cookie = await makerOf(env);
+    const id = await submitOne(env, "Earlier", { cookie }),
+      fresh = await submitOne(env, "New", { cookie });
+    const read = async (key: string) =>
+      (await route(env, new Request(ORIGIN + "/api/gallery/" + key))).json();
+    const card = (await read("bylines?ids=" + id)).cards[0];
+    // A card's views travel with the wall's list, not with its byline.
+    expect(card).not.toHaveProperty("opens");
+    const path = "portfolio/" + card.username + "?insights=";
+    expect(await read(path + 30)).toMatchObject({
+      since: VIEWS_SINCE,
+      daily: [],
+      views: 0,
+      entries: [{ views: 0 }, { views: 0 }],
+    });
+    const day = (n: number) =>
+      new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
+    for (const [ago, count] of [
+      [-1, 99],
+      [0, 2],
+      [29, 5],
+      [30, 10],
+      [41, 500],
+      [90, 99],
+    ] as const)
+      env.gallerySql.exec(
+        "INSERT INTO gallery_entry_opens VALUES(?,?,?)",
+        id,
+        day(ago),
+        count,
+      );
+    expect(await read(path + 30)).toMatchObject({
+      start: day(29),
+      end: day(0),
+      views: 7,
+      daily: [
+        { day: day(29), views: 5 },
+        { day: day(0), views: 2 },
+      ],
+      entries: [
+        { id, views: 7, likes: 0, reuses: 0 },
+        { id: fresh, views: 0 },
+      ],
+    });
+    expect(await read(path + 7)).toMatchObject({ views: 2 });
+    // Ninety days reach past the first counted day; older rows stay out.
+    expect(await read(path + 90)).toMatchObject({
+      start: VIEWS_SINCE,
+      views: 17,
+    });
+    expect(await read(path + 365)).toMatchObject({ error: "invalid-period" });
+    vi.setSystemTime(at(-1));
+    expect(await read(path + 7)).toMatchObject({
+      start: VIEWS_SINCE,
+      end: day(0),
+      daily: [],
+      views: 0,
+    });
+    vi.setSystemTime(at(40));
+    await route(
+      env,
+      new Request(ORIGIN + "/api/gallery/" + id + "/recycle", {
+        method: "POST",
+        headers: { cookie, origin: ORIGIN },
+      }),
     );
-  expect(await read(path + 30)).toMatchObject({
-    start: day(29),
-    end: day(0),
-    opens: 7,
-    daily: [
-      { day: day(29), opens: 5 },
-      { day: day(0), opens: 2 },
-    ],
-    entries: expect.arrayContaining([
-      expect.objectContaining({ id, opens: 7, likes: 0, reuses: 0 }),
-      expect.objectContaining({ id: fresh, opens: null }),
-    ]),
-  });
-  expect(await read(path + 7)).toMatchObject({ opens: 2 });
-  expect(await read(path + 90)).toMatchObject({ opens: 17 });
-  expect(await read(path + 365)).toMatchObject({ error: "invalid-period" });
-  expect(await cards()).toContainEqual(
-    expect.objectContaining({ id, opens: 7 }),
-  );
-  await route(
-    env,
-    new Request(ORIGIN + "/api/gallery/" + id + "/recycle", {
-      method: "POST",
-      headers: { cookie, origin: ORIGIN },
-    }),
-  );
-  expect(await read(path + 30)).toMatchObject({
-    daily: [],
-    opens: null,
-    entries: [{ id: fresh, opens: null }],
-  });
-  expect(await cards()).toHaveLength(1);
+    expect(await read(path + 30)).toMatchObject({
+      daily: [],
+      views: 0,
+      entries: [{ id: fresh, views: 0 }],
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("credits each direct pair once, across placements and kinds, without exposing withdrawn sources", async () => {
@@ -346,9 +365,12 @@ it("ranks visible contributors across pages with handle ties and a separate seat
       key,
     );
   }
+  // No one has reuses or fixes, so neither is a column; every group has someone.
   expect(await read("limit=1")).toMatchObject({
     total: 30,
     rows: [{ rank: 1, username: "alpha", circuits: 1 }],
+    metrics: ["circuits", "reviews"],
+    groups: ["people", "ai", "datasets"],
   });
   expect(await read("offset=1&limit=1")).toMatchObject({
     rows: [{ rank: 2, username: "zeta" }],
@@ -381,8 +403,24 @@ it("ranks visible contributors across pages with handle ties and a separate seat
   await env.authDurable.fetch(
     edit(a, { account: actor, username: "zeta", visible: false, version: 1 }),
   );
-  expect(await read("q=zeta")).toEqual({ total: 0, rows: [] });
+  expect(await read("q=zeta")).toMatchObject({ total: 0, rows: [] });
   expect((await read("")).total).toBe(29);
+  // Each store keeps its counts until the wall changes or a minute passes:
+  // fixes and reviews have no revision of their own.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const top = async () => (await read("sort=reviews")).rows[0];
+    expect(await top()).toMatchObject({ username: "reviewer00", reviews: 1 });
+    env.gallerySql.exec(
+      "INSERT INTO entry_reviews(id,entry_id,preview_revision,reviewer_id,reviewer_name,verdict,created_at,visibility) VALUES('late',?,'v1','reviewer00','reviewer00','pass',datetime(),'public')",
+      second,
+    );
+    expect(await top()).toMatchObject({ reviews: 1 });
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await top()).toMatchObject({ username: "reviewer00", reviews: 2 });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("shows a review-only profile and recorded fixes without counting comments, blind rows or repeated reviews", async () => {
@@ -745,12 +783,12 @@ it("opens an existing account store twice, retaining aliases and retiring names 
       )
     ).ok,
   ).toBe(true);
-  // A pre-traffic profile must keep its alias, details and version through the upgrade.
+  // A profile from before the retired traffic setting keeps its alias,
+  // details and version through the upgrade.
   state.storage.sql.exec("ALTER TABLE portfolios DROP COLUMN traffic");
   const again = new AuthDO(state, config);
   expect(await get(again)).toEqual({
     visible: true,
-    traffic: true,
     firstShare: true,
     version: 1,
     username: "trial",
