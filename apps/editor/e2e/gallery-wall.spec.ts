@@ -3951,13 +3951,12 @@ test("brand discovery keeps the wall open and Share only offers routes", async (
   const brand = page.getByRole("button", { name: "Analog Canvas menu" });
   await expect(brand).toBeVisible({ timeout: 2000 });
   await brand.press("Enter");
+  const menu = page.getByRole("navigation", { name: "Analog Canvas" });
   await expect(
-    page.getByRole("link", { name: "Plugins", exact: true }),
+    menu.getByRole("link", { name: "Plugins", exact: true }),
   ).toHaveAttribute("href", "/plugins");
   await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("link", { name: "Plugins", exact: true }),
-  ).toBeFocused();
+  await expect(menu.getByRole("link", { name: /^What's new/ })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(brand).toBeFocused();
   await page

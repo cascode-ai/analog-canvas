@@ -15,7 +15,7 @@ export default function LocalExamplesPage({
   return (
     <main className="gallery-shell" data-testid="local-examples-page">
       <GalleryChrome
-        showTour
+        showWhatsNew
         subtitle="Built-in examples"
         visitStats={visitStats}
       />

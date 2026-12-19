@@ -19,9 +19,9 @@
     "gallery": {
       "budget": {
         "files": 31,
-        "rawKib": 448,
-        "gzipKib": 146,
-        "brotliKib": 128
+        "rawKib": 451,
+        "gzipKib": 147,
+        "brotliKib": 129
       },
       "measured": {
         "files": 28,

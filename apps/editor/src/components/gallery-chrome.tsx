@@ -5,27 +5,42 @@ import {
   ProductNavigation,
 } from "./product-navigation";
 import { GalleryGuides } from "./gallery-guides";
+import { SITE_CHANGE_LOG_PATH } from "./site-resource-links";
+import { useWhatsNewUnread } from "./whats-new";
 
 export function GalleryChrome({
-  showTour = false,
+  showWhatsNew = false,
   subtitle,
   editorNotice = false,
   visitStats,
   editorHref = "/editor",
 }: {
-  showTour?: boolean;
+  /** What's new beside Gallery and Editor, carrying the page's dot. */
+  showWhatsNew?: boolean;
   editorNotice?: boolean;
   subtitle?: string | undefined;
   visitStats?: { pv: number; uv: number } | null | undefined;
   editorHref?: string;
 }) {
+  const unread = useWhatsNewUnread();
   return (
     <header className="gallery-chrome" aria-label={subtitle}>
       <div className="app-brand">
-        <ProductNavigation {...(editorNotice ? {} : { editorHref })} />
-        {showTour && (
-          <a className="gallery-tour" href="/new" title="Quick tour">
-            New
+        <ProductNavigation
+          {...(editorNotice ? {} : { editorHref })}
+          brandDot={!showWhatsNew}
+        />
+        {showWhatsNew && (
+          <a
+            className="gallery-whats-new"
+            href={SITE_CHANGE_LOG_PATH}
+            aria-label={unread ? "What's new, unread" : "What's new"}
+          >
+            <span className="gallery-whats-new-wide">What's new</span>
+            <span className="gallery-whats-new-short">New</span>
+            {unread ? (
+              <span className="whats-new-dot" aria-hidden="true" />
+            ) : null}
           </a>
         )}
       </div>

@@ -130,8 +130,15 @@ restrictive CSP.
   Analytics in the Gallery. Right, aligned to the edge: Simulate (Editor),
   Agent, Share to Gallery, the site links, then the account's initial.
   Controls shared by both pages keep the same place.
-- On the Gallery homepage, **New** follows Editor and opens the skippable
-  [quick tour](../user/getting-started.md) at `/new`.
+- On the Gallery homepage, **What's new** (**New** at 1100px and narrower)
+  follows Editor and opens `/changelog`, which leads with the skippable
+  [quick tour](../user/getting-started.md) at `/new` and, with an invite,
+  [Discord](#discord), then the day-by-day log. Analog Canvas lists What's
+  new with its newest day, then the tour.
+- A browser that last read What's new before its newest day sees one dot a
+  page, on the homepage's What's new or else on Analog Canvas, and one on
+  What's new in its menu; never on the wall or its cards. Reading What's new
+  clears it. First visits and browsers without usable local storage see none.
 - At rest, Share to Gallery is the header's only filled button. The current
   page is marked by colour and an underline.
 - The presenter credit fills the room between the header's sides and shows
@@ -153,14 +160,16 @@ restrictive CSP.
 ### Discord
 
 - With an invite code in the `canvas-discord-invite` meta tag, the Web header
-  shows Discord alongside GitHub and the issue and email report links.
+  shows Discord alongside GitHub and the issue and email report links,
+  Analog Canvas lists **Discord · ask in #circuits**, and What's new leads
+  with a card into it. Each opens the invite in a new tab.
 - With an invite, a desktop browser's first visit on which a dismissible
   question fits between the tabs and order controls also shows it, without its
   quote when the room is short. It is judged once, when the wall's counts are
   in and its tab is shown; a visit with no room for it then leaves the question
-  for a later visit. It scrolls away with the tabs. Its link and the header
-  link open the same invite in a new tab. Phones, visits after it was shown and
-  browsers without usable local storage get only the header link.
+  for a later visit. It scrolls away with the tabs and opens the same invite.
+  Phones, visits after it was shown and browsers without usable local storage
+  get no question.
 
 ### List
 

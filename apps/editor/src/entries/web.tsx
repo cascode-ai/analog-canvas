@@ -468,7 +468,7 @@ export function mountWebEditor() {
       return (
         <Suspense
           fallback={
-            <div className="analytics-loading">Loading the change log…</div>
+            <div className="analytics-loading">Loading What's new…</div>
           }
         >
           <ChangeLogPage />

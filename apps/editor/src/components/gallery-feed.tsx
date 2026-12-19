@@ -604,7 +604,7 @@ function GalleryWallView({
       }}
     >
       <GalleryChrome
-        showTour={view !== "shelf"}
+        showWhatsNew={view !== "shelf"}
         subtitle={view === "shelf" ? "My shelf" : undefined}
         visitStats={visitStats}
       />

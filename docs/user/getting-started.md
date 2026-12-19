@@ -1,6 +1,6 @@
 # Getting Started
 
-Choose **New** on the Gallery homepage for a [quick tour](https://analog-canvas.tokenzhang.com/new).
+Choose **Analog Canvas ▾ → Quick tour**, or open **What's new** on the Gallery homepage, for a [quick tour](https://analog-canvas.tokenzhang.com/new).
 Skip to **Reference designs** to download the SKY130 5T OTA at 1 or 2 pF
 or the Miller OTA with the [same AC Testbench](../../netlists/sky130-miller-ota/README.md).
 Open a Project in a new editor tab and run **AC response (TT)** to compare
@@ -350,8 +350,8 @@ partial circuit. See [SPICE compatibility](spice-compatibility.md).
 
 ## Gallery
 
-Choose **Analog Canvas ▾** for Plugins, Changelog, Film, **Contribute on GitHub**
-and About. The GitHub repository link, Discord (when configured) and both bug report links stay in the header. Use **Gallery**
+Choose **Analog Canvas ▾** for What's new, the quick tour, Plugins, Film, Discord
+(when configured), **Contribute on GitHub** and About. The GitHub repository link, Discord (when configured) and both bug report links stay in the header. Use **Gallery**
 and **Editor** to switch views. In Gallery, **Agent** offers a search example
 to copy into your Agent chat. Choose **Agent** in the Editor to connect.
 
