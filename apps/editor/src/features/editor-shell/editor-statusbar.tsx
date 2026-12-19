@@ -316,7 +316,7 @@ export function EditorStatusbar({
             target="_blank"
             rel="noreferrer"
           >
-            Change Log
+            What's new
           </a>
         ) : null}
         <button

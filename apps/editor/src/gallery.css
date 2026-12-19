@@ -2761,7 +2761,8 @@ div.gallery-contributor-status {
 .gallery-chrome .app-brand {
   margin-right: auto;
 }
-.gallery-tour {
+.gallery-whats-new {
+  position: relative;
   display: inline-flex;
   align-items: center;
   height: var(--icm-control-h);
@@ -2772,12 +2773,20 @@ div.gallery-contributor-status {
   font: 600 13px system-ui;
   text-decoration: none;
 }
-.gallery-tour:hover {
+.gallery-whats-new:hover {
   background: var(--icm-surface-hover);
 }
-/* Keep New and the actions on one row before the phone layout takes over. */
+.gallery-whats-new > .whats-new-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+}
+.gallery-whats-new-short {
+  display: none;
+}
+/* Keep What's new and the actions on one row before the phone layout takes over. */
 @media (min-width: 561px) and (max-width: 780px) {
-  .gallery-chrome:has(.gallery-tour) {
+  .gallery-chrome:has(.gallery-whats-new) {
     padding-inline: 4px;
     .app-brand,
     .gallery-actions,
@@ -2786,7 +2795,7 @@ div.gallery-contributor-status {
     }
     .product-routes,
     .product-routes > *,
-    .gallery-tour,
+    .gallery-whats-new,
     .gallery-actions :is(.gallery-share, .gallery-agent) {
       padding-inline: 5px;
     }
@@ -2886,15 +2895,19 @@ div.gallery-contributor-status {
     text-decoration: none;
   }
 }
-/* From half a screen the header's gaps tighten and the Agent keeps its
-   mark; Report bug keeps its words. */
+/* From half a screen the header's gaps tighten, What's new shortens to
+   New and the Agent keeps its mark; Report bug keeps its words. */
 @media (max-width: 1100px) {
   .gallery-chrome:has(.product-brand) {
     gap: var(--icm-space-2);
     padding-inline: var(--icm-space-2);
   }
-  .gallery-agent-label {
+  .gallery-agent-label,
+  .gallery-whats-new-wide {
     display: none;
+  }
+  .gallery-whats-new-short {
+    display: inline;
   }
   .gallery-actions .gallery-agent {
     width: 2.25rem;

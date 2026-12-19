@@ -4,12 +4,13 @@ import { readFile } from "node:fs/promises";
 import { chooseComponent, openProjectFile } from "./editor-fixtures.js";
 import { sessionUser, signIn } from "./gallery-fixtures.js";
 
-test("opens the quick tour from New, navigates actions and resumes after skipping", async ({
+test("opens the quick tour from the Analog Canvas menu, navigates actions and resumes after skipping", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await page.getByRole("link", { name: "New", exact: true }).click();
+  await page.getByRole("button", { name: "Analog Canvas menu" }).click();
+  await page.getByRole("link", { name: "Quick tour", exact: true }).click();
   await expect(page).toHaveURL(/\/new$/);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
@@ -44,6 +45,55 @@ test("opens the quick tour from New, navigates actions and resumes after skippin
   await expect(
     page.getByRole("link", { name: /Start designing/ }),
   ).toHaveAttribute("href", "/editor");
+});
+
+test("a returning visitor sees one What's new dot a page until reading it", async ({
+  page,
+}) => {
+  // Read before the newest day; a first visit would only note that day.
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("icm.whatsnew.seen"))
+      localStorage.setItem("icm.whatsnew.seen", "2026-01-01");
+  });
+  const dots = page.locator(".whats-new-dot:visible");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  const whatsNew = page.getByRole("link", {
+    name: "What's new, unread",
+    exact: true,
+  });
+  await expect(whatsNew).toHaveAttribute("href", "/changelog");
+  await expect(dots).toHaveCount(1);
+  await expect(whatsNew.locator(".whats-new-dot")).toBeVisible();
+  await page.getByRole("button", { name: "Analog Canvas menu" }).click();
+  await expect(
+    page
+      .getByRole("link", { name: /^What's new, unread, / })
+      .locator(".whats-new-dot"),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await whatsNew.click();
+  await expect(page.getByRole("heading", { name: "What's new" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Take the quick tour/ }),
+  ).toHaveAttribute("href", "/new");
+  await expect(dots).toHaveCount(0);
+  await page.goto("/");
+  await expect(
+    page.getByRole("link", { name: "What's new", exact: true }),
+  ).toBeVisible();
+  await expect(dots).toHaveCount(0);
+
+  // The Editor has no What's new link: the brand carries the dot.
+  await page.evaluate(() =>
+    localStorage.setItem("icm.whatsnew.seen", "2026-01-01"),
+  );
+  await page.goto("/editor");
+  await expect(
+    page.getByRole("button", { name: "Analog Canvas menu, What's new unread" }),
+  ).toBeVisible();
+  await expect(dots).toHaveCount(1);
 });
 
 test("reopens the quick tour Projects and compares the same loads in the table and SVG", async ({

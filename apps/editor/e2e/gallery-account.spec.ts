@@ -1112,21 +1112,21 @@ test("the account mark sits on the header line, carries the name, and the credit
     name: "Share to Gallery",
     exact: true,
   });
-  const tour = page.getByRole("link", { name: "New", exact: true });
-  await expect(tour).toHaveAttribute("href", "/new");
+  const whatsNew = page.getByRole("link", { name: "What's new", exact: true });
+  await expect(whatsNew).toHaveAttribute("href", "/changelog");
   const credit = page.locator(".gallery-credit-group");
   for (const width of [660, 691, 692, 760, 853]) {
     await page.setViewportSize({ width, height: 720 });
-    const [shareBox, accountBox, bugBox, tourBox, creditBox] =
+    const [shareBox, accountBox, bugBox, whatsNewBox, creditBox] =
       await Promise.all([
         share.boundingBox(),
         mark.boundingBox(),
         page.getByTestId("gallery-report-bug").boundingBox(),
-        tour.boundingBox(),
+        whatsNew.boundingBox(),
         credit.boundingBox(),
       ]);
     const middle = (box: typeof shareBox) => box!.y + box!.height / 2;
-    for (const box of [accountBox, bugBox, tourBox])
+    for (const box of [accountBox, bugBox, whatsNewBox])
       expect(Math.abs(middle(box) - middle(shareBox))).toBeLessThanOrEqual(1);
     if (width <= 691) {
       expect(creditBox!.y).toBeGreaterThanOrEqual(
@@ -1613,14 +1613,14 @@ test("a window back from its account and Privacy at plain /editor keeps its tabs
     .allTextContents();
   page.on("dialog", (dialog) => void dialog.accept());
 
-  // Out through the account and Change log, back by its plain /editor,
+  // Out through the account and What's new, back by its plain /editor,
   // in this same window.
   await page.getByTestId("account-name").click();
   await expect(page.getByTestId("account-page")).toBeVisible();
   expect(context.pages()).toHaveLength(1);
   await page.getByRole("button", { name: "Analog Canvas menu" }).click();
-  await page.getByRole("link", { name: "Changelog", exact: true }).click();
-  // The account page has the same switch: leave only once Change log is open.
+  await page.getByRole("link", { name: /^What's new/ }).click();
+  // The account page has the same switch: leave only once What's new is open.
   await expect(page).toHaveURL(/\/changelog$/u);
   await page.getByTestId("gallery-editor-switch").click();
   await awaitEditorReady(page);

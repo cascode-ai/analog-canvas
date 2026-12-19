@@ -1,0 +1,38 @@
+/* The top of What's new: a way in for newcomers and one for questions. */
+.whats-new-start {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin: 18px 0 30px;
+}
+.whats-new-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--icm-border);
+  border-radius: 12px;
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  text-decoration: none;
+  line-height: 1.45;
+}
+.whats-new-card:hover {
+  border-color: var(--icm-accent);
+}
+.whats-new-card strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+}
+.whats-new-card span {
+  color: var(--icm-text-muted);
+  font-size: 13.5px;
+}
+.whats-new-card .whats-new-go {
+  margin-top: auto;
+  padding-top: 4px;
+  color: var(--icm-accent);
+  font-weight: 600;
+}

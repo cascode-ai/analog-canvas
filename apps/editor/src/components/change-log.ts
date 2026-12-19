@@ -13,6 +13,284 @@ export interface ChangeLogDay {
  */
 export const CHANGE_LOG: readonly ChangeLogDay[] = [
   {
+    date: "2026-12-18",
+    items: [
+      "Simulation runs, batches and sweeps start from your saved edits in SPICE, the drawing or the experiment, with no Cloud Save needed.",
+      "The Gallery and the editor share one header: an Analog Canvas ▾ menu, Gallery and Editor side by side, and a Share to Gallery button on both.",
+      "Gallery search covers a circuit's drawing and test facts, on the Web and for Agents.",
+      "The public Gallery links to the Analog Canvas Discord.",
+      "An Agent reads a simulation run and its evidence in one request, and Spec results point back to the saved source lines.",
+    ],
+  },
+  {
+    date: "2026-12-17",
+    items: [
+      "A simulation folder can describe its run in an optional experiment file, checked before it runs in the editor or for an Agent.",
+      "Editing a Spec limit keeps a run's captured verdict beside its reassessment, and saving a simulation source keeps its files in order.",
+    ],
+  },
+  {
+    date: "2026-12-16",
+    items: [
+      "A Gallery card's measurements open in full, with their methods and limits, and its exact public Testbench opens as your own copy.",
+      "Cite links to the exact revision of a Gallery drawing, for people and Agents.",
+      "Gallery downloads fetch a revision's Project, or a ZIP with a README, citation file, SVG and SPICE netlist.",
+      "Publishing shares all saved Testbenches and a matching run report under one checkbox, on by default, and Agents can share them too.",
+      "Plugins read Canvas Project files, replacing the EDA Source exports, and NetlistDraw joins the plugin list.",
+    ],
+  },
+  {
+    date: "2026-12-15",
+    items: [
+      "Every Gallery drawing has a feedback bubble: read what others said or raise an issue on the card, and an Agent can do the same.",
+      "A Gallery circuit can be branched into your own Project, with or without its Testbenches, and publishing the branch credits its source.",
+      "Insert finds a PDK device by its full or short name, and Properties previews a model change before applying it.",
+      "Browser simulation is checked against native ngspice for 121 of the 125 SKY130, SG13G2 and GF180MCU devices Canvas places.",
+    ],
+  },
+  {
+    date: "2026-12-14",
+    items: [
+      "A Waveforms tab plots transient, DC, AC and noise results with Bode plots, zoom and A/B cursors, and a DC OP button writes node voltages and each transistor's current, gm and region on the canvas.",
+      "Designs may use Canvas's own library parts privately, commercially or closed, and a circuit you publish to the Gallery becomes an Open Circuit, dedicating your own work in it to CC0 1.0.",
+      "All 78 public GF180MCU devices simulate in the browser, and a Device capabilities page lists each process's devices with their checks.",
+      "Publishing is simpler: three suggestions, compact options and details on request.",
+      "My shelf is a folder tree, in the editor and the Gallery, where circuits move by drag or Move to and can be checked for duplicates.",
+      "The Bulk row sets the body Net of several selected MOS at once, by name, and copied MOS bodies stay on their rail.",
+    ],
+  },
+  {
+    date: "2026-12-13",
+    items: [
+      "Netlist settings set the model of every following device across the Project, keeping explicit choices.",
+      "An instance's model can be set, or left to follow the Project, in its Properties code.",
+      "GF180MCU joins the processes, its MOS pair and poly resistor simulating in the browser, and more SKY130 and SG13G2 devices simulate there, checked against independent reference decks.",
+      "Agents' Canvas tasks survive adapter updates and failed launches, edit receipts report their full effects, and local mode on a Mac no longer stalls when idle.",
+    ],
+  },
+  {
+    date: "2026-12-12",
+    items: [
+      "In Review, readers inspect a part or SPICE line before pinning feedback to it, conversations read as compact, shareable cards, and writers can edit, delete, undo or withdraw.",
+      "The Gallery wall opens on human-verified circuits, marked with a Verified ribbon, and widens to netlist-ready and then all circuits.",
+      "Analytics opens with an Agents band that adds up every Agent figure since the first day.",
+      "Agents find a usable operation more easily, and their circuit searches stop at the number asked for.",
+    ],
+  },
+  {
+    date: "2026-12-11",
+    items: [
+      "Review opens to signed-out readers on a three-column page, and signed-in readers comment, reply, raise issues or pass each version.",
+      "Cmd/Ctrl+S saves and Cmd/Ctrl+Shift+S runs Check and Save, even while typing, and the toolbar gains a Save button.",
+      "Each segment of a selected wire drags by its own grip, a second click picks one for Delete to remove alone, tap wires never hide along their rail, and a partly selected rail stays straight.",
+      "Hidden op-amp supplies join the Cell's VDD and VSS, and the Live netlist flags an external call whose model body is missing.",
+      "Settings › Agent access lists trusted devices and API tokens together, and Agent sessions are capped per network and account.",
+      "RNL export no longer blocks or differs from SPICE on Gallery circuits, and Agents bind parts to declared subcircuits, make a labelled Net a Cell Pin and run batches past a failed action.",
+    ],
+  },
+  {
+    date: "2026-12-10",
+    items: [
+      "An account can keep 1000 private Cloud Projects instead of 20.",
+      "PNG export takes a DPI and fits the whole Cell, and PDF and SVG exports carry the fonts they use, Chinese included.",
+      "Returning to the Gallery keeps your place, and narrow docks, long names, and touch pan and pinch work better in the editor.",
+      "An Agent's retry reuses its approval page, and a new conversation reuses its Canvas tab.",
+      "API tokens take an expiry, and an Agent places, wires and labels parts in one call that one Undo reverses.",
+    ],
+  },
+  {
+    date: "2026-12-09",
+    items: [
+      "The MCP adapter keeps itself up to date, in the background or with one click, and every Agent host runs it through one stable launcher.",
+      "The Connect Agent panel says when the adapter is behind, an Agent's tool list is a fraction of its old size, and an edit names every part it placed.",
+      "A trusted device's Agent task needs no second approval to simulate or publish.",
+      "Agent launch refusals are explained in words, and a new API token is shown once.",
+      "Two Library labels are no longer cut short on macOS.",
+    ],
+  },
+  {
+    date: "2026-12-08",
+    items: [
+      "IHP SG13G2 simulations run again, now in the browser, in the editor and for Agents.",
+      "Analytics also counts Agent API requests, tool calls and estimated tokens, and no longer counts headless browsers as visitors.",
+      "A MOS keeps its junction area and perimeter overrides, checked against its model.",
+    ],
+  },
+  {
+    date: "2026-12-07",
+    items: [
+      "673 more Gallery circuits carry a public platform-written testbench that they pass, with its Specs and result.",
+      "Pinned cards are mounted in pale blue, and a highlighted card has a foil edge.",
+      "The Analytics page counts Agent edits each day.",
+    ],
+  },
+  {
+    date: "2026-12-06",
+    items: [
+      "A Gallery card opens in place, fitted to the window, with readings in SI units, a Copy SPICE netlist button and a drawing the wheel zooms.",
+      "Card readings come from the author's own description and shared simulations, each citing its evidence.",
+      "Every Gallery filter sits above the tags.",
+      "100 more Gallery circuits carry a public platform-written testbench that they pass, with its Specs and result.",
+    ],
+  },
+  {
+    date: "2026-12-05",
+    items: [
+      "Gallery cards are quieter, with two tags on one row and the description moved to the circuit's details, and the filters are grouped.",
+      "Chosen circuits can be pinned above the wall and highlighted.",
+      "A card shows a circuit's key readings, such as gain and phase margin, with their test conditions, and authors choose whether to share their simulation files.",
+    ],
+  },
+  {
+    date: "2026-12-03",
+    items: [
+      "A circuit opened from the selection board opens as a tab in the same editor, or selects its tab if already open.",
+      "A newly placed MOS starts with editable W, L, finger and multiplier values from its placement model.",
+      "The Live netlist shows each MOS's bulk node, and picking a node can reconnect its pin or rename the whole Net.",
+    ],
+  },
+  {
+    date: "2026-12-02",
+    items: [
+      "The selection board groups circuits by transistor count, and each card can be marked Reviewed.",
+      "Opening a Project file keeps a collapsed array's parts where they were saved.",
+    ],
+  },
+  {
+    date: "2026-12-01",
+    items: [
+      "A symbol pin's name can run along its pin.",
+      "The Plugins page lists the stable Virtuoso to Canvas 0.2.0.",
+    ],
+  },
+  {
+    date: "2026-11-30",
+    items: [
+      "An external circuit's terminal can be a bus, such as D<7:0>, and its callers can be moved to a Cell in one step.",
+    ],
+  },
+  {
+    date: "2026-11-29",
+    items: [
+      "Simulations run in your browser, for Agents too, with no server or sign-in, and the hosted simulator is retired; SG13G2 simulation pauses until it runs in the browser too.",
+      "VACASK is retired, and the simulation starter projects run on ngspice.",
+      "A Plugins page lists the plugins that extend Canvas, and Agents can read it too; the Virtuoso and Aether integrations are plugins now.",
+    ],
+  },
+  {
+    date: "2026-11-28",
+    items: [
+      "A Gallery circuit can list its subcircuits as entries of their own, linked both ways, and the wall can show or hide them.",
+      "Dragging a selected region carries its internal wires, Ctrl/Cmd+drag detaches it, and RC and group labels turn with their parts.",
+      "Pressing L no longer types an l into the new label, Hints closes with × or Esc, and project search follows the arrow keys.",
+    ],
+  },
+  {
+    date: "2026-11-27",
+    items: [
+      "Editing one Cell no longer waits on the rest of the Project, and large Cells edit faster.",
+      "Boxes, their labels and connections no longer vanish after a reopen or a quick edit.",
+      "ERC raises fewer false warnings, and the Gallery's tag sidebar fits the window.",
+    ],
+  },
+  {
+    date: "2026-11-26",
+    items: [
+      "ERC warns about switch clocks held at DC, parallel switches, shorted transistors, stacked parts, undeclared parameters and I/O labels without a Port.",
+      "Publish lists each warning with its message, flags labels crowding wires or parts, and clears them with one Arrange labels click.",
+      "Selection boards become one English board at /boards that any signed-in collaborator, or their Agent with an API token, can edit; anyone signed in can make an API token.",
+      "A relay, a center-tapped transformer and more amplifiers join the Library, and behavioral op-amps take an optional gain-bandwidth and output resistance.",
+      "Overbars are solid lines, Greek letters match Metropolis, and an upside-down VDD port's label sits clear.",
+      "Gallery part-count filters run in tens, a multi circuit tag joins the tags, and the Netlist mark needs a real device in the circuit.",
+    ],
+  },
+  {
+    date: "2026-11-25",
+    items: [
+      "SKY130's 5 V MOS pair, 5 V NPN, 3.4 µm vertical PNP, 5 V junction diodes and 2 kΩ/sq poly resistor can be simulated.",
+      "A drawing whose transistors use the generic NMOS and PMOS models simulates without model cards of its own.",
+      "Spec bounds accept SPICE suffixes such as 16.5u.",
+      "ERC warns about common wiring mistakes, such as a Port whose Net joins nothing else, and about positive feedback around a fully differential op-amp.",
+    ],
+  },
+  {
+    date: "2026-11-24",
+    items: [
+      "Large designs rename, move, cut, paste and check faster, and the Issues list stays quick with thousands of findings.",
+      "A Cloud Project created during a regional sync delay is kept and retried instead of reported as refused.",
+    ],
+  },
+  {
+    date: "2026-11-23",
+    items: [
+      "SKY130 simulations in the editor run in your own browser instead of on the hosted simulator.",
+      "Copying, wire previews, marquee selection, dragging and undo are faster on large sheets.",
+      "A Mac mouse wheel zooms the canvas again, and a Library tile picks up its part even when the mouse drifts before release.",
+      "Designs built from SKY130 standard-cell flip-flops and latches export their netlist.",
+      "A circuit that exports in one Process now exports in every Process, a Zener's breakdown included in Spectre.",
+    ],
+  },
+  {
+    date: "2026-11-22",
+    items: [
+      "Agents and the command line draw any Cell, delete wires by Net or area, move parts without joining or splitting a Net, and apply a list of actions as one undo.",
+      "Naming a part with a range such as RLOAD<6:0> makes that many real parts, and their pins wire to buses.",
+      "A netlistable SPDT switch, transmission line, impedance and two-port blocks, photodiodes, thyristors, IGBTs, regulators, meters and more join the Library.",
+      "Fully differential op-amps can show a VOCM pin, and an Arc joins the annotations.",
+      "Cadence GPDK045 joins the netlist Processes, and applying a Process keeps resistors and capacitors at their value.",
+      "Downloaded SVGs and Gallery previews carry their fonts, so they look the same on any computer.",
+    ],
+  },
+  {
+    date: "2026-11-21",
+    items: [
+      "Find reaches every caller in the hierarchy, version history shows which bus bit moved, and clicking a node in the Live netlist finds its Net.",
+      "Properties lists and edits the members of an instance array or RNL bundle, and gives each Cell setting one home.",
+      "An edited Cell of an imported RNL design exports as an update to its source file, 45° parts export to RNL, and RNL wires stay straight when pins shift.",
+      "In local mode an Agent can read a netlist with its RNL drawing, and netlist imports report the lines they could not read.",
+    ],
+  },
+  {
+    date: "2026-11-20",
+    items: [
+      "Whole Virtuoso and Spectre designs import, keeping unknown models and devices as written and accounting for every statement.",
+      "Agents, local mode and the command line can read a circuit's netlist in any Process.",
+      "ICsprout55 (ICS55) joins the Processes for SPICE and Spectre netlists.",
+      "Large drawings open, scroll, highlight a Net and check their wiring faster.",
+      "RNL from other tools round-trips with its model cards, global ground, op-amp calls, net label tags, bundles and arcs.",
+      "Spectre+RNL round trips keep braced numbers, renamed parts and coupling names, and other tools' RNL keeps an AC source's waveform and a diode's or transistor's area.",
+    ],
+  },
+  {
+    date: "2026-11-19",
+    items: [
+      "User Components save to your private library by default, where your Agents find them too; saving under a used name adds a version, and publishing is a separate step.",
+      "A junction on a pin no longer counts as a dangling wire end.",
+    ],
+  },
+  {
+    date: "2026-11-18",
+    items: [
+      "An Agent's RNL import draws PDK cells whole and reports each problem once, by line, with RNL's layout hints as advice.",
+    ],
+  },
+  {
+    date: "2026-11-17",
+    items: [
+      "RNL written by an Agent imports as written, with wires along RNL's path and its net labels kept, and Agents get a guide to writing it.",
+    ],
+  },
+  {
+    date: "2026-11-16",
+    items: [
+      "A Library op-amp drawn with its supply pins binds to a transistor-level Cell, and op-amps bind to Cells whose pins use the usual names, such as INP, INN and VOUT.",
+      "A part bound to a Cell shows that Cell's name, and copying a copy keeps its Nets apart.",
+      "An Agent can set a Cell's pin order in one step, and a failed Agent approval in the browser says what went wrong.",
+      "RNL writes blocks with their supply pins and upright diodes, and reads each part's declared device type.",
+      "The Gallery author filter ignores letter case.",
+    ],
+  },
+  {
     date: "2026-11-15",
     items: [
       "Changing a Cell's symbol, rerouting a wire or moving a pin never quietly joins two Nets: wires are redrawn clear of other Nets, or the edit is refused.",

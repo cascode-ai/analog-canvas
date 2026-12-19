@@ -1,10 +1,15 @@
 import "../styles/gallery-entry.css";
 import "../styles/privacy.css";
+import "./whats-new.css";
+
+import { useLayoutEffect } from "react";
 
 import { usePageTitle } from "../app/use-page-title";
 import { CHANGE_LOG, type ChangeLogDay } from "./change-log";
 import { GalleryChrome } from "./gallery-chrome";
 import { SITE_REPOSITORY_URL } from "./site-resource-links";
+import { discordInviteUrl, DiscordMark } from "./product-navigation";
+import { markWhatsNewRead } from "./whats-new";
 
 const MONTH = new Intl.DateTimeFormat("en-US", {
   month: "long",
@@ -33,16 +38,47 @@ export function changeLogMonths(
 }
 
 /**
- * `/changelog`: what changed each day, readable signed out; a day of several
- * changes numbers them.
+ * What's new (`/changelog`): ways in for newcomers and questions, then what
+ * changed each day, readable signed out; a day of several changes numbers
+ * them.
  */
 export function ChangeLogPage() {
-  usePageTitle("Change log");
+  usePageTitle("What's new");
+  // Before the first paint, so its header never shows the dot.
+  useLayoutEffect(markWhatsNewRead, []);
+  const discord = discordInviteUrl();
   return (
     <main className="review-shell" data-testid="change-log-page">
-      <GalleryChrome subtitle="Change log" />
+      <GalleryChrome subtitle="What's new" />
       <article className="page-body privacy-document change-log">
-        <h1>Change log</h1>
+        <h1>What's new</h1>
+        <section className="whats-new-start" aria-label="Start here">
+          <a className="whats-new-card" href="/new">
+            <strong>New to Analog Canvas?</strong>
+            <span>
+              Draw a 5T amplifier, let an Agent edit it and share it to the
+              Gallery, in three short steps.
+            </span>
+            <span className="whats-new-go">Take the quick tour →</span>
+          </a>
+          {discord ? (
+            <a
+              className="whats-new-card"
+              href={discord}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <strong>
+                <DiscordMark /> Questions about a circuit?
+              </strong>
+              <span>
+                Bring a schematic to #circuits on Discord. Leave the answer in
+                the circuit's Feedback, where the next reader finds it.
+              </span>
+              <span className="whats-new-go">Open Discord ↗</span>
+            </a>
+          ) : null}
+        </section>
         <p className="privacy-updated">
           What changed in Analog Canvas, day by day. Every commit is on{" "}
           <a href={`${SITE_REPOSITORY_URL}/commits/main`}>GitHub</a>.

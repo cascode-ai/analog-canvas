@@ -22,6 +22,7 @@
   height: var(--icm-control-h);
 }
 .product-brand {
+  position: relative;
   padding: 0 6px 0 3px;
   font-size: 15px;
   font-weight: 600;
@@ -148,4 +149,39 @@
 }
 .gallery-discord-link path {
   fill: currentcolor;
+}
+
+/* What's new: a dot while it has an unread day, one a page (on the
+   Gallery's What's new link, else on the brand). It takes no width, so no
+   header row wraps differently. */
+.whats-new-dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #156cc5;
+  box-shadow: 0 0 0 2px var(--icm-surface);
+}
+.product-brand > .whats-new-dot {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+}
+.product-panel.product-menu .whats-new-item {
+  gap: 8px;
+}
+.product-panel.product-menu .whats-new-item small {
+  margin-left: auto;
+  color: var(--icm-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.product-panel.product-menu hr {
+  margin: 5px 4px;
+  border: 0;
+  border-top: 1px solid var(--icm-border);
+}
+.product-panel.product-menu .menu-discord {
+  gap: 8px;
 }

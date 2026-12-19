@@ -2,8 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { CHANGE_LOG } from "./change-log";
 import { changeLogMonths } from "./change-log-page";
+import { LATEST_CHANGE_DATE } from "./whats-new";
 
 describe("the change log", () => {
+  it("gives headers its newest day without the log itself", () => {
+    expect(LATEST_CHANGE_DATE).toBe(CHANGE_LOG[0]!.date);
+  });
+
   it("lists each day once, newest first, a few short sentences each", () => {
     const dates = CHANGE_LOG.map((day) => day.date);
     expect(dates.every((date) => /^\d{4}-\d{2}-\d{2}$/u.test(date))).toBe(true);

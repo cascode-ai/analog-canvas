@@ -1,5 +1,6 @@
 import { useId, type MouseEventHandler } from "react";
 import { BugReportLink } from "./bug-report-link";
+import { latestChangeLabel, useWhatsNewUnread } from "./whats-new";
 import {
   SITE_CHANGE_LOG_PATH,
   SITE_PLUGINS_PATH,
@@ -9,11 +10,16 @@ import {
 export function ProductNavigation({
   editorHref,
   openGallery,
+  brandDot = true,
 }: {
   editorHref?: string;
   openGallery?: MouseEventHandler<HTMLAnchorElement>;
+  /** False where the header's own What's new link carries the page's dot. */
+  brandDot?: boolean;
 }) {
   const id = useId();
+  const unread = useWhatsNewUnread();
+  const discord = discordInviteUrl();
 
   const target = openGallery ? "_blank" : undefined;
   return (
@@ -22,10 +28,17 @@ export function ProductNavigation({
         type="button"
         className="product-brand"
         popoverTarget={id}
-        aria-label="Analog Canvas menu"
+        aria-label={
+          unread && brandDot
+            ? "Analog Canvas menu, What's new unread"
+            : "Analog Canvas menu"
+        }
       >
         <span className="app-brand-mark" aria-hidden="true" />
         <strong>Analog Canvas</strong> ▾
+        {unread && brandDot ? (
+          <span className="whats-new-dot" aria-hidden="true" />
+        ) : null}
       </button>
       <nav
         popover="auto"
@@ -33,9 +46,24 @@ export function ProductNavigation({
         className="product-panel product-menu"
         aria-label="Analog Canvas"
       >
+        <a
+          className="whats-new-item"
+          href={SITE_CHANGE_LOG_PATH}
+          aria-label={
+            unread ? `What's new, unread, ${latestChangeLabel}` : undefined
+          }
+          target={target}
+          rel="noreferrer"
+        >
+          What's new
+          <small>{latestChangeLabel}</small>
+          {unread ? (
+            <span className="whats-new-dot" aria-hidden="true" />
+          ) : null}
+        </a>
         {[
+          ["/new", "Quick tour"],
           [SITE_PLUGINS_PATH, "Plugins"],
-          [SITE_CHANGE_LOG_PATH, "Changelog"],
           ["/film", "Watch the film"],
         ].map(([href, label]) => (
           <a key={href} href={href} target={target} rel="noreferrer">
@@ -43,6 +71,18 @@ export function ProductNavigation({
           </a>
         ))}
 
+        <hr />
+        {discord ? (
+          <a
+            className="menu-discord"
+            href={discord}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <DiscordMark />
+            Discord · ask in #circuits
+          </a>
+        ) : null}
         {[
           ["#contributing", "Contribute on GitHub"],
           ["#readme", "About Analog Canvas"],
