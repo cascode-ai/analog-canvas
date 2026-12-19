@@ -1012,31 +1012,47 @@ test("the account mark sits on the header line, carries the name, and the credit
   const markBox = (await mark.boundingBox())!;
   expect(markBox.width).toBe(markBox.height);
 
-  // From half a screen down to 561px the controls keep one row, Report bug
-  // keeps its words down to 631px, and the credit takes the row below.
+  // From half a screen down to 692px the header keeps one row: the credit
+  // shortens to its Z mark and, without visitor counts, the Analytics chart.
+  // Narrower, the controls keep the first row and the credit takes the row
+  // below. Report bug keeps its words throughout.
   const share = page.getByRole("button", {
     name: "Share to Gallery",
     exact: true,
   });
   const tour = page.getByRole("link", { name: "New", exact: true });
   await expect(tour).toHaveAttribute("href", "/new");
-  for (const width of [631, 640, 700, 760, 853]) {
+  const credit = page.locator(".gallery-credit-group");
+  for (const width of [660, 691, 692, 760, 853]) {
     await page.setViewportSize({ width, height: 720 });
-    const [shareBox, accountBox, bugBox, creditBox] = await Promise.all([
-      share.boundingBox(),
-      mark.boundingBox(),
-      page.getByTestId("gallery-report-bug").boundingBox(),
-      page.locator(".gallery-credit-group").boundingBox(),
-    ]);
+    const [shareBox, accountBox, bugBox, tourBox, creditBox] =
+      await Promise.all([
+        share.boundingBox(),
+        mark.boundingBox(),
+        page.getByTestId("gallery-report-bug").boundingBox(),
+        tour.boundingBox(),
+        credit.boundingBox(),
+      ]);
     const middle = (box: typeof shareBox) => box!.y + box!.height / 2;
-    expect(
-      Math.abs(middle(await tour.boundingBox()) - middle(shareBox)),
-    ).toBeLessThanOrEqual(1);
-    expect(Math.abs(middle(accountBox) - middle(shareBox))).toBeLessThanOrEqual(
-      1,
-    );
-    expect(Math.abs(middle(bugBox) - middle(shareBox))).toBeLessThanOrEqual(1);
-    expect(creditBox!.y).toBeGreaterThanOrEqual(shareBox!.y + shareBox!.height);
+    for (const box of [accountBox, bugBox, tourBox])
+      expect(Math.abs(middle(box) - middle(shareBox))).toBeLessThanOrEqual(1);
+    if (width <= 691) {
+      expect(creditBox!.y).toBeGreaterThanOrEqual(
+        shareBox!.y + shareBox!.height,
+      );
+    } else {
+      expect(
+        Math.abs(middle(creditBox) - middle(shareBox)),
+        `at ${width}px`,
+      ).toBeLessThanOrEqual(1);
+      await expect(credit.locator(".tokenzhang-credit-kicker")).toBeHidden();
+      await expect(
+        credit.getByRole("link", { name: "TokenZhang", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByTestId("gallery-analytics").locator(".analytics-mark"),
+      ).toBeVisible();
+    }
     await expect(
       page.getByTestId("gallery-report-bug").locator(".bug-report-label"),
     ).toBeVisible();
@@ -1047,19 +1063,25 @@ test("the account mark sits on the header line, carries the name, and the credit
   await page.reload();
 
   await expect(page.getByTestId("account-name")).toBeVisible();
-  // Visitor counts load only on the production host; give the header the
-  // link it renders there.
+  // Visitor counts load only on the production host; give the link the words
+  // and short counts it renders there.
   await page.evaluate(() => {
-    const link = document.createElement("a");
-    link.className = "analytics-link gallery-analytics-link";
-    link.textContent = "12,873 visitors · 14,256 views";
-    document.querySelector(".gallery-credit-group")!.append(link);
+    const words = document.querySelector(
+      ".gallery-analytics-link > .analytics-words",
+    )!;
+    words.textContent = "12,873 visitors · 14,256 views";
+    const counts = document.createElement("span");
+    counts.className = "analytics-counts";
+    counts.textContent = "12.9K 14.3K";
+    words.after(counts);
   });
 
-  // From half screen to full width, with the owner's name, badge and menu on
-  // the right, the middle shows each item whole or not at all, and never
-  // under another control.
-  for (const width of [880, 930, 1000, 1100, 1180, 1250, 1300, 1400]) {
+  // From half screen to full width, with the owner's mark and menu on the
+  // right, the middle shows each item whole or not at all, and never under
+  // another control.
+  for (const width of [
+    700, 760, 830, 880, 930, 1000, 1100, 1180, 1250, 1300, 1400,
+  ]) {
     await page.setViewportSize({ width, height: 720 });
     const layout = await page.evaluate(() => {
       const group = document

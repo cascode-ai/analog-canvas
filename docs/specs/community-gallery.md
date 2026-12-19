@@ -133,11 +133,16 @@ restrictive CSP.
   [quick tour](../user/getting-started.md) at `/new`.
 - At rest, Share to Gallery is the header's only filled button. The current
   page is marked by colour and an underline.
-- A header too narrow for one row keeps its controls on the first row and
-  centres the whole presenter credit on the second; narrower still, the
-  Editor's credit and actions share the second row under its menus. Labels
-  give way before controls, and Report bug keeps its words at half a screen
-  and wider.
+- The presenter credit fills the room between the header's sides and shows
+  what fits there on one line: in the Gallery the whole credit, then the Z
+  mark with short visitor counts, then the Z mark with an Analytics chart; in
+  the Editor the whole credit, then the mark with the name, then the mark.
+  Hidden words stay the links' accessible names and tooltips.
+- Too narrow for the mark, the Gallery keeps its controls on the first row and
+  centres the whole credit on the second; the Editor puts the credit and its
+  actions on the second row under its menus. Labels give way before controls.
+  Report bug keeps its words at half a screen and wider unless a Sign in or
+  switch-back button needs the room.
 - Gallery **Share to Gallery** offers contribution routes. Gallery Agent offers public
   search examples and setup links. Neither grants access or publishes.
 - Editor **Share to Gallery** opens the publication dialog. **Publish to Gallery** and

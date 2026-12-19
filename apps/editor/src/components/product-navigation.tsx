@@ -152,7 +152,7 @@ export function PresenterCredit({
         target="_blank"
         rel="noreferrer"
         aria-label="TokenZhang"
-        title="TokenZhang"
+        title="Presented by TokenZhang"
       >
         <img
           className="tokenzhang-link-icon"
