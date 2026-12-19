@@ -3102,3 +3102,186 @@ it("removes both regional copies and consumes stale publication and component sn
     ).status,
   ).toBe(404);
 });
+
+it.each(["cn", "overseas"] as const)(
+  "carries reviewed human credit from %s without login metadata or a new grant",
+  async (origin) => {
+    const auth = environment();
+    const source = await region(origin, auth);
+    const peer = await region(origin === "cn" ? "overseas" : "cn", auth);
+    const id = await publish(source, "Historical work");
+    const byline = async (site: Site) =>
+      (await (await site.call("/api/gallery/bylines?ids=" + id)).json())
+        .cards[0];
+    const link = (await byline(source)).username;
+    expect(link).toBeTruthy();
+    await transfer(source, peer, "gallery");
+    expect((await byline(peer)).username).toBe(link);
+    source
+      .sql()
+      .exec("UPDATE gallery_entries SET open_circuit=NULL WHERE id=?", id);
+    if (origin === "cn") {
+      const edit = await source.call("/api/gallery/" + id, "PATCH", {
+        name: "Edited later",
+        description: "Details only",
+      });
+      expect(edit.status).toBe(200);
+    }
+    const rights = async (site: Site) =>
+      (await (await site.call("/api/gallery/" + id + "?summary=1")).json())
+        .entry.rights;
+    const original = await rights(source);
+    const old = await transfer(source, peer, "gallery");
+    expect((await byline(peer)).username).toBeUndefined();
+    const path = "/api/gallery/maintenance/creator-credit";
+    const plan = async (site: Site) => {
+      const res = await site.call(path, "GET", undefined, undefined, true);
+      expect(res.status).toBe(200);
+      return (await res.json()).rows;
+    };
+    const [proposal] = await plan(source);
+    expect(proposal).toMatchObject({ id, evidence: "human" });
+    const apply = (site: Site, action: string, revision: number) =>
+      site.call(path, "POST", { id, action, revision }, undefined, true);
+    const applied = await apply(source, "apply", proposal.revision);
+    expect(applied.status).toBe(200);
+    const record = await applied.json();
+    expect(await plan(source)).toEqual([
+      { id, evidence: "recorded", revision: record.revision },
+    ]);
+    expect((await apply(source, "apply", proposal.revision)).status).toBe(200);
+    const update = await transfer(source, peer, "gallery");
+    expect(JSON.stringify([old, update])).not.toMatch(
+      /submitter_provider|submitter_email/,
+    );
+    peer.restart();
+    expect((await byline(peer)).username).toBe(link);
+    const detail = await (
+      await peer.call("/api/gallery/" + id + "?summary=1")
+    ).json();
+    expect(detail.entry.rights).toEqual(original);
+    expect(JSON.stringify(detail)).not.toContain("legacyCredit");
+    expect(
+      (await (await peer.call("/api/gallery/portfolio/" + link)).json())
+        .circuits,
+    ).toEqual([id]);
+    expect(
+      (await (await peer.call("/api/gallery/contributors?q=" + link)).json())
+        .rows[0].circuits,
+    ).toBe(1);
+    expect(await plan(peer)).toEqual([]);
+    expect((await apply(peer, "rollback", record.revision)).status).toBe(409);
+    expect((await apply(source, "rollback", record.revision)).status).toBe(200);
+    await transfer(source, peer, "gallery");
+    expect(await rights(peer)).toEqual(original);
+    expect((await byline(peer)).username).toBeUndefined();
+  },
+);
+
+it("restricts origin credit plans to Owners and refuses ambiguous or stale repairs", async () => {
+  const auth = environment();
+  const site = await region("overseas", auth);
+  const path = "/api/gallery/maintenance/creator-credit";
+  const id = await publish(site, "First drawing");
+  const issued = await auth.authDurable.fetch(
+    new Request(ORIGIN + "/api/auth/owner-tokens", {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: site.admin },
+      body: JSON.stringify({ label: "credit-audit" }),
+    }),
+  );
+  const { token } = await issued.json();
+  expect(token).toBeTruthy();
+  expect((await site.call(path)).status).toBe(403);
+  const proposal = async () => {
+    const res = await site.call(path, "GET", undefined, token);
+    expect(res.status).toBe(200);
+    return (await res.json()).rows[0];
+  };
+  expect(await proposal()).toMatchObject({ id, evidence: "creation" });
+  const sql = site.sql();
+  sql.exec("UPDATE gallery_entries SET open_circuit=NULL WHERE id=?", id);
+  const { revision } = await proposal();
+  const apply = (rev: number) =>
+    site.call(
+      path,
+      "POST",
+      { action: "apply", id, revision: rev },
+      undefined,
+      true,
+    );
+  expect(
+    (await site.call(path, "POST", { action: "apply", id, revision }, token))
+      .status,
+  ).toBe(403);
+  sql.exec("UPDATE gallery_entries SET name='Later title' WHERE id=?", id);
+  expect((await apply(revision)).status).toBe(409);
+  sql.exec(
+    "UPDATE gallery_entries SET open_circuit=? WHERE id=?",
+    '{ "history": [], "original": "Previous", "current": null }',
+    id,
+  );
+  expect((await proposal()).evidence).toBe("unresolved");
+  sql.exec(
+    "UPDATE gallery_entries SET open_circuit=NULL,submitter_provider=NULL WHERE id=?",
+    id,
+  );
+  const ambiguous = await proposal();
+  expect(ambiguous.evidence).toBe("unresolved");
+  expect((await apply(ambiguous.revision)).status).toBe(409);
+  const prior = JSON.stringify({
+    history: [],
+    original: "Earlier credit",
+    current: null,
+  });
+  sql.exec(
+    "UPDATE gallery_entries SET open_circuit=?,submitter_provider='email' WHERE id=?",
+    prior,
+    id,
+  );
+  const detail = async () =>
+    (await (await site.call("/api/gallery/" + id + "?summary=1")).json()).entry;
+  const before = await detail();
+  expect(before.rights.originalAuthor).toBe("Earlier credit");
+  expect((await apply((await proposal()).revision)).status).toBe(200);
+  expect(await detail()).toMatchObject({
+    rights: before.rights,
+    sources: before.sources,
+    derivatives: before.derivatives,
+  });
+});
+
+it("rejects late replays and rollback after editing an inherited repair", async () => {
+  const site = await region("cn");
+  const parent = await publish(site, "Parent");
+  const id = await publish(site, "Child");
+  const sql = site.sql();
+  const path = "/api/gallery/maintenance/creator-credit";
+  const plan = async () =>
+    (
+      await (await site.call(path, "GET", undefined, undefined, true)).json()
+    ).rows.find((item: { id: string }) => item.id === id);
+  sql.exec(
+    "UPDATE gallery_entries SET open_circuit=NULL,parent_entry_id=? WHERE id=?",
+    parent,
+    id,
+  );
+  const proposal = await plan();
+  expect(proposal.evidence).toBe("inherited");
+  const send = (action: string, revision: number) =>
+    site.call(path, "POST", { action, id, revision }, undefined, true);
+  sql.exec("UPDATE gallery_entries SET status='recycled' WHERE id=?", parent);
+  expect((await plan()).evidence).toBe("unresolved");
+  expect((await send("apply", proposal.revision)).status).toBe(409);
+  sql.exec("UPDATE gallery_entries SET status='public' WHERE id=?", parent);
+  const applied = await send("apply", proposal.revision);
+  expect(applied.status).toBe(200);
+  const record = await applied.json();
+  sql.exec(
+    "UPDATE gallery_entries SET name='Changed after repair' WHERE id=?",
+    id,
+  );
+  expect((await send("apply", proposal.revision)).status).toBe(409);
+  expect((await send("rollback", record.revision)).status).toBe(409);
+  expect((await send("rollback", (await plan()).revision)).status).toBe(409);
+});

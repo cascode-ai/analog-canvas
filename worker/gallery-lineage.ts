@@ -1,5 +1,5 @@
 import type { EntryRow, SqlStorage } from "./gallery-store";
-import { rightsOf } from "./open-circuit";
+import { grantLedger, rightsOf } from "./open-circuit";
 import { withTestbench, withoutTestbench } from "./gallery-testbench";
 
 export type GalleryOrigin = {
@@ -112,11 +112,8 @@ export function confirmedSources(
 
 export function lineage(sql: SqlStorage, row: EntryRow) {
   if (row.status !== "public" || !row.open_circuit) return {};
-  const ledger = JSON.parse(row.open_circuit) as {
-    drawing?: string | null;
-    current: string | null;
-    sources?: GalleryOrigin[];
-  };
+  const ledger = grantLedger(row.open_circuit);
+  if (!ledger) return {};
   const sources = (ledger.sources ?? []).map((source) =>
     sql
       .exec(

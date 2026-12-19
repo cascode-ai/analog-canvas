@@ -195,6 +195,7 @@ import {
   type ProjectRegionConfig,
 } from "./regional-projects";
 import { includesProjectOwner, projectExpansion } from "./project-region-scope";
+import { creatorCredit } from "./gallery-creator-credit";
 import { countScheduledChanges } from "./resource-replica";
 import { locallyOwnedResources } from "./resource-ownership";
 import { isRecord } from "./gallery-store";
@@ -907,6 +908,8 @@ export class GalleryDO {
         );
     }
     switch (operation) {
+      case "creator-credit":
+        return creatorCredit(this.state,body);
       case "maintenance-command":
         return maintenanceCommand(this.state, body);
       case "maintenance-state":

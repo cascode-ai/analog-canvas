@@ -25,6 +25,7 @@ import {
   type RichTextDocument,
 } from "@icm/model";
 import { maintenanceFraction, publicationBudget } from "./publication-budget";
+import { hasBearer, ownerTokenUserOf, sessionUserOf } from "./auth";
 import { sameOrigin } from "./same-origin";
 import { peerOrigin, readSyncJson } from "./project-sync-http";
 import type { ResourceActionEnv } from "./regional-resource-actions";
@@ -827,6 +828,39 @@ export async function routeGalleryMaintenance(
   url: URL,
   segments: readonly string[],
 ): Promise<Response | null> {
+  if (
+    segments.length === 2 &&
+    segments[0] === "maintenance" &&
+    segments[1] === "creator-credit"
+  ) {
+    const headers = { "cache-control": "no-store" };
+    if (request.method !== "GET" && request.method !== "POST")
+      return Response.json(
+        { error: "method-not-allowed" },
+        { status: 405, headers },
+      );
+    if (request.method === "POST" && !sameOrigin(request))
+      return Response.json({ error: "forbidden" }, { status: 403, headers });
+    if (request.method === "POST" && hasBearer(request))
+      return Response.json(
+        { error: "session-required" },
+        { status: 403, headers },
+      );
+    const user = hasBearer(request)
+      ? await ownerTokenUserOf(request, env)
+      : await sessionUserOf(request, env);
+    if (!user?.isOwner)
+      return Response.json(
+        { error: "owner-only" },
+        { status: user ? 403 : 401, headers },
+      );
+    const input =
+      request.method === "GET"
+        ? { after: url.searchParams.get("after") ?? "" }
+        : { command: await readSyncJson(request, 1024).catch(() => null) };
+    const { status, payload } = await callGallery(env, "creator-credit", input);
+    return Response.json(payload, { status, headers });
+  }
   if (isAutomatedBackup(segments)) {
     // Each credential reads its own scope: Gallery-only, or the whole store
     // with private Cloud Projects. The Gallery credential also reads the

@@ -54,7 +54,14 @@ type Grant = NonNullable<ReturnType<typeof confirmed>> & {
   revision: string;
   content: string;
 };
-type Ledger = {
+export type Ledger = {
+  legacyCredit?: {
+    actor: string;
+    revision: number;
+    applied: number;
+    empty: boolean;
+    before: string;
+  };
   sources?: GalleryOrigin[];
   original: string;
   /** Private inherited account, independent of the grant signer and later owner. */
@@ -73,7 +80,7 @@ type Ledger = {
   }[];
   history: Grant[];
 };
-function read(value?: string | null): Ledger | null {
+export function readLedger(value?: string | null): Ledger | null {
   return value ? JSON.parse(value) : null;
 }
 
@@ -81,7 +88,9 @@ export function confirmedDrawing(
   value: string | null | undefined,
   revisionId: string,
 ) {
-  const grant = read(value)?.history.find((g) => g.revision === revisionId);
+  const grant = readLedger(value)?.history.find(
+    (g) => g.revision === revisionId,
+  );
   return grant?.hadDrawing || grant?.scope.includes("drawing");
 }
 
@@ -100,7 +109,7 @@ export function recordGrant(
   if (!receipt) return prior.open_circuit ?? null;
   const grant = receipt as Grant;
 
-  const ledger: Ledger = read(prior.open_circuit) ?? {
+  const ledger: Ledger = readLedger(prior.open_circuit) ?? {
     original: publicName(prior.author),
     current: null,
     drawing: null,
@@ -158,10 +167,10 @@ export function recordGrant(
   return JSON.stringify(ledger);
 }
 export function restoreLedger(entry: EntryRow, version: string | null) {
-  const ledger = read(entry.open_circuit);
+  const ledger = readLedger(entry.open_circuit);
   if (!ledger) return version;
   rememberDrawing(ledger);
-  const restored = read(version);
+  const restored = readLedger(version);
   for (const prior of restored?.history ?? [])
     if (!ledger.history.some((g) => g.revision === prior.revision))
       ledger.history.push(prior);
@@ -174,8 +183,12 @@ export function restoreLedger(entry: EntryRow, version: string | null) {
   ledger.testbenches = restored?.testbenches ?? null;
   return JSON.stringify(ledger);
 }
+export function grantLedger(value?: string | null) {
+  const ledger = readLedger(value);
+  return ledger?.legacyCredit?.empty && !ledger.history.length ? null : ledger;
+}
 export function rightsOf(value?: string | null) {
-  const ledger = read(value);
+  const ledger = grantLedger(value);
   if (!ledger) return { mode: "legacy", license: null };
   const contributions = ledger.history.map((g) => ({
     revision: g.revision,
@@ -259,7 +272,7 @@ export function restricted(project: CircuitProject, sharing: boolean) {
 export function repeated(row: EntryRow, grant: unknown) {
   return (
     !!grant &&
-    read(row.open_circuit)?.history.some(
+    readLedger(row.open_circuit)?.history.some(
       (g) => g.digest === (grant as Grant).digest,
     )
   );
