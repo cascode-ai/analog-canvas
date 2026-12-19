@@ -30,6 +30,7 @@ export interface MineEntry {
   id: string;
   name: string;
   createdAt: string;
+  revisionId?: string;
   previewRevision?: string;
   previewWidth?: number;
   previewHeight?: number;

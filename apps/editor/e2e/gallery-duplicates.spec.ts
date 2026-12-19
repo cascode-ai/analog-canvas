@@ -24,6 +24,100 @@ import {
 const fillModels = (page: Page) =>
   page.getByRole("button", { name: "Fill missing SKY130 models", exact: true });
 
+test("personal duplicate results survive Back only for the same account and revisions", async ({
+  page,
+  context,
+}) => {
+  let account = "member-1";
+  let revision = "one";
+  const entries = [
+    ENTRY,
+    { ...ENTRY, id: "copy", name: "Second copy" },
+    { ...ENTRY, id: "other", name: "Other" },
+    { ...ENTRY, id: "other-copy", name: "Other copy" },
+  ];
+  const published = (entry: (typeof entries)[number]) => ({
+    ...entry,
+    status: "public",
+    revisionId: entry.id === "copy" ? revision : "one",
+  });
+  let details = 0;
+  await context.route("**/api/auth/me", (r) =>
+    r.fulfill({ json: { user: sessionUser({ id: account }) } }),
+  );
+  await context.route("**/api/projects", (r) =>
+    r.fulfill({ json: { projects: [] } }),
+  );
+  await context.route("**/api/gallery/**", (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith("preview.svg")) return fulfillPreview(r);
+    if (path.endsWith("/mine"))
+      return r.fulfill({
+        json: {
+          entries: entries.map(published),
+        },
+      });
+    const entry = entries.find((e) => path.endsWith("/" + e.id));
+    if (!entry) return r.fulfill({ json: {} });
+    if (entry.id === "other-copy") details++;
+    return r.fulfill({
+      json: {
+        status: "public",
+        entry: published(entry),
+        projectText: serializeProject(
+          galleryResistorProject(entry.id.startsWith("other") ? "2k" : "1k"),
+        ),
+      },
+    });
+  });
+  await page.goto("/mine");
+  const check = page.getByTestId("my-check-duplicates");
+  const link = page
+    .getByTestId("my-duplicate-item-published-copy")
+    .getByRole("link");
+  await check.click();
+  await expect(page.getByTestId("my-duplicates-status")).toContainText(
+    "Scan finished",
+  );
+  await link.click();
+  await page.waitForURL("**/g/copy");
+  const reads = details;
+  await page.goBack();
+  await expect(link).toBeFocused();
+  expect(details).toBe(reads);
+  await link.click();
+  await page.waitForURL("**/g/copy");
+  revision = "two";
+  await page.goBack();
+  await expect(page.getByText(/circuits changed/i)).toBeVisible();
+  await expect(
+    page.getByTestId("my-duplicate-item-published-other").getByRole("link"),
+  ).toBeFocused();
+  await expect(link).toHaveCount(0);
+  await check.click();
+  await expect(page.getByTestId("my-duplicates-status")).toContainText(
+    "Scan finished",
+  );
+  await link.click();
+  await page.waitForURL("**/g/copy");
+  account = "member-2";
+  await page.goBack();
+  await expect(page.getByTestId("my-duplicates-error")).toContainText(
+    "Check your circuits again",
+  );
+  await expect(link).toHaveCount(0);
+
+  await page.goto("/?view=shelf");
+  await check.click();
+  await expect(page.getByTestId("my-duplicates-status")).toContainText(
+    "Scan finished",
+  );
+  await link.click();
+  await page.waitForURL("**/g/copy");
+  await page.goBack();
+  await expect(link).toBeFocused();
+});
+
 test("admin checks duplicates and cleans selected copies with partial failure recovery", async ({
   page,
   context,

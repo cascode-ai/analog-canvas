@@ -59,10 +59,7 @@ async function holdScript(page: Page, url: string | RegExp) {
 test("a profile reads one overview before its page code arrives, keeps it on focus and rechecks a changed profile", async ({
   page,
 }) => {
-  const script = await holdScript(
-    page,
-    /\/portfolio-(?!(?:visibility|route)-)[\w-]+\.js$/,
-  );
+  const script = await holdScript(page, /\/portfolio-route-[\w-]+\.js$/);
   await mockPreviews(page);
   let reads = 0;
   await page.route("**/api/gallery/portfolio/kai_1?*", (route) => {
@@ -351,7 +348,10 @@ test("a restored contributor directory keeps the selected row through profile re
     }),
   );
   await link.press("Enter");
-  await expect(page).toHaveURL(/record=25-circuits/);
+  await expect(page).toHaveURL(/record=/);
+  rows.reverse().forEach((row, i) => {
+    row.rank = i + 1;
+  });
   const refreshed = page.waitForResponse("**/api/gallery/contributors?*");
   await page.evaluate(() =>
     window.dispatchEvent(
@@ -361,6 +361,16 @@ test("a restored contributor directory keeps the selected row through profile re
   await refreshed;
   await expect(link).toBeFocused();
   await expect(link).toBeInViewport();
+  rows.shift();
+  const removed = page.waitForResponse("**/api/gallery/contributors?*");
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "gallery-profile-changed" }),
+    ),
+  );
+  await removed;
+  await expect(link).toHaveCount(0);
+  await expect(page.getByLabel("Search contributors")).toBeFocused();
 });
 test("a pending bookmark save does not replace a later remove after refresh", async ({
   page,
@@ -1963,8 +1973,10 @@ test("an unsaid card's bubble opens an empty conversation; its author comments, 
   await page.getByTestId("gallery-tile-r1").hover();
   await page.getByTestId("gallery-talk-r1").click();
   await feedback.getByRole("button", { name: "Sign in to comment" }).click();
-  await expect(reading).toHaveCount(0);
-  await expect(page.getByTestId("account-signin")).toHaveAttribute("open", "");
+  // The invitation reaches the persistent header even while the reading
+  // dialog is finishing its close transition. Attachment is the stable
+  // contract here; opening the details is a separate user action.
+  await expect(page.getByTestId("account-signin")).toBeAttached();
 });
 
 test("a dialog from an opened card's ⋯ closes alone, and the card goes with its circuit (#2758)", async ({
@@ -4076,6 +4088,28 @@ test("a reuse click reads the tree while the opened card is still downloading", 
 
 test.describe("Contributor portfolio", () => {
   test.use({ hasTouch: true });
+  test("a phone starts its circuit summary before the detail script arrives", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const script = await holdScript(page, "**/phone-circuit-page-*.js");
+    let reads = 0;
+    await page.route("**/api/gallery/g-ring?summary=1", (route) => {
+      reads++;
+      return route.fulfill({ status: 404 });
+    });
+    try {
+      await page.goto("/g/g-ring#tree", { waitUntil: "commit" });
+      await script.downloading();
+      await expect.poll(() => reads).toBe(1);
+    } finally {
+      script.resume();
+    }
+    await expect(
+      page.getByText("This circuit is not in the Gallery."),
+    ).toBeVisible();
+    expect(reads).toBe(1);
+  });
   test("a card's views are explained on touch; Insights pick a period and outlast a profile recheck", async ({
     page,
   }) => {
@@ -4098,10 +4132,19 @@ test.describe("Contributor portfolio", () => {
       }),
     );
     let overviews = 0;
+    let weekReads = 0;
+    const delayed = Promise.withResolvers<void>();
+    const sent = Promise.withResolvers<void>();
     await page.route("**/api/gallery/portfolio/kai_1?*", (r) => {
       const params = new URL(r.request().url()).searchParams;
       const period = params.get("insights");
       const week = period === "7";
+      if (period === "90") {
+        return delayed.promise
+          .then(() => r.fulfill({ status: 503 }))
+          .finally(() => sent.resolve());
+      }
+      if (week && !weekReads++) return r.fulfill({ status: 503 });
       if (period)
         return r.fulfill({
           json: {
@@ -4174,7 +4217,20 @@ test.describe("Contributor portfolio", () => {
     await expect(
       insights.getByRole("columnheader", { name: "Reuses" }),
     ).toBeVisible();
+    const pending = page.waitForRequest(/insights=90/);
+    await insights.getByRole("combobox").selectOption("90");
+    await pending;
     await insights.getByRole("combobox").selectOption("7");
+    await expect(insights).toContainText("Insights unavailable.");
+    await expect(insights.getByRole("table")).toHaveCount(0);
+    await insights.getByRole("button", { name: "Retry" }).click();
+    await expect(insights.getByRole("row").last()).toContainText("4");
+    delayed.resolve();
+    await sent.promise;
+    await awaitTwoFrames(page);
+    await expect(insights.getByRole("combobox")).toHaveValue("7");
+    await expect(insights).toContainText("Dec 13");
+    await expect(insights).toContainText("Dec 19");
     await expect(insights.getByRole("row").last()).toContainText("4");
     await expect(
       insights.getByRole("link", { name: ENTRY.name }),

@@ -11,7 +11,8 @@ import { CiteLink } from "./cite-link";
 import "../styles/gallery-entry.css";
 import "../styles/phone-circuit.css";
 
-import { useEffect, useState } from "react";
+import type { PageState } from "./phone-entry";
+import { use, useEffect, useState } from "react";
 
 import { usePageTitle } from "../app/use-page-title";
 import { isDailyAllowanceRefusal } from "../request-failure";
@@ -279,72 +280,32 @@ export function PhoneCircuitView({
   );
 }
 
-type PageState =
-  | { status: "loading" }
-  | { status: "ready"; entry: PhoneEntry }
-  | { status: "missing" }
-  | { status: "message"; message: string };
-
 /** What /g/<id> shows on a phone. */
 export function PhoneCircuitPage({
-  entryId,
+  initial,
   visitStats,
 }: {
-  entryId: string | null;
+  initial: Promise<PageState> | null;
   visitStats?: VisitStats;
 }) {
-  const [state, setState] = useState<PageState>({ status: "loading" });
+  const state = initial ? use(initial) : null;
   const [netlist, setNetlist] = useState<PhoneNetlist | null>(null);
   const [copied, setCopied] = useState(false);
   usePageTitle(
-    entryId ? (state.status === "ready" ? state.entry.name : "Circuit") : null,
+    state ? (state.status === "ready" ? state.entry.name : "Circuit") : null,
   );
-  useEffect(() => {
-    if (!entryId) return;
-    let cancelled = false;
-    void fetch(`/api/gallery/${encodeURIComponent(entryId)}?summary=1`, {
-      credentials: "same-origin",
-    })
-      .then(async (response): Promise<PageState> => {
-        // The same page a computer shows (#2159).
-        if (response.status === 404) return { status: "missing" };
-        const message =
-          response.status === 401
-            ? "Sign in to see this circuit."
-            : !response.ok
-              ? "The circuit could not be loaded. Try again later."
-              : null;
-        if (message) return { status: "message" as const, message };
-        const body = (await response.json()) as { entry?: PhoneEntry };
-        return body.entry
-          ? { status: "ready" as const, entry: body.entry }
-          : {
-              status: "message" as const,
-              message: "The circuit could not be loaded. Try again later.",
-            };
-      })
-      .catch(() => ({
-        status: "message" as const,
-        message: "The circuit could not be loaded. Check your connection.",
-      }))
-      .then((next) => {
-        if (!cancelled) setState(next);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [entryId]);
   // A shown circuit is a view of it (#3095).
-  const shownId = state.status === "ready" ? state.entry.id : null;
+  const shownId = state?.status === "ready" ? state.entry.id : null;
   useEffect(() => {
     if (shownId) recordGalleryView(shownId);
   }, [shownId]);
-  if (!entryId) return <PhoneEditorNotice visitStats={visitStats} />;
+  if (!state) return <PhoneEditorNotice visitStats={visitStats} />;
   if (state.status === "missing")
     return <GalleryEntryMissing visitStats={visitStats} />;
   const showNetlist = () => {
+    if (!shownId) return;
     setNetlist({ status: "loading" });
-    void fetch(`/api/gallery/${encodeURIComponent(entryId)}?netlist=spice`, {
+    void fetch(`/api/gallery/${encodeURIComponent(shownId)}?netlist=spice`, {
       credentials: "same-origin",
     })
       .then(async (response): Promise<PhoneNetlist> => {
@@ -392,9 +353,7 @@ export function PhoneCircuitPage({
       ) : (
         <main className="phone-circuit">
           <p className="phone-circuit-note" data-testid="phone-circuit-status">
-            {state.status === "loading"
-              ? "Loading the circuit…"
-              : state.message}
+            {state.message}
           </p>
           <div className="phone-circuit-actions">
             <a href="/">Back to the Gallery</a>

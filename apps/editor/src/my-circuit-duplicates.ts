@@ -32,13 +32,25 @@ export interface MyShelfCircuitItem extends MyCircuitItemBase {
 export interface MyPublishedCircuitItem extends MyCircuitItemBase {
   readonly kind: "published";
   readonly status: string;
+  readonly revisionId?: string;
   readonly previewRevision?: string;
 }
 
 /** One circuit belonging to the signed-in account: either on My shelf or published. */
 export type MyCircuitItem = MyShelfCircuitItem | MyPublishedCircuitItem;
 
+// Only identifiers and revisions may travel with the history entry.
+// Names and links are reconstructed from the signed-in account's current lists.
+export interface DuplicateReturn {
+  account: string;
+  expires: number;
+  groups: string[][];
+  focus?: string;
+}
+
 export interface MyCircuitDuplicateReport {
+  resume?: DuplicateReturn;
+  restored?: "previous" | "changed";
   scanned: number;
   total: number | null;
   comparable: number;
@@ -157,6 +169,7 @@ async function loadMyCircuitItems(
       id: entry.id,
       name: entry.name,
       date: entry.createdAt,
+      ...(entry.revisionId ? { revisionId: entry.revisionId } : {}),
       ...(entry.previewRevision
         ? { previewRevision: entry.previewRevision }
         : {}),
@@ -191,7 +204,7 @@ async function fetchItemProjectText(
   )) as {
     status?: string;
     projectText?: string;
-    entry?: { previewRevision?: string };
+    entry?: { previewRevision?: string; revisionId?: string };
   };
   if (
     !detail?.status ||
@@ -201,8 +214,9 @@ async function fetchItemProjectText(
     throw new Error("Circuit is no longer available");
   }
   if (
-    item.previewRevision &&
-    detail.entry?.previewRevision !== item.previewRevision
+    (item.revisionId && detail.entry?.revisionId !== item.revisionId) ||
+    (item.previewRevision &&
+      detail.entry?.previewRevision !== item.previewRevision)
   ) {
     throw new Error("Circuit changed during scanning; scan again");
   }
@@ -256,6 +270,57 @@ async function scanMyCircuitGraphs(
   }
 }
 
+function scanIdentity(item: MyCircuitItem) {
+  return JSON.stringify(
+    item.kind === "published"
+      ? [item.key, item.revisionId, item.previewRevision, item.status]
+      : [item.key, item.revision, item.publishedEntryId],
+  );
+}
+
+export async function resumeDuplicates(
+  saved: DuplicateReturn,
+  account: string,
+  fetchLike: typeof fetch = fetch,
+): Promise<MyCircuitDuplicateReport> {
+  const unavailable = "Check your circuits again.";
+  if (saved.account !== account || !(saved.expires > Date.now()))
+    throw new Error(unavailable);
+  const items = await loadMyCircuitItems((url) =>
+    requestGalleryScan(
+      url,
+      fetchLike,
+      undefined,
+      "same-origin",
+      "your circuits",
+    ),
+  );
+  if (saved.expires <= Date.now()) throw new Error(unavailable);
+  const current = new Map(items.map((item) => [scanIdentity(item), item]));
+  const groups = saved.groups
+    .map((group) => group.flatMap((id) => current.get(id) ?? []))
+    .filter((group) => group.length > 1);
+  if (!groups.length) throw new Error("Your circuits changed. Check again.");
+  const retained = groups.flat();
+  const changed = retained.length !== saved.groups.flat().length;
+  const focus =
+    retained.find((item) => item.key === saved.focus) ?? retained[0]!;
+  return {
+    complete: true,
+    total: items.length,
+    scanned: 0,
+    comparable: 0,
+    groups,
+    uncheckable: [],
+    restored: changed ? "changed" : "previous",
+    resume: {
+      ...saved,
+      groups: groups.map((group) => group.map(scanIdentity)),
+      focus: focus.key,
+    },
+  };
+}
+
 /**
  * Compare netlists across ONLY the signed-in user's own circuits (My shelf +
  * active published Gallery entries) to find exact electrical duplicates (#2742).
@@ -264,6 +329,7 @@ export async function scanMyCircuitDuplicates(
   onProgress: (report: MyCircuitDuplicateReport) => void,
   fetchLike: typeof fetch = fetch,
   signal?: AbortSignal,
+  account?: string,
 ): Promise<MyCircuitDuplicateReport> {
   const report: MyCircuitDuplicateReport = {
     scanned: 0,
@@ -329,6 +395,13 @@ export async function scanMyCircuitDuplicates(
       },
     );
     report.complete = true;
+    if (account && report.groups.length) {
+      report.resume = {
+        account,
+        expires: Date.now() + 15 * 60_000,
+        groups: report.groups.map((group) => group.map(scanIdentity)),
+      };
+    }
   } catch (error) {
     if (signal?.aborted) throw error;
     report.error = scanErrorMessage(error);

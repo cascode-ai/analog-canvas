@@ -86,7 +86,7 @@ export function useGalleryFilters() {
       );
     const updateAddress = () => {
       window.history.replaceState(
-        null,
+        window.history.state,
         "",
         window.location.pathname +
           galleryFilterSearch(window.location.search, filters),

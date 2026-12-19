@@ -19,29 +19,58 @@ export const settle =
   (shown: T | null | undefined): T | null =>
     answer ?? (status === 404 || shown === undefined ? null : shown);
 
-// Each mounted view owns one cancellable read. Defer dispatch through
-// effect replay, or longer for a search debounce. Never retain results here.
-// A failed request reports status 0.
+// The opening document names at most one public overview or phone tree.
+// Its first reader takes ownership, including cancellation. A visibility
+// change before mount invalidates the handoff just like a mounted read.
+function requestCredit(path: string) {
+  const controller = new AbortController();
+  const result = fetch("/api/gallery/" + path, {
+    signal: controller.signal,
+    cache: "no-store",
+  })
+    .then(async (response) => ({
+      status: response.status,
+      data: response.ok ? await response.json() : null,
+    }))
+    .catch(() => ({ status: 0, data: null }));
+  return { path, controller, result };
+}
+let opening: ReturnType<typeof requestCredit> | undefined;
+function takeOpening() {
+  const request = opening;
+  opening = undefined;
+  unsubscribeOpening?.();
+  unsubscribeOpening = undefined;
+  return request;
+}
+function discardOpening() {
+  takeOpening()?.controller.abort();
+}
+let unsubscribeOpening: (() => void) | undefined;
+export function preloadCredit(path: string) {
+  discardOpening();
+  opening = requestCredit(path);
+  unsubscribeOpening = subscribe(discardOpening);
+}
+
+// Delay through effect replay or a search debounce.
 export function readCredit<T>(
   path: string,
   receive: (result: T | null, status: number) => void,
   delay = 0,
 ) {
-  const controller = new AbortController();
-  const { signal } = controller;
+  let active: AbortController | undefined;
   const timer = window.setTimeout(() => {
-    void fetch("/api/gallery/" + path, { signal, cache: "no-store" })
-      .then(async (response) => {
-        const data = response.ok ? ((await response.json()) as T) : null;
-        if (!signal.aborted) receive(data, response.status);
-      })
-      .catch(() => {
-        if (!signal.aborted) receive(null, 0);
-      });
+    const request =
+      opening?.path === path ? takeOpening()! : requestCredit(path);
+    active = request.controller;
+    void request.result.then(({ data, status }) => {
+      if (!request.controller.signal.aborted) receive(data, status);
+    });
   }, delay);
   return () => {
     window.clearTimeout(timer);
-    controller.abort();
+    active?.abort();
   };
 }
 

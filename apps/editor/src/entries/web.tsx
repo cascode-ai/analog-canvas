@@ -41,6 +41,8 @@ import {
   settleSaveOnEditorOpen,
 } from "../document/save-after-sign-in";
 import { requestSignIn } from "../components/sign-in-request";
+import { loadPhoneEntry } from "../components/phone-entry";
+import { preloadCredit } from "../components/portfolio-visibility";
 import { isPhoneViewing } from "../phone-viewing";
 import {
   galleryRevisionOfPath,
@@ -121,6 +123,9 @@ export function mountWebEditor() {
 
   // Start both account reads beside the editor's download. The menu receives
   // this same promise even if the response arrives before its code does.
+  const accountPage = /^\/account\/?$/.test(startPath)
+    ? loadAccountState(fetch, true)
+    : null;
   const initialAccountState =
     editorRoute && !isPhoneViewing() ? loadAccountState() : null;
 
@@ -372,6 +377,10 @@ export function mountWebEditor() {
   // A `/g/<id>` link on a computer asks, beside the editor's download
   // started above, whether the Gallery holds that circuit (#2159).
   const startEntryId = galleryEntryIdOfPath(startPath);
+  const handle = portfolioHandle(startPath);
+  if (handle) preloadCredit("portfolio/" + handle + "?offset=0&overview=1");
+  const phoneEntry =
+    startEntryId && isPhoneViewing() ? loadPhoneEntry(startEntryId) : null;
   const startEntryPresence =
     startEntryId && !isPhoneViewing()
       ? galleryEntryPresence(fetch, startEntryId)
@@ -395,7 +404,6 @@ export function mountWebEditor() {
   function Root() {
     const path = window.location.pathname;
     const stats = useVisitStats(path);
-    const handle = portfolioHandle(path);
     if (handle)
       return (
         <Suspense fallback={<div>Loading portfolio…</div>}>
@@ -493,12 +501,12 @@ export function mountWebEditor() {
         </Suspense>
       );
     }
-    if (/^\/account\/?$/.test(path)) {
+    if (accountPage) {
       return (
         <Suspense
           fallback={<div className="analytics-loading">Loading account…</div>}
         >
-          <AccountPage />
+          <AccountPage initial={accountPage} />
         </Suspense>
       );
     }
@@ -562,10 +570,7 @@ export function mountWebEditor() {
     if (isPhoneViewing())
       return (
         <Suspense fallback={<div className="analytics-loading">Loading…</div>}>
-          <PhoneCircuitPage
-            entryId={galleryEntryIdOfPath(path)}
-            visitStats={stats}
-          />
+          <PhoneCircuitPage initial={phoneEntry} visitStats={stats} />
         </Suspense>
       );
     return (

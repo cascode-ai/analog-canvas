@@ -99,7 +99,10 @@ export default function ContributorDirectory({
     if (link) {
       link.focus();
       link.scrollIntoView({ block: "nearest" });
-    } else body.current.scrollTop = 0;
+    } else {
+      body.current.scrollTop = 0;
+      if (target) search.current?.focus();
+    }
   }, [page]);
   function close() {
     remember();
@@ -215,7 +218,11 @@ export default function ContributorDirectory({
             <tbody>
               {page?.rows.map((row) => {
                 function backTo(key: string) {
-                  const record = row.rank + "-" + key;
+                  const record = [
+                    group,
+                    "key" in row ? row.key : row.username,
+                    key,
+                  ].join(":");
                   return {
                     "data-record": record,
                     onClick: () => {

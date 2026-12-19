@@ -1,4 +1,4 @@
-import { AccountMenu } from "./account";
+import { AccountMenu, type AccountState } from "./account";
 import {
   CommunityLinks,
   PresenterCredit,
@@ -9,12 +9,14 @@ import { SITE_CHANGE_LOG_PATH } from "./site-resource-links";
 import { useWhatsNewUnread } from "./whats-new";
 
 export function GalleryChrome({
+  account = null,
   showWhatsNew = false,
   subtitle,
   editorNotice = false,
   visitStats,
   editorHref = "/editor",
 }: {
+  account?: Promise<AccountState> | null;
   /** What's new beside Gallery and Editor, carrying the page's dot. */
   showWhatsNew?: boolean;
   editorNotice?: boolean;
@@ -51,7 +53,7 @@ export function GalleryChrome({
       <nav className="gallery-actions">
         <GalleryGuides editorHref={editorHref} />
         <CommunityLinks surface="gallery" />
-        <AccountMenu />
+        <AccountMenu preload={account} />
       </nav>
     </header>
   );

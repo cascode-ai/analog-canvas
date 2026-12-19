@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { dateLabel } from "../date-label";
+
 import { viewsExplanation } from "../gallery-views";
-import { readCredit, settle } from "./portfolio-visibility";
+import { readCredit } from "./portfolio-visibility";
 
 type Insights = {
   /** The first day views were counted. */
@@ -24,7 +24,17 @@ type Insights = {
 const periods = [7, 30, 90];
 const DAY = 86400000;
 // A UTC day as the site writes dates, the same day in every time zone.
-const dayLabel = (day: string) => dateLabel(day + "T12:00:00Z");
+function dayLabel(day: string) {
+  const date = new Date(day);
+  return date.toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    ...(date.getUTCFullYear() === new Date().getUTCFullYear()
+      ? {}
+      : { year: "numeric" }),
+  });
+}
 
 function Trend({ data }: { data: Insights }) {
   const counts = new Map(data.daily.map((row) => [row.day, row.views]));
@@ -85,15 +95,24 @@ function Trend({ data }: { data: Insights }) {
 export function PortfolioInsights({ username }: { username: string }) {
   const [days, choose] = useState(30);
   const [offset, go] = useState(0);
-  const [data, set] = useState<Insights | null>();
-  // A new period or page keeps the old numbers until its answer arrives.
+  const [attempt, retry] = useState(0);
+  const query =
+    "portfolio/" + username + "?insights=" + days + "&offset=" + offset;
+  const [answer, set] = useState<{
+    query: string;
+    attempt: number;
+    data: Insights | null;
+  }>();
+  const data =
+    answer?.query === query && answer.attempt === attempt
+      ? answer.data
+      : undefined;
   useEffect(
     () =>
-      readCredit<Insights>(
-        "portfolio/" + username + "?insights=" + days + "&offset=" + offset,
-        (value, status) => set(settle(value, status)),
+      readCredit<Insights>(query, (value) =>
+        set({ query, attempt, data: value }),
       ),
-    [username, days, offset],
+    [query, attempt],
   );
   const counting = data && data.start <= data.end;
   const reused = data?.reused;
@@ -118,7 +137,16 @@ export function PortfolioInsights({ username }: { username: string }) {
       </header>
       {!data ? (
         <p role="status">
-          {data === null ? "Insights unavailable." : "Loading Insights…"}
+          {data === null ? (
+            <>
+              Insights unavailable.{" "}
+              <button type="button" onClick={() => retry((n) => n + 1)}>
+                Retry
+              </button>
+            </>
+          ) : (
+            "Loading Insights…"
+          )}
         </p>
       ) : (
         <>
