@@ -218,7 +218,8 @@ restrictive CSP.
   and `subcomponentCount` (on wall reads, when non-empty), `likes`,
   `likedByViewer`, `feedback` (`{issues, comments}`: the current version's
   public open issues and comments as the [review queue](#reviews) counts
-  them, on wall reads, omitted when both are 0), and the card presentation: `pinnedAt` (when a maintainer
+  them, on wall reads and a public entry's own `GET /api/gallery/<id>`,
+  omitted when both are 0), and the card presentation: `pinnedAt` (when a maintainer
   pinned it), `highlighted: true`, `verified: true` (human maintainer-verified
   clean schematic) and `hiddenReadings` (`"all"` or the
   names of the card readings a maintainer hid), each omitted when cleared. Wall tiles

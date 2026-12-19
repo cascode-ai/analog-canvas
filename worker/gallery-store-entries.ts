@@ -45,6 +45,7 @@ import {
 import { sweepRecycledRows } from "./gallery-store-moderation";
 import { currentProfileByline } from "./gallery-store-bylines";
 import { publicCard } from "./gallery-store-card";
+import { feedbackCountsOf } from "./gallery-store-reviews";
 import { storedProject, testbenchOf, withTestbench } from "./gallery-testbench";
 
 interface PreviewAccessRow {
@@ -428,6 +429,11 @@ export function entry(
     ? parentEntriesOf(sql, [row.parent_entry_id]).get(row.parent_entry_id)
     : undefined;
   const subcomponents = subcomponentsOf(sql, row.id);
+  // As its wall card counts them.
+  const feedback =
+    row.status === "public"
+      ? feedbackCountsOf(sql, [row.id]).get(row.id)
+      : undefined;
   return Response.json({
     entry: {
       ...summaryOf(row, true),
@@ -452,6 +458,7 @@ export function entry(
       ...(hasReference ? { hasReference: true } : {}),
       ...(parentEntry ? { parentEntry } : {}),
       ...(subcomponents.length > 0 ? { subcomponents } : {}),
+      ...(feedback ? { feedback } : {}),
     },
     status: row.status,
     ownerUserId: row.owner_user_id,
