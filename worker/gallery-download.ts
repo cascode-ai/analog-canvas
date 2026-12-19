@@ -5,6 +5,7 @@ import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { readsPublishedSimulation, renderPreview } from "./gallery-requests";
 import { withTestbench, withoutTestbench } from "./gallery-testbench";
 import type { GalleryEntrySummary } from "./gallery-store";
+import { drawingAuthors } from "./gallery-citation";
 import { spiceNetlistOf } from "./gallery-netlist";
 import { restricted } from "./open-circuit";
 
@@ -72,7 +73,7 @@ export async function galleryDownload(url: URL, snapshot: Snapshot) {
       },
     });
   if (params.get("artifact") !== "zip") return refuse("unknown-format", 400);
-  const netlist = spiceNetlistOf(text);
+  const netlist = spiceNetlistOf(project);
   if ("blocked" in netlist) return refuse("netlist-unavailable");
   const citation = revisionId
     ? "https://analog-canvas.tokenzhang.com/g/" +
@@ -80,6 +81,8 @@ export async function galleryDownload(url: URL, snapshot: Snapshot) {
       "/r/" +
       revisionId
     : null;
+  const authors = drawingAuthors(entry.rights);
+  if (!authors.length) authors.push(entry.author || "Unknown contributor");
   const cff =
     [
       "cff-version: 1.2.0",
@@ -87,7 +90,7 @@ export async function galleryDownload(url: URL, snapshot: Snapshot) {
       "type: dataset",
       "title: " + JSON.stringify(entry.name),
       "authors:",
-      "  - name: " + JSON.stringify(entry.author || "Unknown contributor"),
+      ...authors.map((author) => "  - name: " + JSON.stringify(author)),
       ...(citation
         ? ["url: " + citation, "version: " + JSON.stringify(revisionId)]
         : []),

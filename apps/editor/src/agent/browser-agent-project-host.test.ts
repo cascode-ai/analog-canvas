@@ -269,8 +269,10 @@ describe("BrowserAgentProjectHost", () => {
           total: 520,
         });
       }
-      if (url === "/api/gallery/entry-1") {
+      const publicCard = url === "/api/gallery/entry-1?publicCard=1";
+      if (url === "/api/gallery/entry-1" || publicCard) {
         return Response.json({
+          publicCard,
           simulationCheck: check,
           entry: {
             ...visibility,
@@ -373,6 +375,13 @@ describe("BrowserAgentProjectHost", () => {
       operation: "read-gallery-entry" as const,
       galleryEntryId: "entry-1",
     };
+    expect(
+      await host.handle({ ...read, publicCard: true, includeSimulation: true }),
+    ).toMatchObject({
+      ok: true,
+      projectCode: serializeCompactProject(galleryProject),
+      simulationCheck: check,
+    });
     const legacy = await host.handle(read);
     expect(legacy).not.toHaveProperty("entry.rights");
     expect(legacy).not.toHaveProperty("simulationCheck");

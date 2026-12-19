@@ -378,11 +378,13 @@ export async function main(argv) {
             cached &&
             publicationRevision !== undefined &&
             wholeEntry(cached, id, publicationRevision, publicSimulation);
-          const rightsOnDisk = valid && JSON.parse(cached).rights;
+          const saved = valid && JSON.parse(cached);
           if (
-            rightsOnDisk &&
+            saved?.rights &&
+            // A parent can disappear or return without changing this entry.
+            !saved.entry.sources?.length &&
             (!tile.rights ||
-              JSON.stringify(tile.rights) === JSON.stringify(rightsOnDisk))
+              JSON.stringify(tile.rights) === JSON.stringify(saved.rights))
           ) {
             skipped++;
           } else {
@@ -409,7 +411,7 @@ export async function main(argv) {
                 file,
                 join(mkdtempSync(join(out, "retired-")), id + ".json"),
               );
-            writeWhole(file, text);
+            if (text !== cached) writeWhole(file, text);
             owned.hashes.set(id, digest(text));
             downloaded++;
           }

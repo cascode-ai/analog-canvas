@@ -6,6 +6,7 @@ import ota from "../apps/editor/src/examples/five-transistor-ota-sky130.icproj.j
 import {
   environment,
   adminOf,
+  makerOf,
   submitOne,
   route,
   ORIGIN,
@@ -46,8 +47,49 @@ async function published(shared: boolean, extra = "", v3 = false) {
       }),
     );
   const { entry } = await (await get("?summary=1")).json();
-  return { get, entry, id };
+  return { get, entry, id, env, source };
 }
+
+it("credits the same drawing repair in Cite and the downloaded CFF", async () => {
+  const { get, id, env, source } = await published(true);
+  const fixer = await makerOf(env);
+  // Ten public contributions qualify another member to repair this drawing.
+  for (let i = 0; i < 10; i++)
+    await submitOne(env, `Contribution ${i}`, { cookie: fixer });
+  const load = source.documents[0]!.instances.find(
+    (i) => i.reference === "CL",
+  )!;
+  load.netlist!.parameters.value = "2p";
+  const update = await route(
+    env,
+    new Request(ORIGIN + "/api/gallery/" + id, {
+      method: "PUT",
+      headers: {
+        Cookie: fixer,
+        Origin: ORIGIN,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        name: "OTA",
+        description: "d",
+        projectText: serializeCompactProject(source),
+      }),
+    }),
+  );
+  expect(update.status).toBe(200);
+  const { entry } = await (await get("?summary=1")).json();
+  const { citation, rights } = await (
+    await get("/revisions/" + entry.revisionId)
+  ).json();
+  expect(citation.text).toContain("owner, maker");
+  const zip = await get("?artifact=zip&revisionId=" + entry.revisionId);
+  expect(zip.status).toBe(200);
+  const files = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+  expect(JSON.parse(strFromU8(files["manifest.json"]!)).rights).toEqual(rights);
+  expect(strFromU8(files["CITATION.cff"]!)).toContain(
+    'authors:\n  - name: "owner"\n  - name: "maker"\n',
+  );
+});
 
 it("downloads one exact public revision with its authored Spec and resolved AC input", async () => {
   const { get, entry, id } = await published(true, "* note:\n");
@@ -75,6 +117,8 @@ it("downloads one exact public revision with its authored Spec and resolved AC i
   }
   expect(read("schematic.svg")).toContain("<svg");
   expect(read("circuit.spice")).toContain("ota_5t");
+  const { netlist } = await (await get("?netlist=spice")).json();
+  expect(read("circuit.spice")).toBe(netlist.text);
 });
 it("keeps private tests out of both downloads even for privileged callers and refuses substitution", async () => {
   const { get, entry } = await published(false);

@@ -280,6 +280,48 @@ it("refreshes old files without revision rights, including whole Projects", asyn
   ).toEqual(["a", "b", "c"]);
 });
 
+it("refreshes source visibility on withdrawal and restore without a child edit", async () => {
+  const child = {
+    ...summary("child", 1),
+    publicationRevision: 2,
+    rights: { mode: "legacy", license: null },
+  };
+  const source = {
+    kind: "branch",
+    entryId: "parent",
+    revisionId: "original",
+    contributor: "Maker",
+  };
+  let visible = true;
+  const { base } = await gallery([child], (url) =>
+    url.pathname === "/api/gallery/child"
+      ? {
+          status: 200,
+          body: {
+            entry: {
+              ...child,
+              sources: [
+                visible ? source : { kind: "branch", unavailable: true },
+              ],
+            },
+            rights: child.rights,
+            projectText: projectOf("child"),
+          },
+        }
+      : null,
+  );
+  const out = outDir();
+  const download = async (dir) => {
+    expect((await run([dir, "--base", base])).code).toBe(0);
+    return JSON.parse(readFileSync(join(dir, "entries", "child.json"), "utf8"));
+  };
+  expect((await download(out)).entry.sources).toEqual([source]);
+  visible = false;
+  expect(await download(out)).toEqual(await download(outDir()));
+  visible = true;
+  expect(await download(out)).toEqual(await download(outDir()));
+});
+
 it("keeps managed downloads only for matching revision and rights", async () => {
   const tile = {
     ...summary("a", 1),
