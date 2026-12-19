@@ -136,7 +136,7 @@ export async function stageProjectFile(
       diagnostics: [{ code: "READ_FAILED", message: errorMessage(error) }],
     };
   }
-  const parsedProject = tryParseProjectWithMetadata(serialized);
+  const parsedProject = tryParseProjectWithMetadata(serialized, "snapshot");
   if (!parsedProject.ok) {
     return {
       status: "rejected",

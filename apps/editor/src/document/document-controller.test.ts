@@ -646,6 +646,34 @@ describe("EditorDocumentController", () => {
       spy.mockRestore();
     }
   });
+  it("shares the frozen Cell with Canvas across rename, undo and redo", () => {
+    const project = hierarchicalProject();
+    project.documents[0]!.instances.push({
+      ...instance("R1"),
+      reference: "R1",
+    });
+    const controller = new EditorDocumentController(project);
+    const original = controller.document;
+    for (const kind of ["set_instance_reference", "undo", "redo"] as const) {
+      const result = controller.transact(
+        [
+          kind === "set_instance_reference"
+            ? { kind, instanceId: "R1", reference: "R2" }
+            : { kind },
+        ],
+        undefined,
+        "canvas",
+      );
+      expect(result.applied).toBe(true);
+      expect(result.document).toBe(controller.document);
+      expect(Object.isFrozen(result.document.instances[0])).toBe(true);
+      expect(result.document.instances[0]!.reference).toBe(
+        kind === "undo" ? "R1" : "R2",
+      );
+      expect(original.instances[0]!.reference).toBe("R1");
+    }
+  });
+
   it("keeps returned transaction documents mutable and detached from committed history", () => {
     const controller = new EditorDocumentController(hierarchicalProject());
     const result = controller.transact([

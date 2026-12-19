@@ -28,6 +28,7 @@ it("keeps the embedded components and authored sources of existing amplifier pro
   for (const path of [
     "netlists/native-ota/source.icproj.json",
     "apps/editor/src/examples/simulation-ota.icproj.json",
+    "apps/editor/src/examples/five-transistor-ota-sky130.icproj.json",
   ]) {
     const original = parseProject(
       readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8"),

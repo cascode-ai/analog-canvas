@@ -202,6 +202,7 @@ export function validateProject(input: unknown): CircuitProject {
 
 export function tryParseProjectWithMetadata(
   serialized: string,
+  ownership: "detached" | "snapshot" = "detached",
 ): ProjectLoadResult {
   let parsed: unknown;
   try {
@@ -306,7 +307,12 @@ export function tryParseProjectWithMetadata(
         isRecord(document.netlist)
       )
         document.netlist.pinOrder = "authored";
-  const validated = tryValidateProject(current);
+  // Stage directly into a model-owned snapshot. Only that exact immutable
+  // object can skip validation on install. Repairs that replace it cannot.
+  const validated =
+    ownership === "snapshot"
+      ? checkedProject(validateProjectSnapshot(current))
+      : tryValidateProject(current);
   if (!validated.ok) return validated;
   // A Var Cap bound to the SKY130 varactor (#1298) could be neither wired nor
   // exported; it opens as an ideal Var Cap. A repair the schema would refuse
