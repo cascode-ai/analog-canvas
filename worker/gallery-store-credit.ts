@@ -10,6 +10,7 @@ import type { GalleryOrigin } from "./gallery-lineage";
 // account (#2658). Only AI seats can take over another seat's work (#1499).
 // A legacy seat without a creation grant has no reliable pre-transfer actor.
 const seats = AI_SEATS.map(({ userId }) => "'" + userId + "'").join(",");
+export const humanProviders = "('email','github','google')";
 const publisher = "json_extract(e.open_circuit,'$.history[0].publisher')";
 // The table stores Project and SVG payloads before the grant ledger. Keep
 // scans on cards and read the local provider by key only for legacy claims.
@@ -20,9 +21,11 @@ const creator = `CASE WHEN json_extract(e.open_circuit,'$.history[0].target')='n
  WHEN ${publisher} IN (${seats}) THEN ${publisher}
  WHEN e.owner_user_id IN (${seats}) AND json_array_length(e.open_circuit,'$.history')>1 THEN NULL
  ELSE e.owner_user_id END
- WHEN e.owner_user_id NOT IN (${seats}) THEN CASE WHEN
+ WHEN e.owner_user_id NOT IN (${seats}) THEN CASE
+ WHEN json_extract(e.open_circuit,'$.legacyCredit.actor') = e.owner_user_id THEN e.owner_user_id
+ WHEN
  (SELECT legacy.submitter_provider FROM gallery_entries legacy WHERE legacy.id=e.id)
- IN ('email','github','google') THEN e.owner_user_id END END`;
+ IN ${humanProviders} THEN e.owner_user_id END END`;
 const origins = `${cardsTable}, json_each(e.open_circuit,'$.sources') s`;
 const source = "json_extract(s.value,'$.entryId')";
 

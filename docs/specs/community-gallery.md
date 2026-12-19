@@ -797,8 +797,10 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   author account privately at creation, independently of the signer. Before
   the first update of an older creation grant, retain its original owner.
   On AI transfers use this account or an unambiguous original seat grant.
-  Earlier human submissions require a recorded provider and owner. Leave unresolved
-  bylines as text. Never join by name. **Reuses** counts public direct pairs
+  For older human submissions, preserve the origin's evidenced account in
+  private `legacyCredit` on the publication ledger. Until reviewed, only the
+  region with the recorded human provider and owner can resolve these works.
+  Leave unresolved bylines as text. Never join by name. **Reuses** counts public direct pairs
   from these works to works attributed to other contributors. Exclude private
   copies, imports without confirmation, opens, downloads, indirect descendants
   and standalone Testbench use.
@@ -808,6 +810,26 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   revisions and resolved reports. Show the latest qualifying record per target.
   Exclude self-review, withdrawals, blind reviews, comments and replies. Use
   recorded editor and reviewer IDs even when the account has no circuits.
+
+### Historical creator credit
+
+- Owner session or Owner token `GET /api/gallery/maintenance/creator-credit`
+  pages this origin's public Community entries by ID (30 per page, pass
+  `next` as `after`). Review IDs, evidence and local revisions privately.
+  Only a human provider with a non-seat owner and no conflicting evidence
+  qualifies. For an inherited work also require the same public parent owner.
+  Creation grants and recorded credits are excluded.
+- After both readers deploy, verified backups and coordinator review, an Owner
+  session may POST same-origin `{id,revision,action:"apply"|"rollback"}` to
+  that origin. Retain each returned revision for rollback. Reject changed
+  targets with 409 and review again. Replaying an applied proposal writes
+  nothing. Rollback requires the unchanged ledger. Replicate the private
+  receipt with the publication. Preserve grants, permissions and verification.
+  Deployment and scheduled maintenance never apply repairs.
+- Older readers accept the existing ledger format but ignore the receipt.
+  Keep repairs paused during a mixed rollout. If reverting to an older
+  reader, reverse repairs first or retain the compatible reader. A later
+  edit invalidates both retry and rollback of that receipt.
 
 ### Directory and Insights
 
