@@ -29,6 +29,7 @@ export function installPortfolios(sql: SqlStorage) {
  END`);
 }
 
+const generatedPrefix = "maker-";
 const reserved =
   /^(admin|administrator|official|analogcanvas|canvas|cascodeai|support|moderator|root|system|staff|owner|team|gallery|api|auth|deleted|anonymous|contributor|aidesigner\d+|gpt6astra|gpt61sol|claudeopus55)$/u;
 function valid(name: string) {
@@ -146,7 +147,7 @@ function identity(sql: SqlStorage, actor: string): Identity | null {
       row.provider === "github" ? row.display_name.toLowerCase() : "";
     username = preferred;
     while (!valid(username) || holder(sql, username) !== undefined)
-      username = "maker-" + crypto.randomUUID().slice(0, 8);
+      username = generatedPrefix + crypto.randomUUID().slice(0, 8);
     sql.exec("INSERT INTO portfolio_names VALUES(?,?)", username, actor);
     sql.exec(
       "INSERT INTO portfolios(actor,username) VALUES(?,?)",
@@ -264,6 +265,51 @@ export function lookupPortfolio(
   if (!Array.isArray(input?.actors) || input.actors.length > portfolioBatchSize)
     return answer({ error: "invalid-request" }, 400);
   if (input.directory) {
+    const query = typeof input.query === "string" ? input.query : "";
+    // Facets describe the entire visible group even when q matches nobody.
+    // Return batch positions for those facets, never names of nonmatches.
+    const eligible = `FROM json_each(?) batch CROSS JOIN users u ON u.id=batch.value
+      LEFT JOIN portfolios ON actor=u.id WHERE COALESCE(visible,1)=1
+      AND NOT EXISTS(SELECT 1 FROM account_deletions WHERE user_id=u.id)`;
+    const actors = input.actors;
+    const candidates = new Set<number>();
+    // SQLite lower() folds ASCII only. For non-ASCII display names,
+    // compare the name alone before loading any other identity fields.
+    const membership = query
+      ? sql
+          .exec<{
+            ai: number;
+            positions: string;
+            matches: string;
+            unicodeNames: string;
+          }>(
+            `SELECT provider='ai' AS ai, json_group_array(batch.key) AS positions,
+       json_group_array(batch.key) FILTER (WHERE instr(username,?) OR instr(lower(display_name),?)
+         OR ((email IS NOT NULL OR instr(display_name,'@')) AND instr('contributor',?))
+         OR (username IS NULL AND instr(?,?))) AS matches,
+       json_group_array(json_array(batch.key,display_name))
+         FILTER (WHERE display_name GLOB '*[^ -~]*') AS unicodeNames
+       ${eligible} GROUP BY provider='ai'`,
+            query,
+            query,
+            query,
+            generatedPrefix,
+            query,
+            JSON.stringify(actors),
+          )
+          .toArray()
+          .map(({ ai, positions, matches, unicodeNames }) => {
+            for (const index of JSON.parse(matches) as number[])
+              candidates.add(index);
+            for (const [index, name] of JSON.parse(unicodeNames) as [
+              number,
+              string,
+            ][])
+              if (name.toLowerCase().includes(query)) candidates.add(index);
+            return { ai: !!ai, positions: JSON.parse(positions) as number[] };
+          })
+      : undefined;
+    if (query && !candidates.size) return answer({ membership, people: [] });
     const people = sql
       .exec<{
         id: string;
@@ -272,22 +318,34 @@ export function lookupPortfolio(
         username: string | null;
         provider: string;
       }>(
-        `
-      SELECT id,display_name,email,username,provider FROM users LEFT JOIN portfolios ON actor=id
-      WHERE id IN (SELECT value FROM json_each(?)) AND COALESCE(visible,1)=1
-      AND NOT EXISTS(SELECT 1 FROM account_deletions WHERE user_id=users.id)`,
-        JSON.stringify(input.actors),
+        `SELECT u.id,display_name,email,username,provider ${eligible}`,
+        JSON.stringify(
+          query ? [...candidates].map((index) => actors[index]) : actors,
+        ),
       )
       .toArray();
     return answer({
+      membership,
       people: people.flatMap((row) => {
+        const name = displayName(row);
+        const match = name.toLowerCase().includes(query);
+        if (
+          !row.username &&
+          !match &&
+          !generatedPrefix.includes(query) &&
+          !(
+            row.provider === "github" &&
+            row.display_name.toLowerCase().includes(query)
+          )
+        )
+          return [];
         const username = row.username ?? identity(sql, row.id)?.username;
-        return username
+        return username && (match || username.includes(query))
           ? [
               {
                 actor: row.id,
                 username,
-                displayName: displayName(row),
+                displayName: name,
                 ai: row.provider === "ai",
               },
             ]

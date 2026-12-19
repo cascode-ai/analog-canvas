@@ -262,13 +262,13 @@ export class GalleryDO {
   private readonly hasVerifiedCache = new GalleryRevisionCache<boolean>(
     wallStatisticsRevision,
   );
-  // Fixes and reviews have no revision of their own, so the contributors'
-  // counts also expire every ten minutes; a new fix or review lags that long.
-  private readonly contributorCountsCache = new GalleryRevisionCache<
-    ReturnType<typeof contributorCountsByActor>
-  >(
+  // Keep only the serialized vectors, never profiles. Allow 50k actors
+  // at ~120 characters each without raising other wall caches' limits.
+  // Additions can lag ten minutes. Withdrawals advance the wall revision.
+  private readonly contributorCountsCache = new GalleryRevisionCache<string>(
     (sql) =>
       wallStatisticsRevision(sql) + ":" + Math.floor(Date.now() / 600_000),
+    6 * 1_048_576,
   );
   /**
    * This start of the object. A restart — a deploy, or a point-in-time
@@ -1041,10 +1041,11 @@ export class GalleryDO {
         return Response.json(technicalCredit(this.sql, String(body.actor)));
       case "contributor-counts": {
         const includeWorks = body.includeWorks === true;
-        return Response.json(
+        return new Response(
           this.contributorCountsCache.read(this.sql, String(includeWorks), () =>
-            contributorCountsByActor(this.sql, includeWorks),
+            JSON.stringify(contributorCountsByActor(this.sql, includeWorks)),
           ),
+          { headers: { "content-type": "application/json" } },
         );
       }
       case "contributor-actors":

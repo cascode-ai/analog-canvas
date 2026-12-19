@@ -33,6 +33,8 @@ it("sends one view per circuit a UTC day from this browser", () => {
   expect(sent[0]?.[1]).toMatchObject({ method: "POST", keepalive: true });
   vi.setSystemTime(Date.parse("2026-12-21T00:01:00Z"));
   recordGalleryView("a", fetchLike);
+  vi.stubGlobal("localStorage", undefined);
+  recordGalleryView("a", fetchLike);
   expect(sent).toHaveLength(3);
 });
 
@@ -50,6 +52,7 @@ it("still counts when the browser keeps no storage, and never throws", () => {
     calls++;
     return Promise.reject(Error("offline"));
   }) as typeof fetch;
-  expect(() => recordGalleryView("a", failing)).not.toThrow();
+  expect(() => recordGalleryView("offline", failing)).not.toThrow();
+  recordGalleryView("offline", failing);
   expect(calls).toBe(1);
 });

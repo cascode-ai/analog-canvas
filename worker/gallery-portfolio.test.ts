@@ -371,6 +371,22 @@ it("ranks visible contributors across pages with handle ties and a separate seat
       key,
     );
   }
+  // Searching must not claim unrelated GitHub handles. A user can still
+  // claim that name explicitly before the unfiltered directory is opened.
+  expect(await read("q=REVIEWER27")).toMatchObject({
+    total: 1,
+    rows: [{ username: "reviewer27" }],
+    metrics: ["circuits", "reviews"],
+    groups: ["people", "ai", "datasets"],
+  });
+  expect(
+    (
+      await route(
+        env,
+        new Request(ORIGIN + "/api/gallery/portfolio/reviewer00"),
+      )
+    ).status,
+  ).toBe(404);
   // No one has reuses or fixes, so neither is a column; every group has someone.
   expect(await read("limit=1")).toMatchObject({
     total: 30,
@@ -411,8 +427,7 @@ it("ranks visible contributors across pages with handle ties and a separate seat
   );
   expect(await read("q=zeta")).toMatchObject({ total: 0, rows: [] });
   expect((await read("")).total).toBe(29);
-  // Each store keeps its counts until the wall changes or ten minutes pass:
-  // fixes and reviews have no revision of their own.
+  // Additions can lag until the next ten-minute boundary.
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     const top = async () => (await read("sort=reviews")).rows[0];
@@ -424,9 +439,43 @@ it("ranks visible contributors across pages with handle ties and a separate seat
     expect(await top()).toMatchObject({ reviews: 1 });
     vi.setSystemTime(Date.now() + 600_000);
     expect(await top()).toMatchObject({ username: "reviewer00", reviews: 2 });
+    // A withdrawn replica supersedes the active pass in the same round.
+    env.gallerySql.exec(
+      "INSERT INTO entry_reviews(id,entry_id,preview_revision,reviewer_id,reviewer_name,verdict,created_at,visibility,inactive) VALUES('replica',?,'v1','reviewer00','reviewer00','pass',datetime(),'public',1)",
+      second,
+    );
+    expect(await top()).toMatchObject({ username: "reviewer00", reviews: 1 });
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("keeps the latest report when more than a page refer to one target", async () => {
+  const env = environment();
+  const cookie = await makerOf(env);
+  const source = await submitOne(env, "Review target", { cookie });
+  const older = await submitOne(env, "Another target", { cookie });
+  env.authSql.exec(
+    "INSERT INTO users(id,provider,provider_id,display_name,created_at) VALUES('critic','github','critic','critic',datetime())",
+  );
+  for (let i = 0; i < 102; i++) {
+    const key = String(i).padStart(3, "0");
+    env.gallerySql.exec(
+      "INSERT INTO entry_reviews(id,entry_id,preview_revision,reviewer_id,reviewer_name,verdict,created_at,visibility) VALUES(?,?,'v1','critic','critic','issue',?,'public')",
+      key,
+      i === 0 ? older : source,
+      key,
+    );
+  }
+  await route(env, new Request(ORIGIN + "/api/gallery/contributors?q=critic"));
+  const response = await route(
+    env,
+    new Request(ORIGIN + "/api/gallery/portfolio/critic?records=1"),
+  );
+  expect((await response.json()).reviews).toMatchObject([
+    { id: source, recordId: "101" },
+    { id: older, recordId: "000" },
+  ]);
 });
 
 it("shows a review-only profile and recorded fixes without counting comments, blind rows or repeated reviews", async () => {
@@ -478,6 +527,16 @@ it("shows a review-only profile and recorded fixes without counting comments, bl
     author: "maker",
     at: expect.any(String),
   });
+  const reviewCount = async () =>
+    (
+      await (
+        await route(
+          env,
+          new Request(ORIGIN + "/api/gallery/contributors?q=" + username),
+        )
+      ).json()
+    ).rows;
+  expect(await reviewCount()).toMatchObject([{ reviews: 1 }]);
   const withdraw = await route(
     env,
     new Request(url + "/reviews/" + issue.recordId, {
@@ -488,6 +547,7 @@ it("shows a review-only profile and recorded fixes without counting comments, bl
   );
   expect(withdraw.status).toBe(200);
   expect((await read()).reviews).toEqual([]);
+  expect(await reviewCount()).toEqual([]);
   const fixed = await route(
     env,
     new Request(url, {

@@ -371,7 +371,7 @@ export function portfolioWorks(
       `WITH originals AS (
  SELECT e.id,e.name ${authored})
  SELECT e.id,e.name,${byline} AS author,e.created_at AS at,o.id AS sourceId,o.name AS sourceName,MIN(json_extract(s.value,'$.revisionId')) AS revision
- ${reusePairs()} ORDER BY e.created_at DESC,e.id,o.id`,
+ ${reusePairs()} ORDER BY e.created_at DESC,e.id,o.id LIMIT ${profileRecordsShown}`,
       actor,
       actor,
       actor,
@@ -379,7 +379,7 @@ export function portfolioWorks(
     .toArray();
   return {
     circuits,
-    reuses: reuses.slice(0, profileRecordsShown).map(publicWork),
+    reuses: reuses.map(publicWork),
   };
 }
 function publicWork<T extends { author: string }>(row: T) {
@@ -392,33 +392,35 @@ type RecordTarget = {
   recordId: string;
   at: string;
 };
-// The latest qualifying record per circuit, newest first, as the counts do.
-function latestPerCircuit<T extends { id: string; author: string }>(rows: T[]) {
-  const seen = new Set<string>();
-  return rows
-    .filter((row) => !seen.has(row.id) && seen.add(row.id))
-    .slice(0, profileRecordsShown)
-    .map(publicWork);
+// Rank narrow keys before loading notes. Limiting raw rows first would
+// let repeated reports on one drawing crowd other drawings off the page.
+function latestTargets(source: string, record: "f" | "r") {
+  const direction = record === "f" ? "DESC" : "ASC";
+  return `WITH ranked AS (
+    SELECT e.id,${record}.id AS recordId,${record}.created_at AS at,
+      ROW_NUMBER() OVER (PARTITION BY e.id ORDER BY ${record}.created_at DESC,${record}.id ${direction}) AS position
+    ${source}
+  ), latest AS (
+    SELECT id,recordId,at FROM ranked WHERE position=1
+    ORDER BY at DESC,recordId ${direction} LIMIT ${profileRecordsShown}
+  ) SELECT e.id,e.name,${byline} AS author,l.recordId,l.at
+    ${record === "r" ? ",r.verdict AS kind,r.note" : ""}
+    FROM latest l CROSS JOIN ${cardsTable} ON e.id=l.id
+    ${record === "r" ? "CROSS JOIN entry_reviews r ON r.id=l.recordId" : ""}
+    ORDER BY l.at DESC,l.recordId ${direction}`;
 }
 export function technicalCredit(sql: SqlStorage, actor: string) {
   const fixes = sql
-    .exec<RecordTarget>(
-      `SELECT e.id,e.name,${byline} AS author,f.id AS recordId,f.created_at AS at
- ${eligibleFixes()} ORDER BY f.created_at DESC,f.id DESC`,
-      actor,
-      actor,
-    )
+    .exec<RecordTarget>(latestTargets(eligibleFixes(), "f"), actor, actor)
     .toArray();
   const reviews = sql
     .exec<RecordTarget & { kind: string }>(
-      `SELECT e.id,e.name,${byline} AS author,r.id AS recordId,r.created_at AS at,
- r.verdict AS kind,r.note ${eligibleReviews}
- ORDER BY r.created_at DESC,r.id`,
+      latestTargets(eligibleReviews, "r"),
       actor,
       actor,
     )
     .toArray();
-  return { fixes: latestPerCircuit(fixes), reviews: latestPerCircuit(reviews) };
+  return { fixes: fixes.map(publicWork), reviews: reviews.map(publicWork) };
 }
 // A count row can describe an owner with only transferred or unresolved
 // work. A profile action needs at least one unambiguous public authorship.
