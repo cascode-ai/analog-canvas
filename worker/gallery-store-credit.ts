@@ -11,15 +11,19 @@ import type { GalleryOrigin } from "./gallery-lineage";
 // A legacy seat without a creation grant has no reliable pre-transfer actor.
 const seats = AI_SEATS.map(({ userId }) => "'" + userId + "'").join(",");
 const publisher = "json_extract(e.open_circuit,'$.history[0].publisher')";
+// The table stores Project and SVG payloads before the grant ledger. Keep
+// scans on cards and read the local provider by key only for legacy claims.
+const cardsTable = "gallery_entries e INDEXED BY idx_gallery_entries_card";
 const creator = `CASE WHEN json_extract(e.open_circuit,'$.history[0].target')='new'
  THEN CASE WHEN json_type(e.open_circuit,'$.originalActor') IS NOT NULL
  THEN json_extract(e.open_circuit,'$.originalActor')
  WHEN ${publisher} IN (${seats}) THEN ${publisher}
  WHEN e.owner_user_id IN (${seats}) AND json_array_length(e.open_circuit,'$.history')>1 THEN NULL
  ELSE e.owner_user_id END
- WHEN e.submitter_provider IN ('email','github','google') AND e.owner_user_id NOT IN
- (${seats}) THEN e.owner_user_id END`;
-const origins = `gallery_entries e, json_each(e.open_circuit,'$.sources') s`;
+ WHEN e.owner_user_id NOT IN (${seats}) THEN CASE WHEN
+ (SELECT legacy.submitter_provider FROM gallery_entries legacy WHERE legacy.id=e.id)
+ IN ('email','github','google') THEN e.owner_user_id END END`;
+const origins = `${cardsTable}, json_each(e.open_circuit,'$.sources') s`;
 const source = "json_extract(s.value,'$.entryId')";
 
 export function reuseCounts(
@@ -34,7 +38,7 @@ export function reuseCounts(
       sql
         .exec<{ src: string; n: number }>(
           `SELECT ${source} AS src, COUNT(DISTINCT e.id) AS n
- FROM gallery_entries e INDEXED BY idx_gallery_entries_card, json_each(e.open_circuit,'$.sources') s
+ FROM ${origins}
  WHERE e.status='public' GROUP BY src`,
         )
         .toArray()
@@ -61,7 +65,7 @@ export function cardCredits(sql: SqlStorage, ids: string[]) {
   const input = JSON.stringify(ids);
   const cards = sql
     .exec<Work>(
-      `SELECT ${work} FROM gallery_entries e WHERE e.status='public'
+      `SELECT ${work} FROM ${cardsTable} WHERE e.status='public'
  AND e.id IN (SELECT value FROM json_each(?))`,
       input,
     )
@@ -74,7 +78,7 @@ function fixerCredits(sql: SqlStorage, ids: string[]) {
   const fixes = sql
     .exec<Fixer>(
       `SELECT e.id,f.editor_id AS actor,f.editor_name AS author
- FROM entry_fixes f JOIN gallery_entries e ON e.id=f.entry_id WHERE e.status='public'
+ FROM entry_fixes f JOIN ${cardsTable} ON e.id=f.entry_id WHERE e.status='public'
  AND f.kind='edit' AND e.id IN (SELECT value FROM json_each(?)) ORDER BY f.created_at,f.id`,
       JSON.stringify(ids),
     )
@@ -126,7 +130,7 @@ json_extract(s.value,'$.contributor') AS contributor`;
 export function circuitTree(sql: SqlStorage, id: string) {
   const current = sql
     .exec<Work & { sources: string | null }>(
-      `SELECT ${work},json_extract(e.open_circuit,'$.sources') AS sources FROM gallery_entries e
+      `SELECT ${work},json_extract(e.open_circuit,'$.sources') AS sources FROM ${cardsTable}
  WHERE e.id=? AND e.status='public'`,
       id,
     )
@@ -135,7 +139,7 @@ export function circuitTree(sql: SqlStorage, id: string) {
   const { sources, ...card } = current;
   const up = sql
     .exec<Edge>(
-      `SELECT ${work},${edge} FROM json_each(?) s JOIN gallery_entries e
+      `SELECT ${work},${edge} FROM json_each(?) s CROSS JOIN ${cardsTable}
  ON e.id=${source} WHERE e.status='public' ORDER BY s.key`,
       sources,
     )
@@ -161,13 +165,16 @@ export function circuitTree(sql: SqlStorage, id: string) {
 }
 
 const other = `e.status='public' AND COALESCE((${creator}),e.owner_user_id) IS NOT ?`;
-const authored = `FROM gallery_entries e
- WHERE e.status='public' AND (${creator})=?`;
-const reusePairs = `FROM ${origins} JOIN originals o ON o.id=${source}
- WHERE e.status='public' AND (${creator})<>? GROUP BY e.id,o.id`;
-const eligibleFixes = `FROM entry_fixes f JOIN gallery_entries e ON f.entry_id=e.id
+const authored = `FROM ${cardsTable}
+ WHERE e.status='public' AND (e.owner_user_id=? OR json_extract(e.open_circuit,'$.history[0].target')='new')
+ AND (${creator})=?`;
+// Expand confirmed sources before looking up each original by id. Joining
+// the two public sets first multiplies the cost by the author's catalog.
+const reusePairs = `FROM ${origins} CROSS JOIN originals o ON o.id=${source}
+ WHERE e.status='public' AND json_array_length(e.open_circuit,'$.sources')>0 AND (${creator})<>? GROUP BY e.id,o.id`;
+const eligibleFixes = `FROM entry_fixes f CROSS JOIN ${cardsTable} ON f.entry_id=e.id
  WHERE f.editor_id=? AND f.kind='edit' AND ${other}`;
-const eligibleReviews = `FROM ${activeReviews} r JOIN gallery_entries e ON r.entry_id=e.id
+const eligibleReviews = `FROM ${activeReviews} r CROSS JOIN ${cardsTable} ON r.entry_id=e.id
  WHERE r.reviewer_id=? AND r.visibility='public' AND r.verdict IN ('issue','pass') AND ${other}`;
 
 // Keep review notes, revision histories and individual targets inside
@@ -180,11 +187,14 @@ export function previewCounts(
   const count = (query: string, ...params: string[]) =>
     sql.exec<{ n: number }>(query, ...params).one().n;
   return {
-    circuits: includeWorks ? count(`SELECT COUNT(*) n ${authored}`, actor) : 0,
+    circuits: includeWorks
+      ? count(`SELECT COUNT(*) n ${authored}`, actor, actor)
+      : 0,
     reuses: includeWorks
       ? count(
           `WITH originals AS (SELECT e.id ${authored})
     SELECT COUNT(*) n FROM (SELECT 1 ${reusePairs})`,
+          actor,
           actor,
           actor,
         )
@@ -204,6 +214,7 @@ export function portfolioWorks(sql: SqlStorage, actor: string) {
       `SELECT ${work},e.owner_user_id=? AS owned ${authored} ORDER BY e.created_at DESC,e.id`,
       actor,
       actor,
+      actor,
     )
     .toArray();
   const reuses = sql
@@ -215,9 +226,10 @@ export function portfolioWorks(sql: SqlStorage, actor: string) {
       revision: string;
     }>(
       `WITH originals AS (
- SELECT e.id,e.name FROM gallery_entries e WHERE e.status='public' AND (${creator})=?)
+ SELECT e.id,e.name ${authored})
  SELECT e.id,e.name,o.id AS sourceId,o.name AS sourceName,MIN(json_extract(s.value,'$.revisionId')) AS revision
  ${reusePairs} ORDER BY e.created_at DESC,e.id,o.id`,
+      actor,
       actor,
       actor,
     )
@@ -255,7 +267,7 @@ export function technicalCredit(sql: SqlStorage, actor: string) {
 export function contributorActors(sql: SqlStorage, ids: string[]) {
   return sql
     .exec<{ id: string }>(
-      `SELECT DISTINCT e.owner_user_id AS id FROM gallery_entries e
+      `SELECT DISTINCT e.owner_user_id AS id FROM ${cardsTable}
  WHERE e.status='public' AND e.owner_user_id IN (SELECT value FROM json_each(?))
  AND e.owner_user_id=(${creator})`,
       JSON.stringify(ids),
@@ -266,7 +278,7 @@ export function contributorActors(sql: SqlStorage, ids: string[]) {
 export function ownedWorks(sql: SqlStorage, actor: string) {
   return sql
     .exec<{ id: string }>(
-      `SELECT e.id FROM gallery_entries e WHERE e.status='public'
+      `SELECT e.id FROM ${cardsTable} WHERE e.status='public'
  AND e.owner_user_id=? AND (${creator})=?`,
       actor,
       actor,
