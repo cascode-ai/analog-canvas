@@ -158,8 +158,9 @@ restrictive CSP.
   actions on the second row under its menus. Labels give way before controls.
   Report bug keeps its words at half a screen and wider unless a Sign in or
   switch-back button needs the room.
-- Gallery **Share to Gallery** offers contribution routes. Gallery Agent offers public
-  search examples and setup links. Neither grants access or publishes.
+- Gallery **Share to Gallery** offers contribution routes. Gallery **Agent** copies the
+  [start message](web-agent-session.md#pairing) with an editable public search
+  task. Neither grants access or publishes.
 - Editor **Share to Gallery** opens the publication dialog. **Publish to Gallery** and
   **Update in Gallery** confirm the Open Circuit action above. Preserve the
   separate correction flows. A public entry need not appear in Verified.

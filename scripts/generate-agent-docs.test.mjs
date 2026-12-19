@@ -240,6 +240,17 @@ test("update template carries only the origin and manifest URL (#2812)", async (
   copy.templates.update = registry.templates.connect;
   await assert.rejects(compile(copy), /Invalid update placeholders/);
 });
+test("start message carries no Claim and has its own module", async () => {
+  const output = await compile(registry);
+  const start = output.get("apps/editor/src/agent/start-guidance.generated.ts");
+  assert.ok(start.includes("renderAgentStartMessage"));
+  assert.ok(start.includes("open_canvas"));
+  assert.ok(!/claimCode|Claim:|\{\{claim\}\}/u.test(start));
+  // The connection template names the claim and Kit: not allowed here.
+  const copy = structuredClone(registry);
+  copy.templates.start = registry.templates.connect;
+  await assert.rejects(compile(copy), /Invalid start placeholders/);
+});
 test("every declared Kit destination and resource is emitted; no phantom fallback", async () => {
   const output = await compile(registry);
   assert.ok(

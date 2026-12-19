@@ -2974,6 +2974,34 @@ div.gallery-contributor-status {
 .gallery-agent svg {
   fill: none;
 }
+.gallery-agent-panel p {
+  margin: 4px 0 8px;
+}
+.gallery-agent-panel textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-sm);
+  background: var(--icm-surface);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.gallery-agent-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gallery-agent-actions [role="status"] {
+  color: var(--icm-text-muted);
+  font-size: var(--icm-font-sm);
+}
+.gallery-actions .gallery-agent-actions a {
+  margin-left: auto;
+}
 
 .gallery-actions .product-panel {
   padding: 14px;

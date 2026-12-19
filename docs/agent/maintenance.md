@@ -40,8 +40,9 @@ policy text and long workflows go in a reference it links.
 
 The browser connection template accepts only origin, serialized claim,
 manifest URL and Kit URL placeholders; the update template only origin and
-manifest URL. Both are replaced in one callback pass, never evaluated. Never
-add tokens, private Project data, machine paths or example live claims.
+manifest URL; the start template only origin, manifest URL and the person's
+task. Each is replaced in one callback pass, never evaluated. Never add
+tokens, private Project data, machine paths or example live claims.
 
 Remove old files rather than keep compatibility copies, but keep existing
 public resource URIs and Kit entry paths valid (alias registry entries may
