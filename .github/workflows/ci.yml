@@ -197,7 +197,7 @@ jobs:
       - run: node scripts/pdk-sync.mjs
       - name: Unit and integration tests (full shards)
         if: needs.changes.outputs.unit_mode == 'full'
-        run: pnpm ci:unit --shard=${{ matrix.shard }}
+        run: node scripts/run-unit-shard.mjs --shard=${{ matrix.shard }}
       - name: Unit and integration tests (affected)
         if: needs.changes.outputs.unit_mode == 'affected'
         env:
