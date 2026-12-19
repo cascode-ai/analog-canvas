@@ -20,9 +20,20 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
+// Storage can be blocked or full. Keep the same UTC boundary within
+// this page without sending or storing a reader identifier.
+let seenDay = "";
+const seenIds = new Set<string>();
+
 /** Whether this browser already counted `id` today; marks it if not. */
 function firstViewToday(id: string): boolean {
   const day = today();
+  if (day !== seenDay) {
+    seenIds.clear();
+    seenDay = day;
+  }
+  if (seenIds.has(id)) return false;
+  seenIds.add(id);
   try {
     const kept = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "null") as {
       day?: unknown;
@@ -35,7 +46,7 @@ function firstViewToday(id: string): boolean {
     if (ids.includes(id)) return false;
     localStorage.setItem(SEEN_KEY, JSON.stringify({ day, ids: [...ids, id] }));
   } catch {
-    // Without storage every open of this page counts, as a fresh browser would.
+    // The page-local set still prevents repeats.
   }
   return true;
 }

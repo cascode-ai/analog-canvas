@@ -226,13 +226,32 @@ export async function directoryResponse(
         row.reviews += counts.reviews;
       }
     }
+  const groups = new Set<boolean>();
+  const metrics = new Set<string>(["circuits"]);
+  function include(actor: string, ai: boolean) {
+    groups.add(ai);
+    const counts = totals.get(actor);
+    if (counts && ai === (group === "ai"))
+      for (const key of creditMetrics) if (counts[key] > 0) metrics.add(key);
+  }
   const people = (
     await Promise.all(
-      [...actorBatches([...totals.keys()])].map((actors) =>
-        lookup<{ people: Contributor[] }>(env, { directory: true, actors }),
-      ),
+      [...actorBatches([...totals.keys()])].map(async (actors) => {
+        const batch = await lookup<{
+          people: Contributor[];
+          membership?: { ai: boolean; positions: number[] }[];
+        }>(env, { directory: true, actors, query });
+        if (batch.membership) {
+          for (const { ai, positions } of batch.membership)
+            for (const position of positions) include(actors[position]!, ai);
+        } else {
+          // Unfiltered reads and older account authorities return all names.
+          for (const person of batch.people) include(person.actor, person.ai);
+        }
+        return batch.people;
+      }),
     )
-  ).flatMap((batch) => batch.people);
+  ).flat();
   const members = people.flatMap(({ actor, username, displayName, ai }) => {
     const counts = totals.get(actor);
     return counts && ai === (group === "ai")
@@ -248,13 +267,11 @@ export async function directoryResponse(
     (r) => r[metric],
     (r) => r.username,
     {
-      metrics: creditMetrics.filter(
-        (key) => key === "circuits" || members.some((row) => row[key] > 0),
-      ),
+      metrics: creditMetrics.filter((key) => metrics.has(key)),
       groups: directoryGroups.filter((key) =>
         key === "datasets"
           ? storesOfWall.some((store) => store.source)
-          : people.some((person) => person.ai === (key === "ai")),
+          : groups.has(key === "ai"),
       ),
     },
   );

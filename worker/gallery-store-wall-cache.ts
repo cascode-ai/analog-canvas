@@ -25,6 +25,22 @@ export function installWallRevisions(sql: SqlStorage): void {
     id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL
   )`);
   sql.exec("INSERT OR IGNORE INTO gallery_wall_revision VALUES (1,0)");
+  // Losing public credit must evict a cached directory immediately, even
+  // when the circuit itself has not changed. Mirror technicalReview and
+  // activeReviews: a withdrawn replica suppresses other same-round passes.
+  sql.exec(`CREATE TRIGGER IF NOT EXISTS credit_withdrawn_pass
+    AFTER INSERT ON entry_reviews
+    WHEN NEW.visibility='public' AND NEW.verdict='pass' AND NEW.inactive=1
+    BEGIN UPDATE gallery_wall_revision SET revision=revision+1 WHERE id=1; END`);
+  for (const event of [
+    "DELETE",
+    "UPDATE OF inactive,visibility,verdict,reviewer_id,entry_id",
+  ]) {
+    sql.exec(`CREATE TRIGGER IF NOT EXISTS credit_review_${event.split(" ")[0]}
+      AFTER ${event} ON entry_reviews
+      WHEN OLD.visibility='public' AND OLD.verdict IN ('issue','pass') AND OLD.inactive=0
+      BEGIN UPDATE gallery_wall_revision SET revision=revision+1 WHERE id=1; END`);
+  }
   const update = sql
     .exec<{ sql: string }>(
       "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='wall_gallery_entries_UPDATE'",
@@ -128,6 +144,7 @@ export class GalleryRevisionCache<T> {
 
   constructor(
     private readonly revisionOf: (sql: SqlStorage) => number | string,
+    private readonly budget = 1_048_576,
   ) {}
 
   read(sql: SqlStorage, key: string, calculate: () => T): T {
@@ -145,9 +162,11 @@ export class GalleryRevisionCache<T> {
       return known.value;
     }
     const value = calculate();
-    const characters = key.length + JSON.stringify(value).length;
+    const characters =
+      key.length +
+      (typeof value === "string" ? value.length : JSON.stringify(value).length);
     // Bound both arbitrary filter combinations and unusually large aggregates.
-    const budget = 1_048_576;
+    const { budget } = this;
     if (characters > budget) return value;
     while (this.values.size >= 128 || this.characters + characters > budget) {
       const oldest = this.values.keys().next().value!;
