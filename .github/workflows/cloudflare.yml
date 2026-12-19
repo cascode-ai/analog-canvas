@@ -155,6 +155,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Verify the pinned MCP release before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/verify-agent-manifest.mjs --asset-only
       - name: Require compatible live Project readers
         run: node scripts/project-format-rollout.mjs
@@ -209,6 +211,7 @@ jobs:
         id: verify
         env:
           CANDIDATE_DIR: ${{ runner.temp }}/analog-canvas-candidate
+          GH_TOKEN: ${{ github.token }}
         run: |
           curl --fail --silent --show-error \
             --retry 5 --retry-delay 2 --retry-all-errors \

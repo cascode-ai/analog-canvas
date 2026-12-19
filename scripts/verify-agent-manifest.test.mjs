@@ -567,3 +567,106 @@ it("stages only interfaces bound to published evidence and usable by the site", 
     interfaces.interfaces[name].writes = saved;
   }
 });
+
+it("authenticates only api.github.com requests when GH_TOKEN or GITHUB_TOKEN is set", async () => {
+  const prevGh = process.env.GH_TOKEN;
+  const prevGithub = process.env.GITHUB_TOKEN;
+  const interfaces = JSON.parse(
+    readFileSync("apps/mcp-server/interfaces.json"),
+  );
+  const sha = (value) =>
+    createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const policy = structuredClone(distribution);
+  const record = {
+    version: VERSION,
+    interfaces,
+    assets: {
+      [policy.release.asset]: DIGEST,
+      "interfaces.json": sha(interfaces),
+      "analog-canvas-headless-0.15.7.mjs": sha("engine"),
+      "golden.json": sha("golden"),
+    },
+  };
+  policy.release.evidenceSha256 = sha(record);
+  const target = "c".repeat(40);
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    const href = String(url);
+    seen.push({ href, auth: new Headers(init?.headers).get("authorization") });
+    if (href === PINNED_URL)
+      return new Response("gateway timeout", { status: 504 });
+    if (href.includes("/git/ref/"))
+      return Response.json({ object: { type: "commit", sha: target } });
+    if (href.includes("/contents/"))
+      return Response.json({
+        content: Buffer.from(JSON.stringify(policy)).toString("base64"),
+      });
+    if (href.includes("/releases/tags/")) {
+      const assets = Object.entries({
+        ...record.assets,
+        "mcp-candidate.json": sha(record),
+      }).map(([name, value], index) => ({
+        id: index + 1,
+        name,
+        digest: "sha256:" + value,
+        state: "uploaded",
+      }));
+      return Response.json({
+        tag_name: policy.release.tag,
+        target_commitish: target,
+        draft: false,
+        prerelease: false,
+        assets,
+      });
+    }
+    if (href.includes("/releases/assets/")) return new Response("asset-bytes");
+    return Response.json(
+      href.endsWith("/interfaces.json") ? interfaces : record,
+    );
+  };
+
+  try {
+    delete process.env.GH_TOKEN;
+    delete process.env.GITHUB_TOKEN;
+    await releaseInterfaces(policy, fetchImpl);
+    expect(seen.length).toBeGreaterThanOrEqual(4);
+    expect(seen.every((entry) => entry.auth === null)).toBe(true);
+
+    seen.length = 0;
+    process.env.GH_TOKEN = "gh-test-token";
+    process.env.GITHUB_TOKEN = "ignored-fallback-token";
+    await releaseInterfaces(policy, fetchImpl);
+    await verifyMcpAsset({ distribution: policy, fetchImpl, retryDelayMs: 0 });
+    const apiCalls = seen.filter((entry) =>
+      entry.href.startsWith("https://api.github.com/"),
+    );
+    const nonApiCalls = seen.filter(
+      (entry) => !entry.href.startsWith("https://api.github.com/"),
+    );
+    expect(apiCalls.length).toBeGreaterThanOrEqual(5);
+    expect(nonApiCalls.length).toBeGreaterThanOrEqual(2);
+    expect(
+      apiCalls.every((entry) => entry.auth === "Bearer gh-test-token"),
+    ).toBe(true);
+    expect(nonApiCalls.every((entry) => entry.auth === null)).toBe(true);
+
+    seen.length = 0;
+    process.env.GH_TOKEN = "   ";
+    process.env.GITHUB_TOKEN = "github-fallback-token";
+    await releaseInterfaces(policy, fetchImpl);
+    const fallbackApiCalls = seen.filter((entry) =>
+      entry.href.startsWith("https://api.github.com/"),
+    );
+    expect(fallbackApiCalls.length).toBeGreaterThanOrEqual(3);
+    expect(
+      fallbackApiCalls.every(
+        (entry) => entry.auth === "Bearer github-fallback-token",
+      ),
+    ).toBe(true);
+  } finally {
+    if (prevGh === undefined) delete process.env.GH_TOKEN;
+    else process.env.GH_TOKEN = prevGh;
+    if (prevGithub === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = prevGithub;
+  }
+});

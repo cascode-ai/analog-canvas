@@ -13,6 +13,10 @@ import { describe, expect, it } from "vitest";
  * matters.
  */
 const workflow = readFileSync(".github/workflows/cloudflare.yml", "utf8");
+const candidateAction = readFileSync(
+  ".github/actions/build-deployment-candidate/action.yml",
+  "utf8",
+);
 const retirementWorkflow = readFileSync(
   ".github/workflows/retire-preview.yml",
   "utf8",
@@ -75,9 +79,34 @@ describe("Cloudflare deploy workflow", () => {
     expect(precheck).toContain(
       "node scripts/verify-agent-manifest.mjs --asset-only",
     );
+    expect(precheck).toContain("GH_TOKEN: ${{ github.token }}");
     expect(workflow.indexOf(precheck)).toBeLessThan(
       workflow.indexOf("- name: Deploy the verified candidate"),
     );
+  });
+
+  it("passes GH_TOKEN only to the GitHub API verification and regional-release steps", () => {
+    const verify = step("Verify production deployment");
+    expect(verify).toContain("GH_TOKEN: ${{ github.token }}");
+    expect(workflow.match(/\b(?:GH_TOKEN|GITHUB_TOKEN)\b/gu)).toHaveLength(2);
+    const installStart = candidateAction.indexOf(
+      "- name: Install dependencies",
+    );
+    const regionalStart = candidateAction.indexOf(
+      "- name: Add the regional release",
+    );
+    const packageStart = candidateAction.indexOf(
+      "- name: Package the candidate",
+    );
+    expect(installStart).toBeGreaterThan(-1);
+    expect(regionalStart).toBeGreaterThan(installStart);
+    expect(packageStart).toBeGreaterThan(regionalStart);
+    expect(candidateAction.slice(regionalStart, packageStart)).toContain(
+      "GH_TOKEN: ${{ github.token }}",
+    );
+    expect(
+      candidateAction.match(/\b(?:GH_TOKEN|GITHUB_TOKEN)\b/gu),
+    ).toHaveLength(1);
   });
 
   it("requires a missing hashed asset to answer 404", () => {
