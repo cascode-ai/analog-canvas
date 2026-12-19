@@ -172,9 +172,6 @@ function GalleryWallView({
 }: GalleryFeedProps) {
   const { filters, setFilters, updateFilters, serverSearch } =
     useGalleryFilters();
-  const discord = useGalleryDiscord(
-    filters.view === "gallery" ? discordInvite : null,
-  );
   const {
     view,
     tier: tierFilter,
@@ -557,6 +554,11 @@ function GalleryWallView({
   }
   const counts = countsSettled ? liveCounts : heldCountsRef.current;
   const countsHeld = !countsSettled && counts !== null;
+  // The question judges its room once the count beside it has its width.
+  const discord = useGalleryDiscord(
+    view === "gallery" ? discordInvite : null,
+    countsSettled,
+  );
   const totalVerified =
     state.filterCounts?.totalVerified ??
     counts?.quickCounts.totalVerified ??

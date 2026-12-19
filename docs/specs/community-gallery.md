@@ -153,11 +153,13 @@ restrictive CSP.
 
 - With an invite code in the `canvas-discord-invite` meta tag, the Web header
   shows Discord alongside GitHub and the issue and email report links.
-- On the first eligible visit per browser with an invite, a desktop with
-  room between the tabs and order controls also shows a dismissible question.
-  It scrolls away with the tabs. Its link and the header link open the same
-  invite in a new tab. Phones, return visits and browsers without usable
-  local storage get only the header link.
+- With an invite, a desktop browser's first visit on which a dismissible
+  question fits between the tabs and order controls also shows it, without its
+  quote when the room is short. It is judged once, when the wall's counts are
+  in and its tab is shown; a visit with no room for it then leaves the question
+  for a later visit. It scrolls away with the tabs. Its link and the header
+  link open the same invite in a new tab. Phones, visits after it was shown and
+  browsers without usable local storage get only the header link.
 
 ### List
 
