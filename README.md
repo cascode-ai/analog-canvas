@@ -5,7 +5,7 @@ gallery for analog design, where people and AI Agents work on the same circuit.
 
 [Browse the Gallery](https://analog-canvas.tokenzhang.com/) ·
 [Open the editor](https://analog-canvas.tokenzhang.com/editor) ·
-[Download the Windows preview](https://github.com/cascode-ai/analog-canvas/releases/tag/desktop-preview-fac7d7612a2b-15) ·
+[Download the Windows preview](https://github.com/cascode-ai/analog-canvas/releases/download/desktop-preview-9f325996e025-18/analog-canvas-desktop-windows-x64-9f325996e025.zip) ·
 [Documentation](docs/README.md) · [Contributing](#contributing) · [Cite](#citation)
 
 ## Goals
