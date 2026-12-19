@@ -15,6 +15,7 @@ export function installPortfolios(sql: SqlStorage) {
     .toArray();
   for (const [name, value] of [
     ["visible", 1],
+    ["traffic", 1],
     ["shared", 0],
     ["version", 0],
   ] as const)
@@ -62,7 +63,7 @@ function detailsOf(input: Record<string, unknown>) {
   if (
     Object.keys(input).some(
       (k) =>
-        !["username", "visible", "version", "account"].includes(k) &&
+        !["username", "visible", "traffic", "version", "account"].includes(k) &&
         !Object.hasOwn(limits, k),
     )
   )
@@ -90,6 +91,8 @@ export type Identity = {
   username: string;
   displayName: string;
   visible: boolean;
+  traffic: boolean;
+  human: boolean;
   firstShare: boolean;
   version: number;
   pins: string[];
@@ -104,6 +107,17 @@ function holder(sql: SqlStorage, name: string) {
     .toArray()[0]?.actor;
 }
 
+function displayName(row: { display_name: string; email: string | null }) {
+  return row.display_name.includes("@") ||
+    row.email
+      ?.split("@")[0]
+      ?.trim()
+      .slice(0, AUTH_DISPLAY_NAME_MAX)
+      .toLowerCase() === row.display_name.toLowerCase()
+    ? "Contributor"
+    : row.display_name;
+}
+
 // Called synchronously on the account authority, inside one storage transaction.
 function identity(sql: SqlStorage, actor: string): Identity | null {
   const row = sql
@@ -114,11 +128,12 @@ function identity(sql: SqlStorage, actor: string): Identity | null {
       username: string | null;
       details: string | null;
       visible: number | null;
+      traffic: number | null;
       shared: number | null;
       version: number | null;
       pins: string | null;
     }>(
-      `SELECT display_name,email,provider,username,details,pins,visible,shared,version FROM users LEFT JOIN portfolios ON actor=id
+      `SELECT display_name,email,provider,username,details,pins,visible,traffic,shared,version FROM users LEFT JOIN portfolios ON actor=id
  WHERE id=? AND NOT EXISTS(SELECT 1 FROM account_deletions WHERE user_id=users.id)`,
       actor,
     )
@@ -142,17 +157,12 @@ function identity(sql: SqlStorage, actor: string): Identity | null {
   return {
     actor,
     username,
-    displayName:
-      row.display_name.includes("@") ||
-      row.email
-        ?.split("@")[0]
-        ?.trim()
-        .slice(0, AUTH_DISPLAY_NAME_MAX)
-        .toLowerCase() === row.display_name.toLowerCase()
-        ? "Contributor"
-        : row.display_name,
+    displayName: displayName(row),
     details: JSON.parse(row.details ?? "{}"),
     visible: row.visible !== 0,
+    human: row.provider !== "ai",
+    traffic:
+      row.provider !== "ai" && (row.username === null || row.traffic === 1),
     firstShare: !row.shared,
     version: row.version ?? 0,
     pins: JSON.parse(row.pins ?? "[]"),
@@ -171,12 +181,16 @@ export function accountPortfolio(
       username: profile.username,
       ...profile.details,
       visible: profile.visible,
+      traffic: profile.traffic,
       firstShare: profile.firstShare,
       version: profile.version,
     });
   if (
     input &&
-    ("share" in input || "account" in input || "visible" in input) &&
+    ("share" in input ||
+      "account" in input ||
+      "visible" in input ||
+      "traffic" in input) &&
     input.account !== actor
   )
     return answer({ error: "account-changed" }, 403);
@@ -206,6 +220,11 @@ export function accountPortfolio(
       input.version !== profile.version
     )
       return answer({ error: "preference-changed" }, 409);
+    if (input && "traffic" in input) {
+      if (typeof input.traffic !== "boolean")
+        return answer({ error: "invalid-profile" }, 400);
+      profile.traffic = input.traffic;
+    }
     if (input && "visible" in input) {
       if (typeof input.visible !== "boolean")
         return answer({ error: "invalid-profile" }, 400);
@@ -225,10 +244,11 @@ export function accountPortfolio(
       return answer({ error: "username-taken" }, 409);
     sql.exec("INSERT OR IGNORE INTO portfolio_names VALUES(?,?)", name, actor);
     sql.exec(
-      "UPDATE portfolios SET username=?,details=?,visible=?,version=? WHERE actor=?",
+      "UPDATE portfolios SET username=?,details=?,visible=?,traffic=?,version=? WHERE actor=?",
       name,
       JSON.stringify(details),
       Number(profile.visible),
+      Number(profile.traffic),
       profile.version,
       actor,
     );
@@ -237,6 +257,15 @@ export function accountPortfolio(
   }
   return respond();
 }
+export function canReadTraffic(profile: Identity, viewer: unknown) {
+  return (
+    profile.human === true &&
+    (viewer === profile.actor || (profile.visible && profile.traffic === true))
+  );
+}
+
+export const portfolioBatchSize = 100;
+
 export function lookupPortfolio(
   sql: SqlStorage,
   input: Record<string, unknown> | null,
@@ -248,15 +277,50 @@ export function lookupPortfolio(
       return answer({ profile: null });
     return answer({ profile });
   }
-  if (!Array.isArray(input?.actors) || input.actors.length > 100)
+  if (!Array.isArray(input?.actors) || input.actors.length > portfolioBatchSize)
     return answer({ error: "invalid-request" }, 400);
+  if (input.directory) {
+    const people = sql
+      .exec<{
+        id: string;
+        display_name: string;
+        email: string | null;
+        username: string | null;
+        provider: string;
+      }>(
+        `
+      SELECT id,display_name,email,username,provider FROM users LEFT JOIN portfolios ON actor=id
+      WHERE id IN (SELECT value FROM json_each(?)) AND COALESCE(visible,1)=1
+      AND NOT EXISTS(SELECT 1 FROM account_deletions WHERE user_id=users.id)`,
+        JSON.stringify(input.actors),
+      )
+      .toArray();
+    return answer({
+      people: people.flatMap((row) => {
+        const username = row.username ?? identity(sql, row.id)?.username;
+        return username
+          ? [
+              {
+                actor: row.id,
+                username,
+                displayName: displayName(row),
+                ai: row.provider === "ai",
+              },
+            ]
+          : [];
+      }),
+    });
+  }
   const names: Record<string, string> = Object.create(null);
+  const traffic: string[] = [];
   for (const actor of input.actors) {
     if (typeof actor !== "string") continue;
     const row = identity(sql, actor);
     if (row?.visible) names[actor] = row.username;
+    if (row && input.cards && canReadTraffic(row, input.viewer))
+      traffic.push(actor);
   }
-  return answer({ names });
+  return answer({ names, ...(input.cards ? { traffic } : {}) });
 }
 export function pinPortfolio(
   sql: SqlStorage,

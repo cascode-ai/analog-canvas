@@ -4,6 +4,7 @@ import {
   cardCredits,
   circuitTree,
   contributorActors,
+  contributorCountsByActor,
   ownedWorks,
   portfolioWorks,
   previewCounts,
@@ -20,6 +21,7 @@ it("reads attribution and lineage from cards without walking Project and SVG pay
   cardCredits(sql, [id]);
   circuitTree(sql, id);
   contributorActors(sql, ["actor"]);
+  contributorCountsByActor(sql, true);
   ownedWorks(sql, "actor");
   previewCounts(sql, "actor", true);
   portfolioWorks(sql, "actor");

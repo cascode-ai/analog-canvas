@@ -4,7 +4,13 @@
  * request, and its link to open elsewhere. Neither page loads the editor;
  * someone who wants it anyway opens it for this tab.
  */
-import { CircuitTree, useByline, AuthorLink, Fixers } from "./gallery-credit";
+import {
+  CircuitTree,
+  useByline,
+  AuthorLink,
+  Fixers,
+  Opens,
+} from "./gallery-credit";
 import { CiteLink } from "./cite-link";
 import "../styles/gallery-entry.css";
 import "../styles/phone-circuit.css";
@@ -155,6 +161,7 @@ export function PhoneCircuitView({
           </>
         ) : null}
         {day}
+        <Opens count={credit?.opens} />
         {dataset ? ` · ${dataset.license}` : ""}
         {entry.netlistable ? " · Netlist" : ""}
         {entry.aiGenerated ? " · AI" : ""}

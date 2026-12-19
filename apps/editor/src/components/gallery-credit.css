@@ -95,6 +95,28 @@
   margin-left: 5px;
   text-decoration: none;
 }
+.opens-note {
+  box-sizing: border-box;
+  width: min(345px, calc(100vw - 32px));
+  border: 1px solid var(--icm-border);
+  padding: 16px;
+  border-radius: 12px;
+  box-shadow: 0 12px 56px #14374038;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--icm-text-muted);
+  background: var(--icm-surface, white);
+  text-align: left;
+  white-space: normal;
+}
+.opens-note strong {
+  display: block;
+  color: var(--icm-text);
+  margin-bottom: 4px;
+}
+.credit-opens {
+  font-variant-numeric: tabular-nums;
+}
 .credit-filter {
   font: inherit;
   color: inherit;

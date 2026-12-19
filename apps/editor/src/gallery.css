@@ -1661,6 +1661,23 @@
   outline-offset: 2px;
 }
 
+.gallery-contributor-popover .directory-open {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--icm-border);
+  margin-top: 6px;
+  padding: 11px 6px 4px;
+  color: var(--icm-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background: none;
+}
+.directory-open:hover {
+  text-decoration: underline;
+}
+
 .gallery-contributor-popover {
   position: absolute;
   z-index: 70;
@@ -1787,7 +1804,7 @@ div.gallery-contributor-status {
 }
 
 .gallery-contributor-list {
-  max-height: min(32rem, 65vh);
+  max-height: min(32rem, 58vh, max(90px, 100dvh - 320px));
   margin: 0;
   padding: 0;
   overflow-y: auto;

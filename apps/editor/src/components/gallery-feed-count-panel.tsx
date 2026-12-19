@@ -2,8 +2,9 @@
  * The wall's size: the count panel with its contributor leaderboard, and how
  * far a search has read through the wall.
  */
+import { lazyChunk } from "./chunk-load-fallback";
 import { useProfileEpoch, creditBatches } from "./portfolio-visibility";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 import { useDismissDetails } from "./dismiss-details";
 
@@ -14,6 +15,11 @@ import {
   orderContributors,
   type ContributorOrder,
 } from "../gallery-contributor-order";
+
+const ContributorDirectory = lazyChunk(
+  "dialog",
+  () => import("./contributor-directory"),
+);
 
 /** A reference dataset as the contributor list names it (#1574). */
 export interface GalleryDatasetRow {
@@ -269,6 +275,11 @@ export function GalleryCountPanel({
   };
   const epoch = useProfileEpoch();
   const [opened, toggle] = useState(false);
+  const [directory, showDirectory] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(location.search).has("contributors"),
+  );
   const [names, link] = useState<Map<string, string>>(new Map());
   const accounts = opened
     ? authors.flatMap((a) => (a.ownerUserId ? [a.ownerUserId] : [])).join(",")
@@ -445,6 +456,26 @@ export function GalleryCountPanel({
               ),
             )}
           </ol>
+        )}
+        <button
+          type="button"
+          className="directory-open"
+          onClick={() => {
+            rootRef.current?.removeAttribute("open");
+            showDirectory(true);
+          }}
+        >
+          View all contributors
+        </button>
+        {directory && (
+          <Suspense fallback={null}>
+            <ContributorDirectory
+              dismiss={() => {
+                showDirectory(false);
+                rootRef.current?.querySelector("summary")?.focus();
+              }}
+            />
+          </Suspense>
         )}
       </div>
     </details>

@@ -14,7 +14,13 @@ import {
   type GalleryFeedEntry,
 } from "../gallery-client";
 import { usePageTitle } from "../app/use-page-title";
-import { dateLabel } from "../date-label";
+import { dateTimeLabel } from "../date-label";
+import {
+  creditLabel,
+  creditMetrics as categories,
+  type CreditMetric,
+} from "../gallery-contributors";
+import { PortfolioInsights } from "./portfolio-insights";
 
 function Pin() {
   return (
@@ -34,8 +40,8 @@ function Pin() {
     </svg>
   );
 }
-type Work = { id: string; name: string };
-type Change = Work & { at: string; recordId: string };
+type Work = { id: string; name: string; author: string; at: string };
+type Change = Work & { recordId: string };
 type Portfolio = {
   displayName: string;
   username: string;
@@ -45,48 +51,59 @@ type Portfolio = {
   affiliation?: string;
   pins: string[];
   mine: boolean;
-  circuits: string[];
+  insights?: boolean;
+  counts?: Record<CreditMetric, number>;
+  circuits?: string[];
   entries: (GalleryFeedEntry & { canPin: boolean })[];
-  reuses: (Work & { sourceId: string; sourceName: string; revision: string })[];
-  fixes: (Change & {
+  reuses?: (Work & {
+    sourceId: string;
+    sourceName: string;
+    revision: string;
+  })[];
+  fixes?: (Change & {
     fromRevision: string;
     toRevision: string;
     devices: number;
     wires: number;
     labels: number;
   })[];
-  reviews: (Change & { kind: string; revision: string; note: string })[];
+  reviews?: (Change & { kind: string; revision: string; note: string })[];
 };
-const categories = ["circuits", "reuses", "fixes", "reviews"] as const;
-type Category = (typeof categories)[number];
-const labels = {
-  circuits: ["Circuit", "Circuits"],
-  reuses: ["Reuse", "Reuses"],
-  fixes: ["Fix", "Fixes"],
-  reviews: ["Review", "Reviews"],
-};
-function category() {
+type Category = CreditMetric | "insights";
+function category(): Category {
+  if (location.hash === "#insights") return "insights";
   return categories.find((key) => "#" + key === location.hash) ?? "circuits";
+}
+function count(profile: Portfolio, key: CreditMetric) {
+  return profile.counts?.[key] ?? profile[key]?.length ?? 0;
+}
+function needsRecords(key: Category) {
+  return key === "fixes" || key === "reviews" || key === "reuses";
 }
 function Credits({ profile, view }: { profile: Portfolio; view: Category }) {
   return (
     <section className="portfolio-records">
       {view === "reuses" &&
-        profile.reuses.map((row) => (
+        profile.reuses?.map((row) => (
           <article key={row.sourceId + ":" + row.id}>
             <a href={"/g/" + row.sourceId + "/r/" + row.revision}>
               {row.sourceName}
             </a>{" "}
             → <a href={"/g/" + row.id}>{row.name}</a>
-            <small>Direct reuse · rev {row.revision?.slice(0, 8)}</small>
+            <small>
+              Direct reuse · rev {row.revision?.slice(0, 8)} · Credited to{" "}
+              {row.author}
+              {row.at && " · Published " + dateTimeLabel(row.at)}
+            </small>
           </article>
         ))}
       {view === "fixes" &&
-        profile.fixes.map((row) => (
+        profile.fixes?.map((row) => (
           <article key={row.recordId}>
-            <a href={"/review?id=" + row.id}>{row.name}</a>
+            <a href={"/g/" + row.id}>{row.name}</a> by {row.author} ·{" "}
+            <a href={"/review?id=" + row.id}>Drawing history</a>
             <small>
-              {dateLabel(row.at)} · Drawing correction ·{" "}
+              {dateTimeLabel(row.at)} · Correction by @{profile.username} ·{" "}
               {row.fromRevision.slice(0, 8)} → {row.toRevision.slice(0, 8)} ·
               Changes to {row.devices} devices, {row.wires} wires, {row.labels}{" "}
               labels
@@ -94,8 +111,9 @@ function Credits({ profile, view }: { profile: Portfolio; view: Category }) {
           </article>
         ))}
       {view === "reviews" &&
-        profile.reviews.map((row) => (
+        profile.reviews?.map((row) => (
           <article key={row.id}>
+            <a href={"/g/" + row.id}>{row.name}</a> by {row.author} ·{" "}
             <a
               href={
                 "/review?id=" +
@@ -103,10 +121,10 @@ function Credits({ profile, view }: { profile: Portfolio; view: Category }) {
                 (row.kind === "issue" ? "&message=" + row.recordId : "")
               }
             >
-              {row.name}
+              Review
             </a>
             <small>
-              {dateLabel(row.at)} ·{" "}
+              {dateTimeLabel(row.at)} · @{profile.username} ·{" "}
               {row.kind === "pass" ? "Technical pass" : "Issue report"} · rev{" "}
               {row.revision.slice(0, 8)}
             </small>
@@ -126,14 +144,21 @@ export default function PortfolioPage({
 }) {
   const epoch = useProfileEpoch();
   const [profile, set] = useState<Portfolio | null>();
-  const [view, select] = useState<Category>(category);
+  const [selected, select] = useState<Category>(category);
+  const [records, requestRecords] = useState(() => needsRecords(category()));
+  const view =
+    selected === "insights" && !profile?.insights ? "circuits" : selected;
   const [notice, report] = useState("");
   const [page, go] = useState(0);
   const [refresh, reload] = useState(0);
   const [viewer, identify] = useState<string | null>(null);
   usePageTitle(profile?.displayName ?? "Portfolio");
   useEffect(() => {
-    const changed = () => select(category());
+    const changed = () => {
+      const key = category();
+      select(key);
+      if (needsRecords(key)) requestRecords(true);
+    };
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
   }, []);
@@ -146,9 +171,16 @@ export default function PortfolioPage({
     void readSessionUser(fetch).then((user) => {
       if (!signal.aborted && user.available) identify(user.user?.id ?? null);
     });
-    void fetch("/api/gallery/portfolio/" + username + "?offset=" + page * 30, {
-      signal,
-    })
+    void fetch(
+      "/api/gallery/portfolio/" +
+        username +
+        "?offset=" +
+        page * 30 +
+        (records ? "" : "&overview=1"),
+      {
+        signal,
+      },
+    )
       .then(async (response) => {
         if (!response.ok) throw Error("unavailable");
         const data = (await response.json()) as Portfolio;
@@ -165,10 +197,11 @@ export default function PortfolioPage({
         if (!signal.aborted) set(null);
       });
     return () => controller.abort();
-  }, [page, refresh, username, epoch]);
+  }, [page, refresh, username, epoch, records]);
   function show(key: Category) {
     location.hash = key;
     select(key);
+    if (needsRecords(key)) requestRecords(true);
   }
   async function pin(id: string, pinned: boolean) {
     report("");
@@ -270,8 +303,8 @@ export default function PortfolioPage({
                   aria-pressed={view === key}
                   onClick={() => show(key)}
                 >
-                  <strong>{profile[key].length}</strong>{" "}
-                  {labels[key][profile[key].length === 1 ? 0 : 1]}
+                  <strong>{count(profile, key)}</strong>{" "}
+                  {creditLabel(key, count(profile, key))}
                 </button>
               ))}
             </div>
@@ -286,7 +319,9 @@ export default function PortfolioPage({
               <button
                 type="button"
                 aria-pressed={view === "reuses" || view === "fixes"}
-                onClick={() => show(profile.reuses.length ? "reuses" : "fixes")}
+                onClick={() =>
+                  show(count(profile, "reuses") ? "reuses" : "fixes")
+                }
               >
                 Contributions
               </button>
@@ -297,6 +332,15 @@ export default function PortfolioPage({
               >
                 Reviews
               </button>
+              {profile.insights && (
+                <button
+                  type="button"
+                  aria-pressed={view === "insights"}
+                  onClick={() => show("insights")}
+                >
+                  Insights
+                </button>
+              )}
             </nav>
             {notice && <p role="status">{notice}</p>}
             {view === "fixes" || view === "reuses" ? (
@@ -317,7 +361,9 @@ export default function PortfolioPage({
                 </button>
               </div>
             ) : null}
-            {!profile[view].length ? <p>No public {view} yet.</p> : null}
+            {view !== "insights" && !count(profile, view) ? (
+              <p>No public {view} yet.</p>
+            ) : null}
             {view === "circuits" ? (
               <>
                 <Masonry
@@ -380,13 +426,17 @@ export default function PortfolioPage({
                       Previous
                     </button>
                   )}
-                  {(page + 1) * 30 < profile.circuits.length && (
+                  {(page + 1) * 30 < count(profile, "circuits") && (
                     <button type="button" onClick={() => go(page + 1)}>
                       Next
                     </button>
                   )}
                 </div>
               </>
+            ) : view === "insights" ? (
+              <PortfolioInsights username={profile.username} />
+            ) : !profile[view] ? (
+              <p role="status">Loading records…</p>
             ) : (
               <Credits profile={profile} view={view} />
             )}

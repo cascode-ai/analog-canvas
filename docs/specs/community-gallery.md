@@ -30,7 +30,8 @@ restrictive CSP.
 - Every read of a public circuit's Project (`GET /api/gallery/<id>`, not
   `summary=1` or a bulk download's `download=1`) by anyone but its owner, repeats included, adds one to the
   circuit's opens for the day (`gallery_entry_opens`: entry, day, count;
-  never who; not backed up), which only `owner-data` reports.
+  never who). [Profile Insights](#directory-and-insights) uses these counters.
+  The private `owner-data` report keeps its own authorization and scope.
 
 ## Crawlers, AI and floods
 
@@ -807,6 +808,39 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   revisions and resolved reports. Show the latest qualifying record per target.
   Exclude self-review, withdrawals, blind reviews, comments and replies. Use
   recorded editor and reviewer IDs even when the account has no circuits.
+
+### Directory and Insights
+
+- **View all contributors** in the count menu opens an all-time directory,
+  independent of wall filters. `GET /api/gallery/contributors` accepts
+  `group=people|ai|datasets` (default People), `q` (up to 80 characters),
+  `sort=circuits|reuses|fixes|reviews` (default Circuits),
+  `direction=desc|asc` (default descending), `offset` and `limit` (up to 25).
+  Return `total` and `rows`. Match current display names and handles ignoring
+  case. Rank visible, credited accounts across the whole match before paging,
+  breaking ties by canonical handle. Use the [portfolio rules](#contributor-portfolios).
+  AI seats rank separately. Datasets retain registry terms and link to their
+  actual public circuits, with only that count and the registry key for ties.
+- **Show traffic statistics** (`traffic` on `/api/auth/portfolio`) defaults
+  on for new and existing human accounts. Apply the same account and version
+  checks as profile visibility. Omission, Share and profile visibility changes
+  preserve the preference. A human author can always inspect their own opens.
+  Public reads require both settings on. Omit traffic for unresolved bylines,
+  seats and datasets. Never cache identity or traffic responses.
+- Eligible profiles include `insights: true`. `GET /api/gallery/portfolio/<username>?insights=30`
+  returns daily and total recorded Project opens for currently public works,
+  plus 30 circuits from `offset` with period opens and current cumulative
+  likes and direct public reuse counts as on the wall. Allow 7, 30 or 90 UTC
+  days including today. Return 404 when unavailable. Byline batches include
+  eligible cards' 30-day `opens`. A missing day or null count means no recorded
+  data. Include repeated and automated qualifying reads. Preview, directory
+  and Insights reads add no opens. Keep raw counters and reader identities
+  out of public data. Opens never contribute to credit.
+- `?overview=1` on a portfolio returns counts and the card page without
+  evidence arrays. Fetch the full records when opening a contribution list.
+- Show direct pairs by destination publication time, corrections by edit
+  time and reviews by their latest qualifying record, newest first. Link
+  public source revisions, works and review records where available.
 
 ## Testbench privacy
 

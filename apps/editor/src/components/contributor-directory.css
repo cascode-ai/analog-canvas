@@ -1,0 +1,190 @@
+.credit-directory a:hover {
+  text-decoration: underline;
+}
+.credit-directory {
+  width: min(720px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(760px, 90dvh);
+  box-sizing: border-box;
+  padding: 0 22px;
+  color: var(--icm-text);
+  background: var(--icm-surface, white);
+  border: 1px solid var(--icm-border);
+  border-radius: 16px;
+  box-shadow: 0 20px 84px #0e273733;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.credit-directory[open] {
+  display: flex;
+  flex-direction: column;
+}
+.credit-directory::backdrop {
+  background: #13253259;
+}
+.credit-directory :is(header, footer),
+.directory-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.credit-directory header {
+  padding: 14px 0 10px;
+}
+.credit-directory h2 {
+  font-size: 21px;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+.credit-directory button,
+.directory-tools input {
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.credit-directory button:hover:not(:disabled),
+.credit-directory button[aria-pressed="true"] {
+  background: #e1f3ed;
+  color: #135a49;
+}
+.credit-directory button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.credit-directory header button {
+  font-size: 24px;
+  line-height: 1;
+}
+.directory-tools {
+  padding-bottom: 14px;
+}
+.directory-tools input {
+  border: 1px solid var(--icm-border);
+  cursor: text;
+  min-width: 0;
+  width: 244px;
+}
+.directory-tools div {
+  display: flex;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.directory-table {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 120px;
+}
+.directory-table table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: right;
+}
+.directory-table tr > :first-child {
+  width: 6%;
+  text-align: left;
+  color: var(--icm-text-muted);
+}
+.directory-table tr > :nth-child(2) {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.directory-table tr > :nth-child(n + 3) {
+  width: 15%;
+}
+.directory-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--icm-surface, white);
+  font-size: 12px;
+  color: var(--icm-text-muted);
+  font-weight: 500;
+}
+.directory-table thead button {
+  padding: 10px 2px;
+}
+.directory-table [aria-sort]:not([aria-sort="none"]) button {
+  color: var(--icm-accent);
+  font-weight: 650;
+}
+.directory-table :is(td, th) {
+  padding: 0 3px;
+  border-bottom: 1px solid var(--icm-border);
+  box-sizing: border-box;
+}
+.directory-table a {
+  display: inline-block;
+  color: inherit;
+  text-decoration: none;
+  padding: 9px 1px;
+}
+.directory-table td a {
+  color: var(--icm-accent);
+  min-width: 75%;
+  overflow-wrap: anywhere;
+}
+.directory-table tbody tr:hover {
+  background: #f5f9f8;
+}
+.directory-table small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--icm-text-muted);
+  display: block;
+}
+.directory-table small a {
+  padding: 0 0 8px;
+}
+.directory-table p {
+  text-align: center;
+  color: var(--icm-text-muted);
+}
+.credit-directory footer {
+  color: var(--icm-text-muted);
+  padding: 10px 0;
+  font-size: 12px;
+  min-height: 32px;
+}
+@media (max-width: 560px) {
+  .credit-directory {
+    padding: 0 10px;
+    width: calc(100vw - 12px);
+    font-size: 13px;
+  }
+  .directory-tools {
+    padding-bottom: 6px;
+  }
+  .directory-tools input {
+    width: 100%;
+  }
+  .directory-table tr > :first-child {
+    width: 7%;
+  }
+  .directory-table tr > :nth-child(n + 3) {
+    width: 16%;
+  }
+  .directory-table thead th,
+  .directory-table small {
+    font-size: 11px;
+  }
+  .directory-table :is(td, th),
+  .directory-table thead button {
+    padding-inline: 0;
+  }
+  .credit-directory footer button {
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 370px) {
+  .directory-table thead th {
+    font-size: 10px;
+  }
+}

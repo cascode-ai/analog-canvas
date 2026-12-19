@@ -42,6 +42,177 @@ const tile = (id: string, extra: object = {}) => ({
   ...extra,
 });
 
+test("the contributor directory links sorted counts to evidence and keeps the search on return", async ({
+  page,
+}) => {
+  await page.route(galleryListUrl, (r) =>
+    r.fulfill({
+      json: {
+        entries: [ENTRY],
+        nextCursor: null,
+        total: 1,
+        authors: [{ author: ENTRY.author, count: 1 }],
+      },
+    }),
+  );
+  await mockPreviews(page);
+  const kai = {
+    rank: 1,
+    username: "kai_1",
+    displayName: "Kai Lin",
+    circuits: 1,
+    reuses: 2,
+    fixes: 3,
+    reviews: 4,
+  };
+  await page.route("**/api/gallery/contributors?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const group = params.get("group");
+    const rows =
+      group === "datasets"
+        ? [
+            {
+              rank: 1,
+              key: "analoggenie",
+              name: "AnalogGenie",
+              license: "MIT",
+              homepage: "https://example.org/",
+              circuits: 12,
+            },
+          ]
+        : group === "ai"
+          ? [{ ...kai, displayName: "AI seat", username: "seat_1" }]
+          : params.get("q") === "none"
+            ? []
+            : [kai];
+    return route.fulfill({ json: { rows, total: rows.length } });
+  });
+  await page.route("**/api/gallery/portfolio/kai_1?*", (route) =>
+    route.fulfill({
+      json: {
+        ...kai,
+        pins: [],
+        circuits: [ENTRY.id],
+        entries: [ENTRY],
+        reuses: [],
+        fixes: [],
+        reviews: [
+          {
+            id: ENTRY.id,
+            name: ENTRY.name,
+            recordId: "r1",
+            author: "Li",
+            kind: "issue",
+            revision: "r1",
+            at: ENTRY.createdAt,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByTestId("gallery-count-panel").press("Enter");
+  await page
+    .getByRole("button", { name: "View all contributors" })
+    .press("Enter");
+  const directory = page.getByRole("dialog", {
+    name: "Contributors",
+    exact: true,
+  });
+  const search = directory.getByRole("searchbox");
+  await expect(search).toBeFocused();
+  await search.fill("none");
+  await expect(directory).toContainText("No matches");
+  await search.fill("Kai");
+  await directory.getByRole("button", { name: "Reviews", exact: true }).click();
+  await expect(
+    directory.getByRole("columnheader", { name: "Reviews" }),
+  ).toHaveAttribute("aria-sort", "descending");
+  for (const key of ["circuits", "reuses", "fixes", "reviews"]) {
+    await expect(
+      directory.locator('a[href="/@kai_1#' + key + '"]'),
+    ).toHaveCount(1);
+  }
+  await directory
+    .getByRole("link", { name: "4 reviews by Kai Lin" })
+    .press("Enter");
+  await expect(page).toHaveURL(/\/@kai_1#reviews$/);
+  await expect(page.locator(".portfolio-records")).toContainText(
+    "Issue report",
+  );
+  await page.goBack();
+  await expect(search).toHaveValue("Kai");
+  await expect(
+    directory.getByRole("link", { name: "4 reviews by Kai Lin" }),
+  ).toBeFocused();
+  await page.setViewportSize({ width: 375, height: 760 });
+  await directory.getByRole("button", { name: "AI", exact: true }).click();
+  await expect(
+    directory.getByRole("link", { name: /^AI seat @seat_1/ }),
+  ).toBeVisible();
+  await directory
+    .getByRole("button", { name: "Datasets", exact: true })
+    .click();
+  await expect(
+    directory.getByRole("link", { name: "AnalogGenie" }),
+  ).toHaveAttribute("href", "/?source=analoggenie&tier=all");
+  await expect(directory).toContainText("MIT");
+  await expect(directory).not.toContainText("Reviews");
+  const dataset = directory.getByRole("link", { name: "AnalogGenie" });
+  await dataset.press("Enter");
+  await page.waitForURL(/source=analoggenie/);
+  await page.goBack();
+  await expect(dataset).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(directory).toHaveCount(0);
+  await expect(page.getByTestId("gallery-count-panel")).toBeFocused();
+});
+test("a restored contributor directory keeps the selected row through visibility rechecks", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.route(galleryListUrl, (r) =>
+    r.fulfill({
+      json: {
+        entries: [ENTRY],
+        nextCursor: null,
+        total: 1,
+        authors: [{ author: ENTRY.author, count: 1 }],
+      },
+    }),
+  );
+  await mockPreviews(page);
+  const rows = Array.from({ length: 25 }, (_, i) => ({
+    rank: i + 1,
+    displayName: "Author " + i,
+    username: "maker-" + i,
+    circuits: 1,
+    reuses: 0,
+    fixes: 0,
+    reviews: 0,
+  }));
+  await page.route("**/api/gallery/contributors?*", (r) =>
+    r.fulfill({ json: { rows, total: rows.length } }),
+  );
+  await page.goto("/?contributors=people");
+  const link = page.getByRole("link", {
+    name: "1 circuit by Author 24",
+    exact: true,
+  });
+  // Retain this document as when the link opens in another tab.
+  await link.evaluate((el) =>
+    el.addEventListener("click", (event) => event.preventDefault(), {
+      once: true,
+    }),
+  );
+  await link.press("Enter");
+  await expect(page).toHaveURL(/record=25-circuits/);
+  const refreshed = page.waitForResponse("**/api/gallery/contributors?*");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await refreshed;
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
+});
 test("a pending bookmark save does not replace a later remove after refresh", async ({
   page,
 }) => {
@@ -3709,6 +3880,116 @@ test("brand discovery keeps the wall open and Share only offers routes", async (
 
 test.describe("Contributor portfolio", () => {
   test.use({ hasTouch: true });
+  test("Project opens are explained on touch, selectable in Insights and removed on visibility changes", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const work = { ...ENTRY, reuseCount: 3, likes: 2 };
+    let visible = true;
+    await mockGallery(page, [work]);
+    await mockPreviews(page);
+    await page.route("**/api/gallery/bylines?*", (r) =>
+      r.fulfill({
+        json: {
+          cards: [
+            {
+              id: work.id,
+              author: "Kai",
+              username: "kai_1",
+              fixers: [],
+              opens: visible ? 11 : undefined,
+            },
+          ],
+        },
+      }),
+    );
+    await page.route("**/api/gallery/portfolio/kai_1?*", (r) => {
+      const params = new URL(r.request().url()).searchParams;
+      const period = params.get("insights");
+      const week = period === "7";
+      return r.fulfill({
+        json: period
+          ? {
+              opens: week ? 4 : 11,
+              start: week ? "2026-12-13" : "2026-11-20",
+              end: "2026-12-19",
+              daily: week
+                ? [{ day: "2026-12-19", opens: 4 }]
+                : [
+                    { day: "2026-11-20", opens: 7 },
+                    { day: "2026-12-19", opens: 4 },
+                  ],
+              entries: [
+                {
+                  id: work.id,
+                  name: work.name,
+                  opens: week ? 4 : 11,
+                  likes: 2,
+                  reuses: 3,
+                },
+              ],
+            }
+          : {
+              username: "kai_1",
+              displayName: "Kai",
+              insights: visible || undefined,
+              pins: [],
+              entries: [work],
+              ...(params.has("overview")
+                ? { counts: { circuits: 1, reuses: 1, reviews: 0, fixes: 0 } }
+                : {
+                    circuits: [work.id],
+                    reuses: [
+                      {
+                        id: "child",
+                        name: "Output stage",
+                        author: "Sam",
+                        at: ENTRY.createdAt,
+                        sourceId: work.id,
+                        sourceName: work.name,
+                        revision: "rev1",
+                      },
+                    ],
+                    reviews: [],
+                    fixes: [],
+                  }),
+            },
+      });
+    });
+    await page.goto("/");
+    const opens = page.getByRole("button", { name: /11 Project opens/ });
+    await opens.tap();
+    await expect(page.getByText(/some automated/)).toBeVisible();
+    await expect(page).toHaveURL("/");
+    await page.keyboard.press("Escape");
+    await page.goto("/@kai_1#insights");
+    const insights = page.getByRole("region", { name: "Project opens" });
+    await expect(insights).toContainText("2026-11-20");
+    await expect(insights.getByRole("row").last()).toContainText("11");
+    await insights.getByRole("combobox").selectOption("7");
+    await expect(insights.getByRole("row").last()).toContainText("4");
+    await expect(
+      insights.getByRole("link", { name: ENTRY.name }),
+    ).toHaveAttribute("href", "/g/" + work.id);
+    await page.getByRole("button", { name: "1 Reuse", exact: true }).tap();
+    const records = page.locator(".portfolio-records");
+    await expect(records).toContainText("Credited to Sam");
+    await expect(
+      records.getByRole("link", { name: "Output stage" }),
+    ).toHaveAttribute("href", "/g/child");
+    await page.getByRole("button", { name: "Insights" }).tap();
+    await expect(insights).toContainText("2026-11-20");
+    visible = false;
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      ),
+    );
+    await expect(insights).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Insights" })).toHaveCount(0);
+    await expect(page.getByTestId("gallery-tile-" + work.id)).toBeVisible();
+    await expect(opens).toHaveCount(0);
+  });
   test("circuit tree opens direct reuses by keyboard, steps back and follows a public portfolio on desktop and phone", async ({
     page,
   }) => {

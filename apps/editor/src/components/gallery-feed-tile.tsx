@@ -6,6 +6,7 @@ import {
   AuthorLink,
   Fixers,
   BranchIcon,
+  Opens,
   useByline,
   CircuitTree,
 } from "./gallery-credit";
@@ -659,6 +660,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
               {entry.reuseCount}
             </button>
           ) : null}
+          <Opens count={credit?.opens} />
           {enlarged ? talk : null}
           {entry.parentEntry ? (
             <>
