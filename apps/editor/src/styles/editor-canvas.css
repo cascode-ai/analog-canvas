@@ -564,6 +564,36 @@
   pointer-events: none;
 }
 
+.wire-bulk-snap-halo {
+  fill: var(--icm-accent);
+  fill-opacity: 0.14;
+  stroke: var(--icm-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.wire-bulk-snap-lead {
+  stroke: var(--icm-accent);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.wire-bulk-snap-label {
+  fill: var(--icm-accent);
+  font-family: system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--icm-surface);
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
 .selection-box {
   fill: var(--icm-accent-soft);
   stroke: var(--icm-accent);

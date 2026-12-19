@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import {
   buildProjectSearchIndex,
   endpointKey,
+  hasExplicitMosBulkRoute,
   isMosBulkTerminal,
   isVisibleEndpoint,
   resolveCommittedDocumentLogicalNets,
@@ -197,36 +198,57 @@ function visibleWireSources(
   ];
 }
 
-function visibleBulkWireSources(
+export function visibleBulkWireSources(
   document: SchematicDocument,
   resolver: SymbolResolver,
-  bulkDrawInstanceId: string | null,
+  bulkWireActive: boolean,
   index: EndpointObjectIndex,
+  hiddenGroupObjects?: ReadonlySet<string> | null,
 ): WireSource[] {
+  if (!bulkWireActive) return [];
   return document.instances.flatMap((instance): WireSource[] => {
-    if (!instance.placement || bulkDrawInstanceId !== instance.id) return [];
+    if (!instance.placement || hiddenGroupObjects?.has(instance.id)) return [];
     const endpoint: RouteEndpoint = {
       kind: "terminal",
       instanceId: instance.id,
       pinName: "B",
     };
+    if (!isMosBulkTerminal(document, endpoint)) return [];
     const connection = resolveEndpointConnection(
       document,
       resolver,
       endpoint,
       index,
     );
-    return connection
-      ? [
-          {
-            endpoint,
-            connection,
-            netId: endpointNetId(document, endpoint, index),
-            preludeEdits: [],
-            routePresentation: "bulk-dashed",
-          },
-        ]
-      : [];
+    if (!connection) return [];
+    const hasDefaultOnlyBinding =
+      Boolean(instance.mosBulkBinding) &&
+      !hasExplicitMosBulkRoute(document, instance.id);
+    return [
+      {
+        endpoint,
+        connection,
+        // A MOS body still on its default Cell supply binding leaves that
+        // default when wired; exposing the default netId here would merge the
+        // new bulk route into VDD/VSS.
+        netId: hasDefaultOnlyBinding
+          ? null
+          : endpointNetId(document, endpoint, index),
+        preludeEdits: document.noConnects.flatMap((noConnect) =>
+          noConnect.endpoint.kind === "terminal" &&
+          noConnect.endpoint.instanceId === instance.id &&
+          noConnect.endpoint.pinName === "B"
+            ? [
+                {
+                  kind: "remove_no_connect" as const,
+                  noConnectId: noConnect.id,
+                },
+              ]
+            : [],
+        ),
+        routePresentation: "bulk-dashed",
+      },
+    ];
   });
 }
 
@@ -382,17 +404,19 @@ export function useEditorDerivedModel({
         )
       : sources;
   }, [document, endpointIndex, resolver, hiddenGroupObjects]);
+  const bulkWireActive =
+    wireSource?.routePresentation === "bulk-dashed" &&
+    (!bulkDrawInstanceId || !hiddenGroupObjects?.has(bulkDrawInstanceId));
   const visibleBulkEndpoints = useMemo(
     () =>
-      bulkDrawInstanceId && hiddenGroupObjects?.has(bulkDrawInstanceId)
-        ? []
-        : visibleBulkWireSources(
-            document,
-            resolver,
-            bulkDrawInstanceId,
-            endpointIndex,
-          ),
-    [bulkDrawInstanceId, document, endpointIndex, resolver, hiddenGroupObjects],
+      visibleBulkWireSources(
+        document,
+        resolver,
+        bulkWireActive,
+        endpointIndex,
+        hiddenGroupObjects,
+      ),
+    [bulkWireActive, document, endpointIndex, resolver, hiddenGroupObjects],
   );
   const wiringEndpoints = useMemo(() => {
     const byKey = new Map<string, WireSource>();

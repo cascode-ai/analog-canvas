@@ -55,4 +55,62 @@ describe("editor wiring overlay", () => {
     expect(markup).toContain('cx="10"');
     expect(markup).toContain('data-layer="snap-guides"');
   });
+
+  it("highlights a snapped MOS back bulk target with directional label placement (#3037)", () => {
+    const renderWithOutward = (
+      outward: { x: number; y: number },
+      label = "M2.B",
+    ) =>
+      renderToStaticMarkup(
+        <svg>
+          <EditorWiringOverlay
+            viewBox={{ x: 0, y: 0, width: 960, height: 640 }}
+            netLabelPlacement={null}
+            onNetLabelTextChange={vi.fn()}
+            onNetLabelSubmit={vi.fn()}
+            onNetLabelEscape={vi.fn()}
+            flightlines={[]}
+            onFlightlineClick={vi.fn()}
+            wireDraftPreview={{
+              points: [
+                { x: 100, y: 100 },
+                { x: 200, y: 100 },
+              ],
+              contacts: [],
+            }}
+            wireSnapTarget={{ x: 200, y: 100 }}
+            wireBulkSnapTarget={{
+              point: { x: 200, y: 100 },
+              instanceId: "M1-copy-1",
+              label,
+              outward,
+            }}
+            bulkRoutePreview
+            snapGuideLayerRef={createRef<SVGGElement>()}
+          />
+        </svg>,
+      );
+
+    const east = renderWithOutward({ x: 1, y: 0 });
+    expect(east).toContain('data-testid="wire-bulk-snap-target"');
+    expect(east).toContain('data-instance-id="M1-copy-1"');
+    expect(east).toContain('class="wire-bulk-snap-halo"');
+    expect(east).toContain('class="wire-bulk-snap-lead"');
+    expect(east).toContain('data-testid="wire-snap-target"');
+    expect(east).toContain('text-anchor="start"');
+    expect(east).toContain(">M2.B<");
+
+    const west = renderWithOutward({ x: -1, y: 0 });
+    expect(west).toContain('text-anchor="end"');
+    expect(west).toContain('x="188"');
+
+    const south = renderWithOutward({ x: 0, y: 1 });
+    expect(south).toContain('text-anchor="middle"');
+    expect(south).toContain('dominant-baseline="hanging"');
+    expect(south).toContain('y="114"');
+
+    const north = renderWithOutward({ x: 0, y: -1 });
+    expect(north).toContain('text-anchor="middle"');
+    expect(north).toContain('y="86"');
+  });
 });

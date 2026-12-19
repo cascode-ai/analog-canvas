@@ -68,6 +68,14 @@ export interface EditorWiringOverlayProps {
   onWireExpressionChoose?: ((expression: string) => void) | undefined;
   onWireMemberCancel?: (() => void) | undefined;
   wireSnapTarget?: Point | undefined;
+  wireBulkSnapTarget?:
+    | {
+        point: Point;
+        instanceId: string;
+        label: string;
+        outward: { x: number; y: number } | null;
+      }
+    | undefined;
   bulkRoutePreview: boolean;
   snapGuideLayerRef: Ref<SVGGElement>;
   viewBox: GridRect;
@@ -145,6 +153,7 @@ export function EditorWiringOverlay({
   onFlightlineClick,
   wireDraftPreview,
   wireSnapTarget,
+  wireBulkSnapTarget,
   bulkRoutePreview,
   snapGuideLayerRef,
   styleProfile = razaviTextbookProfile,
@@ -274,7 +283,72 @@ export function EditorWiringOverlay({
             />
           ))
         : null}
-      {wireSnapTarget ? (
+      {wireBulkSnapTarget ? (
+        <g
+          data-testid="wire-bulk-snap-target"
+          data-instance-id={wireBulkSnapTarget.instanceId}
+          className="wire-bulk-snap-target"
+          pointerEvents="none"
+        >
+          <circle
+            className="wire-bulk-snap-halo"
+            cx={wireBulkSnapTarget.point.x}
+            cy={wireBulkSnapTarget.point.y}
+            r={9}
+          />
+          {wireBulkSnapTarget.outward ? (
+            <line
+              className="wire-bulk-snap-lead"
+              x1={wireBulkSnapTarget.point.x}
+              y1={wireBulkSnapTarget.point.y}
+              x2={wireBulkSnapTarget.point.x + wireBulkSnapTarget.outward.x * 8}
+              y2={wireBulkSnapTarget.point.y + wireBulkSnapTarget.outward.y * 8}
+            />
+          ) : null}
+          <circle
+            data-testid="wire-snap-target"
+            className="wire-snap-target wire-snap-target-bulk"
+            cx={wireBulkSnapTarget.point.x}
+            cy={wireBulkSnapTarget.point.y}
+            r={5}
+          />
+          <text
+            className="wire-bulk-snap-label"
+            textAnchor={
+              wireBulkSnapTarget.outward
+                ? wireBulkSnapTarget.outward.x < -1e-3
+                  ? "end"
+                  : wireBulkSnapTarget.outward.x > 1e-3
+                    ? "start"
+                    : "middle"
+                : "start"
+            }
+            dominantBaseline={
+              wireBulkSnapTarget.outward && wireBulkSnapTarget.outward.y > 1e-3
+                ? "hanging"
+                : "auto"
+            }
+            x={
+              wireBulkSnapTarget.point.x +
+              (wireBulkSnapTarget.outward
+                ? wireBulkSnapTarget.outward.x * 12
+                : 10)
+            }
+            y={
+              wireBulkSnapTarget.point.y +
+              (wireBulkSnapTarget.outward
+                ? wireBulkSnapTarget.outward.y > 1e-3
+                  ? 14
+                  : wireBulkSnapTarget.outward.y < -1e-3
+                    ? -14
+                    : -6
+                : -10)
+            }
+          >
+            {wireBulkSnapTarget.label}
+          </text>
+        </g>
+      ) : wireSnapTarget ? (
         <circle
           data-testid="wire-snap-target"
           className="wire-snap-target"
