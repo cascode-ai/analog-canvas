@@ -1,4 +1,13 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type ComponentProps,
+} from "react";
+import type { GalleryFeedEntry } from "../gallery-client";
+import { CiteLink } from "./cite-link";
+import { GalleryDownload } from "./gallery-download";
+import { CircuitTree } from "./gallery-circuit-tree";
 import { readsEntry, type CloseReading } from "./gallery-reading-entry";
 import { drawingZoom } from "./gallery-reading-zoom";
 import "./gallery-reading-card.css";
@@ -11,6 +20,12 @@ function onto(from: DOMRect, to: DOMRect): string {
   return `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`;
 }
 
+export interface Reading {
+  close: CloseReading;
+  tree: ReactNode;
+  links: ReactNode;
+}
+
 /**
  * A wall card opened into itself (#2758): the same card, given the room the
  * wall has not, over the dimmed wall. It grows out of the card's place and
@@ -19,18 +34,20 @@ function onto(from: DOMRect, to: DOMRect): string {
  */
 export function GalleryReadingCard({
   entryId,
-  name,
+  entry,
   from,
   onClosed,
   children,
+  tree,
 }: {
   entryId: string;
-  name: string;
+  entry: GalleryFeedEntry;
   /** The card on the wall, hidden while it is open. */
   from: { readonly current: HTMLElement | null };
   /** Shows the wall card again, at once, before anything that follows. */
   onClosed: () => void;
-  children: (close: CloseReading) => ReactNode;
+  tree: ComponentProps<typeof CircuitTree> | undefined;
+  children: (reading: Reading) => ReactNode;
 }) {
   const modal = useRef<HTMLDialogElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -164,7 +181,7 @@ export function GalleryReadingCard({
     <dialog
       ref={modal}
       className="gallery-reading"
-      aria-label={name}
+      aria-label={entry.name}
       data-testid={`gallery-reading-${entryId}`}
       onCancel={(event) => {
         // A dialog opened from the card (its ⋯) closes alone.
@@ -191,7 +208,16 @@ export function GalleryReadingCard({
       }}
     >
       <div ref={sheet} className="gallery-reading-sheet" tabIndex={-1}>
-        {children(close)}
+        {children({
+          close,
+          tree: tree && <CircuitTree {...tree} />,
+          links: (
+            <>
+              <CiteLink entry={entry} />
+              <GalleryDownload entry={entry} />
+            </>
+          ),
+        })}
       </div>
     </dialog>
   );

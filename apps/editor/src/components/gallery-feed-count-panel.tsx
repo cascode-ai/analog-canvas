@@ -3,7 +3,8 @@
  * far a search has read through the wall.
  */
 import { useProfileEpoch, creditBatches } from "./portfolio-visibility";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { GalleryDirectory } from "./gallery-directory";
 
 import { useDismissDetails } from "./dismiss-details";
 
@@ -14,8 +15,6 @@ import {
   orderContributors,
   type ContributorOrder,
 } from "../gallery-contributor-order";
-
-const ContributorDirectory = lazy(() => import("./contributor-directory"));
 
 /** A reference dataset as the contributor list names it (#1574). */
 export interface GalleryDatasetRow {
@@ -464,14 +463,12 @@ export function GalleryCountPanel({
           View all contributors
         </button>
         {directory && (
-          <Suspense fallback={null}>
-            <ContributorDirectory
-              dismiss={() => {
-                showDirectory(false);
-                rootRef.current?.querySelector("summary")?.focus();
-              }}
-            />
-          </Suspense>
+          <GalleryDirectory
+            dismiss={() => {
+              showDirectory(false);
+              rootRef.current?.querySelector("summary")?.focus();
+            }}
+          />
         )}
       </div>
     </details>

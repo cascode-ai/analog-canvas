@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   creditLabel,
@@ -9,7 +9,7 @@ import {
   type CreditMetric,
 } from "../gallery-contributors";
 import type { GallerySource } from "../gallery-sources";
-import { useProfileEpoch } from "./portfolio-visibility";
+import type { DirectoryFilter } from "./gallery-directory";
 import "./contributor-directory.css";
 
 type Person = { rank: number; username: string; displayName: string } & Record<
@@ -17,19 +17,9 @@ type Person = { rank: number; username: string; displayName: string } & Record<
   number
 >;
 type Dataset = GallerySource & { rank: number; circuits: number };
-type Page = { rows: (Person | Dataset)[]; total: number };
+export type DirectoryPage = { rows: (Person | Dataset)[]; total: number };
 const groupNames = { people: "People", ai: "AI", datasets: "Datasets" };
-function selection() {
-  const p = new URLSearchParams(location.search);
-  return {
-    group: directoryGroups.find((k) => k === p.get("contributors")) ?? "people",
-    sort: creditMetrics.find((k) => k === p.get("credit")) ?? "circuits",
-    ascending: p.has("ascending"),
-    q: (p.get("find") ?? "").slice(0, 80),
-    offset: Math.max(0, parseInt(p.get("start") ?? "0", 10) || 0),
-  };
-}
-function remember(state?: ReturnType<typeof selection>, focus?: string) {
+function remember(state?: DirectoryFilter, focus?: string) {
   const url = new URL(location.href);
   const p = url.searchParams;
   for (const k of [
@@ -54,61 +44,37 @@ function remember(state?: ReturnType<typeof selection>, focus?: string) {
 
 export default function ContributorDirectory({
   dismiss,
+  filter,
+  setFilter,
+  page,
+  epoch,
 }: {
   dismiss: () => void;
+  filter: DirectoryFilter;
+  setFilter: (filter: DirectoryFilter) => void;
+  page: DirectoryPage | null | undefined;
+  epoch: number;
 }) {
   const modal = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const restore = useRef(new URLSearchParams(location.search).get("record"));
-  const [filter, setFilter] = useState(selection);
+  const restore = useRef<string | null>(null);
   const { group, sort, ascending, q, offset } = filter;
   const datasets = group === "datasets";
-  const [page, setPage] = useState<Page | null>();
-  const epoch = useProfileEpoch();
   useEffect(() => {
     const dialog = modal.current;
     if (!dialog) return;
+    // The page can already be ready when this dialog (re)opens.
+    restore.current = new URLSearchParams(location.search).get("record");
     dialog.showModal();
     search.current?.focus();
     return () => dialog.close();
   }, []);
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
     const active = body.current?.querySelector<HTMLAnchorElement>("a:focus");
     restore.current ??= active?.dataset.record ?? null;
-    setPage(undefined);
     remember(filter, restore.current ?? undefined);
-    const params = new URLSearchParams({
-      group,
-      sort,
-      q,
-      offset: String(offset),
-      direction: ascending ? "asc" : "desc",
-    });
-    const timer = window.setTimeout(
-      () => {
-        void fetch("/api/gallery/contributors?" + params, {
-          cache: "no-store",
-          signal,
-        })
-          .then(async (response) => {
-            if (!response.ok) throw Error();
-            const next = (await response.json()) as Page;
-            if (!signal.aborted) setPage(next);
-          })
-          .catch(() => {
-            if (!signal.aborted) setPage(null);
-          });
-      },
-      q ? 220 : 0,
-    );
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [filter, group, sort, ascending, q, offset, epoch]);
+  }, [filter, epoch]);
   useEffect(() => {
     if (!page || !body.current) return;
     const target = restore.current;

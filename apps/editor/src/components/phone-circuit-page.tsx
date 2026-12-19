@@ -4,13 +4,8 @@
  * request, and its link to open elsewhere. Neither page loads the editor;
  * someone who wants it anyway opens it for this tab.
  */
-import {
-  CircuitTree,
-  useByline,
-  AuthorLink,
-  Fixers,
-  Opens,
-} from "./gallery-credit";
+import { PhoneCircuitTree } from "./gallery-circuit-tree";
+import { useByline, AuthorLink, Fixers, Opens } from "./gallery-credit";
 import { CiteLink } from "./cite-link";
 import "../styles/gallery-entry.css";
 import "../styles/phone-circuit.css";
@@ -202,7 +197,7 @@ export function PhoneCircuitView({
         <p className="phone-circuit-description">{entry.description}</p>
       ) : null}
       {!dataset ? (
-        <CircuitTree
+        <PhoneCircuitTree
           id={entry.id}
           focus={
             typeof window !== "undefined" && window.location.hash === "#tree"

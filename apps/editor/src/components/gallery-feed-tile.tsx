@@ -8,19 +8,14 @@ import {
   BranchIcon,
   Opens,
   useByline,
-  CircuitTree,
 } from "./gallery-credit";
 import { loadGalleryEntry } from "../gallery-client";
-import { CiteLink } from "./cite-link";
 import {
   lazy,
   Suspense,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
-  type ComponentProps,
-  type ComponentType,
   type MouseEvent,
 } from "react";
 import { flushSync } from "react-dom";
@@ -29,10 +24,10 @@ import {
   useOpenedMeasurement,
 } from "./gallery-measurement";
 import { TilePreview } from "./tile-preview";
-import { GalleryDownload } from "./gallery-download";
 import { GalleryVerifiedBadge } from "./gallery-verified-badge";
-import { pushReadingEntry, type CloseReading } from "./gallery-reading-entry";
-import type { GalleryReadingCard as ReadingCard } from "./gallery-reading-card";
+import { pushReadingEntry } from "./gallery-reading-entry";
+import type { Reading } from "./gallery-reading-card";
+import { OpenCard, preloadReadingCard } from "./gallery-open-card";
 import { PHONE_QUERY } from "../phone-viewing";
 import { galleryPreviewUrl, type GalleryFeedEntry } from "../gallery-client";
 import type { BundledGalleryTile } from "./gallery-bundled-fallback";
@@ -67,35 +62,6 @@ const GalleryOwnerRejectButton = lazy(() =>
 
 // A circuit's feedback loads with its opened card, never with the wall.
 const GalleryCardFeedback = lazy(() => import("./gallery-card-feedback"));
-
-// The opened card stays out of the wall's first paint: it loads when the
-// pointer or the keyboard reaches a card, ahead of the click (#2758).
-let readingCard: Promise<typeof import("./gallery-reading-card")> | undefined;
-const loadReadingCard = () =>
-  (readingCard ??= import("./gallery-reading-card").catch((error: unknown) => {
-    readingCard = undefined;
-    throw error;
-  }));
-
-/** A tab older than the last deploy finds the card gone: its page opens. */
-function OpenCircuitPage({ entryId }: ComponentProps<typeof ReadingCard>) {
-  useEffect(
-    () => window.location.replace(`/g/${encodeURIComponent(entryId)}`),
-    [entryId],
-  );
-  return null;
-}
-
-const GalleryReadingCard = lazy<
-  ComponentType<ComponentProps<typeof ReadingCard>>
->(() =>
-  loadReadingCard().then(
-    (module) => ({ default: module.GalleryReadingCard }),
-    () => ({ default: OpenCircuitPage }),
-  ),
-);
-// A preload that fails is tried again by the click.
-const preloadReadingCard = () => void loadReadingCard().catch(() => {});
 
 /**
  * Keep up to two whole chips in publication order as the masonry column or
@@ -231,12 +197,9 @@ interface GalleryWallTileProps {
   /** One of the Owner's accounts: each press adds a heart, ⌥ takes one back. */
   ownerHearts?: boolean;
   /** Set on the card opened over the wall: how it closes (#2758). */
-  closeReading?: CloseReading;
+  reading?: Reading;
   /** The opened card came from its feedback bubble. */
   feedbackAtOpen?: boolean;
-  treeAtOpen?: boolean;
-  follow?: (id: string) => void;
-  back?: { name: string; go: () => void } | undefined;
 }
 
 /** A click that opens in this tab, not a new one. */
@@ -276,10 +239,10 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
     withdrawEntry,
     setPresentation,
     ownerHearts = false,
-    closeReading,
+    reading,
   } = props;
   // This is the card opened over the wall, not the wall's own.
-  const enlarged = closeReading !== undefined;
+  const enlarged = reading !== undefined;
   const openedMeasurement = useOpenedMeasurement(enlarged ? entry : undefined);
   const pinned = pendingPresentation?.pinned ?? !!entry.pinnedAt;
   const highlighted = pendingPresentation?.highlighted ?? !!entry.highlighted;
@@ -317,7 +280,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   // What changes or leaves the wall, or opens over it, waits for an opened
   // card to close.
   const afterClosing = (action: () => void) =>
-    closeReading ? closeReading(action) : action();
+    reading ? reading.close(action) : action();
   // A reference dataset's circuit is read-only, on its own wall or the
   // community's (#1697): no likes, no owner tools.
   const dataset = datasetWall ?? gallerySourceOfEntryId(entry.id);
@@ -827,8 +790,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             {!feedbackShown && !said ? (
               <AddFeedback onClick={() => setFeedbackShown(true)} />
             ) : null}
-            <CiteLink entry={entry} />
-            <GalleryDownload entry={entry} />
+            {reading.links}
             <a
               className="gallery-reading-open"
               href={`/g/${entry.id}`}
@@ -894,14 +856,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           data-highlighted={highlighted || undefined}
         >
           {body}
-          {!dataset && (
-            <CircuitTree
-              id={entry.id}
-              follow={props.follow}
-              back={props.back}
-              focus={!!props.treeAtOpen}
-            />
-          )}
+          {reading.tree}
         </article>
       ) : (
         <a
@@ -965,48 +920,49 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
         </Suspense>
       ) : null}
       {open ? (
-        <Suspense fallback={null}>
-          <GalleryReadingCard
-            entryId={entry.id}
-            name={selected.name}
-            from={card}
-            onClosed={() => {
-              // Shown again at once, the wall card takes the focus back.
-              navigation.current++;
-              flushSync(() => {
-                setOpen(false);
-                setTrail([]);
-                setFailed(false);
-              });
-              card.current?.focus({ preventScroll: true });
-            }}
-          >
-            {(close) => (
-              <>
-                {failed ? (
-                  <p role="alert">This circuit is unavailable.</p>
-                ) : null}
-                <GalleryWallTile
-                  key={selected.id}
-                  {...props}
-                  entry={selected}
-                  treeAtOpen={open === "tree" || trail.length > 0}
-                  follow={(id) => void travel(id)}
-                  back={
-                    previous
-                      ? {
-                          name: previous.name,
-                          go: () => void travel(previous.id, true),
-                        }
-                      : undefined
-                  }
-                  closeReading={close}
-                  feedbackAtOpen={open === "feedback" && !trail.length}
-                />
-              </>
-            )}
-          </GalleryReadingCard>
-        </Suspense>
+        <OpenCard
+          tree={
+            datasetWall || gallerySourceOfEntryId(selected.id)
+              ? undefined
+              : {
+                  id: selected.id,
+                  focus: open === "tree" || trail.length > 0,
+                  follow: (id) => void travel(id),
+                  back: previous
+                    ? {
+                        name: previous.name,
+                        go: () => void travel(previous.id, true),
+                      }
+                    : undefined,
+                }
+          }
+          entryId={entry.id}
+          entry={selected}
+          from={card}
+          onClosed={() => {
+            // Shown again at once, the wall card takes the focus back.
+            navigation.current++;
+            flushSync(() => {
+              setOpen(false);
+              setTrail([]);
+              setFailed(false);
+            });
+            card.current?.focus({ preventScroll: true });
+          }}
+        >
+          {(reading) => (
+            <>
+              {failed ? <p role="alert">This circuit is unavailable.</p> : null}
+              <GalleryWallTile
+                key={selected.id}
+                {...props}
+                entry={selected}
+                reading={reading}
+                feedbackAtOpen={open === "feedback" && !trail.length}
+              />
+            </>
+          )}
+        </OpenCard>
       ) : null}
     </div>
   );
