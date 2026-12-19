@@ -275,8 +275,8 @@ test("compacts the editor header at half width and keeps the account role in its
     "https://github.com/cascode-ai/analog-canvas#contributing",
   );
   await expect(
-    page.getByRole("link", { name: "Watch the film", exact: true }),
-  ).toHaveAttribute("href", "/film");
+    page.getByRole("link", { name: "Boards", exact: true }),
+  ).toHaveAttribute("href", "/boards");
   await page.keyboard.press("Escape");
   await expect(brand).toBeFocused();
   await expect(page.getByTestId("account-name")).toBeVisible();

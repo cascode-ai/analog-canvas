@@ -3,7 +3,11 @@ import {
   discordInviteUrl,
   DiscordMark,
 } from "../../components/product-navigation";
-import { SITE_REPOSITORY_URL } from "../../components/site-resource-links";
+import {
+  SITE_BOARDS_PATH,
+  SITE_PLUGINS_PATH,
+  SITE_REPOSITORY_URL,
+} from "../../components/site-resource-links";
 import { Icon } from "./icon";
 import { Projects, Comparison, loadStudy } from "./references";
 import baseline from "./projects/5t-1pf.icproj.json?url";
@@ -79,8 +83,8 @@ export function Resources({
             {[
               ["Docs", repo + "docs/user/getting-started.md"],
               ["Devices", "/devices"],
-              ["Plugins", "/plugins"],
-              ["Film", "/film"],
+              ["Plugins", SITE_PLUGINS_PATH],
+              ["Boards", SITE_BOARDS_PATH],
             ].map(([text, url]) => (
               <a
                 key={text}

@@ -33,3 +33,23 @@ describe("GalleryChrome visitor counts", () => {
     expect(link.querySelector(".analytics-counts")).toBeNull();
   });
 });
+
+describe("GalleryChrome product navigation", () => {
+  it("links to Boards instead of the film from the Analog Canvas menu", () => {
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(<GalleryChrome visitStats={null} />);
+    const menuLinks = [
+      ...host.querySelectorAll<HTMLAnchorElement>(".product-menu a"),
+    ];
+    expect(
+      menuLinks.some(
+        (anchor) =>
+          anchor.textContent === "Boards" &&
+          anchor.getAttribute("href") === "/boards",
+      ),
+    ).toBe(true);
+    expect(
+      menuLinks.some((anchor) => anchor.getAttribute("href") === "/film"),
+    ).toBe(false);
+  });
+});

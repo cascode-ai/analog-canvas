@@ -350,7 +350,7 @@ partial circuit. See [SPICE compatibility](spice-compatibility.md).
 
 ## Gallery
 
-Choose **Analog Canvas ▾** for What's new, the quick tour, Plugins, Film, Discord
+Choose **Analog Canvas ▾** for What's new, the quick tour, Plugins, Boards, Discord
 (when configured), **Contribute on GitHub** and About. The GitHub repository link, Discord (when configured) and both bug report links stay in the header. Use **Gallery**
 and **Editor** to switch views. In Gallery, **Agent** copies a message with a
 search task for your Agent chat. The Agent opens the Editor itself, and you
