@@ -11,6 +11,9 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import { createGalleryExampleCommands } from "./gallery-example-commands";
+
+const recordGalleryView = vi.hoisted(() => vi.fn());
+vi.mock("../../gallery-views", () => ({ recordGalleryView }));
 import { hierarchicalSymbolId } from "@icm/symbols";
 
 const defaultViewBox = { x: 0, y: 0, width: 960, height: 640 };
@@ -467,5 +470,32 @@ describe("Gallery and example commands", () => {
     expect(input.setStatus).toHaveBeenLastCalledWith(
       "Project tab was not opened; the current circuit was kept",
     );
+  });
+
+  it("counts opening a public circuit as a view, but not placing one as a Cell (#3095)", async () => {
+    const project = createEmptyProject("public-scene", "Public scene");
+    project.documents[0]!.instances.push({
+      id: "R1",
+      symbolId: "resistor",
+      placement: { position: { x: 100, y: 80 }, rotation: 0, mirror: "none" },
+    });
+    const projectText = serializeProject(project);
+    const input = dependencies(
+      vi.fn<typeof fetch>(async () =>
+        Response.json({
+          entry: { name: "Public scene" },
+          status: "public",
+          projectText,
+        }),
+      ),
+    );
+    const commands = createGalleryExampleCommands(input);
+
+    await commands.insertGalleryEntryById("placed");
+    expect(input.beginCopyPlacement).toHaveBeenCalledOnce();
+    await commands.openGalleryEntryById("opened");
+
+    await vi.waitFor(() => expect(recordGalleryView).toHaveBeenCalled());
+    expect(recordGalleryView.mock.calls).toEqual([["opened"]]);
   });
 });

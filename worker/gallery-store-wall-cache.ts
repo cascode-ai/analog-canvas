@@ -122,11 +122,13 @@ export function wallStatisticsRevision(sql: SqlStorage): number {
 
 /** Per-store answers bounded by revision, entry count and serialized size. */
 export class GalleryRevisionCache<T> {
-  private revision: number | undefined;
+  private revision: number | string | undefined;
   private characters = 0;
   private readonly values = new Map<string, { value: T; characters: number }>();
 
-  constructor(private readonly revisionOf: (sql: SqlStorage) => number) {}
+  constructor(
+    private readonly revisionOf: (sql: SqlStorage) => number | string,
+  ) {}
 
   read(sql: SqlStorage, key: string, calculate: () => T): T {
     // A transaction-owned revision: a rolled-back write leaves it alone.

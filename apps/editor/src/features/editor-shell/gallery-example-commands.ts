@@ -104,6 +104,7 @@ interface GalleryEntryPayload {
     subcomponents?: GalleryRelatedEntry[];
   };
   ownerUserId?: string | null;
+  status?: string;
   projectText?: string;
 }
 
@@ -336,6 +337,12 @@ export function createGalleryExampleCommands({
     if (import.meta.env?.ICM_DESKTOP) return;
     const payload = await readGalleryEntry(entryId);
     if (!payload) return;
+    // Opening a public circuit is a view of it (#3095); placing one as a Cell
+    // or refreshing a restored tab is not. Counted off the first paint.
+    if (payload.status === "public")
+      void import("../../gallery-views").then(({ recordGalleryView }) =>
+        recordGalleryView(entryId),
+      );
     try {
       await installGalleryEntry(
         entryId,

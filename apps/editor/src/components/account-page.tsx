@@ -25,6 +25,9 @@ import { OwnerDataContent } from "./owner-data";
 import { AgentAccessSection } from "./agent-access";
 import { MySubmissionsContent } from "./my-submissions";
 import { usePageTitle } from "../app/use-page-title";
+import { useProfileEpoch } from "./portfolio-visibility";
+
+const PortfolioRoute = lazy(() => import("./portfolio-route"));
 
 const ShelfWall = lazy(() =>
   import("./shelf-wall").then((module) => ({ default: module.ShelfWall })),
@@ -208,7 +211,7 @@ export function AccountDeleteDialog({
 }
 
 export type AccountTab =
-  | "circuits"
+  | "profile"
   | "statistics"
   | "projects"
   | "moderation"
@@ -217,7 +220,7 @@ export type AccountTab =
   | "settings";
 
 const TAB_LABELS: Record<AccountTab, string> = {
-  circuits: "Circuits",
+  profile: "Profile",
   statistics: "Statistics",
   projects: "Cloud Projects",
   moderation: "Moderation",
@@ -227,12 +230,13 @@ const TAB_LABELS: Record<AccountTab, string> = {
 };
 
 /**
+ * Profile includes management of submitted circuits.
  * Admins manage moderators and AI accounts. Moderators work on each circuit.
  * Only site Owners can open Data.
  */
 export function accountTabs(user: SessionUser): AccountTab[] {
   return [
-    "circuits",
+    "profile",
     "statistics",
     "projects",
     ...(user.isAdmin ? (["moderation"] as const) : []),
@@ -242,7 +246,7 @@ export function accountTabs(user: SessionUser): AccountTab[] {
   ];
 }
 
-/** The tab a link names (`?tab=…`), or the circuits. */
+/** The tab a link names (`?tab=…`), or the profile. */
 export function accountTabFromSearch(search: string): AccountTab {
   const tab = new URLSearchParams(search).get("tab");
   return tab === "statistics" ||
@@ -252,7 +256,7 @@ export function accountTabFromSearch(search: string): AccountTab {
     tab === "ai" ||
     tab === "settings"
     ? tab
-    : "circuits";
+    : "profile";
 }
 
 interface AccountActions {
@@ -430,20 +434,20 @@ function AccountSettings({
 
 /**
  * The account, laid out as a dashboard: who is signed in and the tabs at the
- * left, the open tab at the right. It opens on the account's circuits, all
- * of them at once; nothing is nested deeper than one tab.
+ * left, the open tab at the right. It opens on the account's own profile,
+ * as others see it, with its management list one section away.
  */
 export function AccountDashboard({
   user,
-  initialTab = "circuits",
+  initialTab = "profile",
   ...actions
 }: AccountActions & { user: SessionUser; initialTab?: AccountTab }) {
   const tabs = accountTabs(user);
   const [tab, setTab] = useState<AccountTab>(
-    tabs.includes(initialTab) ? initialTab : "circuits",
+    tabs.includes(initialTab) ? initialTab : "profile",
   );
   const [visited, setVisited] = useState<AccountTab[]>([
-    tabs.includes(initialTab) ? initialTab : "circuits",
+    tabs.includes(initialTab) ? initialTab : "profile",
   ]);
   const select = (next: AccountTab) => {
     setVisited((current) =>
@@ -453,8 +457,10 @@ export function AccountDashboard({
     // The address names the open tab, so a reload or a link returns to it.
     try {
       const url = new URL(window.location.href);
-      if (next === "circuits") url.searchParams.delete("tab");
+      if (next === "profile") url.searchParams.delete("tab");
       else url.searchParams.set("tab", next);
+      // A profile section (`#insights`) belongs to the profile tab alone.
+      if (next !== "profile") url.hash = "";
       window.history.replaceState(window.history.state, "", url);
     } catch {
       // A sandboxed frame may refuse; the tab is open either way.
@@ -517,9 +523,9 @@ export function AccountDashboard({
             aria-label={TAB_LABELS[id]}
             data-testid={`account-panel-${id}`}
           >
-            <h2>{TAB_LABELS[id]}</h2>
-            {id === "circuits" ? (
-              <MySubmissionsContent />
+            {id === "profile" ? null : <h2>{TAB_LABELS[id]}</h2>}
+            {id === "profile" ? (
+              <AccountProfile onEditProfile={() => select("settings")} />
             ) : id === "statistics" ? (
               <StatisticsContent />
             ) : id === "projects" ? (
@@ -544,6 +550,49 @@ export function AccountDashboard({
           </section>
         ))}
     </div>
+  );
+}
+
+/**
+ * The signed-in account's public profile, with its own circuits' management
+ * list as one section: the account reads its handle, which the profile
+ * address uses, and a changed profile reads it again.
+ */
+function AccountProfile({ onEditProfile }: { onEditProfile: () => void }) {
+  const epoch = useProfileEpoch();
+  const [username, setUsername] = useState<string | null>();
+  useEffect(() => {
+    let active = true;
+    void import("./portfolio-route");
+    void fetch("/api/auth/portfolio", { cache: "no-store" })
+      .then((response) =>
+        response.ok
+          ? (response.json() as Promise<{ username?: string }>)
+          : null,
+      )
+      .then(
+        (data) => active && setUsername(data?.username || null),
+        // A failed reread keeps the profile shown.
+        () => active && setUsername((shown) => shown ?? null),
+      );
+    return () => {
+      active = false;
+    };
+  }, [epoch]);
+  if (username === undefined)
+    return <p className="gallery-status">Loading your profile…</p>;
+  // Without a profile the account still manages what it submitted.
+  if (!username) return <MySubmissionsContent />;
+  return (
+    <Suspense
+      fallback={<p className="gallery-status">Loading your profile…</p>}
+    >
+      <PortfolioRoute
+        username={username}
+        embedded
+        onEditProfile={onEditProfile}
+      />
+    </Suspense>
   );
 }
 

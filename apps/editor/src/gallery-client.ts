@@ -288,6 +288,8 @@ export interface GalleryFeedEntry
   /** Number of public subcomponents extracted from this circuit (returned on wall reads). */
   subcomponentCount?: number;
   likes?: number;
+  /** Browsers that viewed it since counting began, once a day each (#3095). */
+  views?: number;
   likedByViewer?: boolean;
   /** The current version's open issues and comments; omitted when none. */
   feedback?: { issues: number; comments: number };

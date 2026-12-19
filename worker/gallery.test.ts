@@ -8,6 +8,7 @@ import {
   svgPreviewDimensions,
 } from "./gallery-store";
 import workerEntry from "./index";
+import { VIEWS_SINCE } from "../apps/editor/src/gallery-views";
 import {
   type Harness,
   ORIGIN,
@@ -169,15 +170,26 @@ describe("a circuit's netlist for a reader without the editor (2026-10-14)", () 
   });
 });
 
-describe("Gallery opens", () => {
-  const opens = (env: Harness) =>
+describe("Gallery views", () => {
+  const counted = (env: Harness) =>
     env.gallerySql
       .exec<{ entry_id: string; opens: number }>(
         "SELECT entry_id, opens FROM gallery_entry_opens ORDER BY entry_id",
       )
       .toArray();
+  const view = (env: Harness, id: string, headers?: HeadersInit) =>
+    routeGalleryRequest(
+      new Request(`${ORIGIN}/api/gallery/${id}/view`, {
+        method: "POST",
+        headers: {
+          Origin: ORIGIN,
+          ...Object.fromEntries(new Headers(headers)),
+        },
+      }),
+      env,
+    );
 
-  it("counts each read of a circuit by anyone but its author, never who, with no daily cap", async () => {
+  it("counts a browser's view of a public circuit, never who, and no read", async () => {
     const env = environment();
     env.GALLERY_BACKUP_TOKEN = "backup-only-secret";
     const maker = await makerOf(env);
@@ -202,19 +214,40 @@ describe("Gallery opens", () => {
         new Request(`${ORIGIN}${path}`, headers ? { headers } : {}),
         env,
       );
-    for (let n = 0; n < 120; n += 1)
-      expect((await read(`/api/gallery/${id}`))?.status).toBe(200);
-    // A curator's and an AI account's reads count like anyone's.
+    // Reads of every kind are not views: an Agent's, a scan's, a card's.
+    for (const query of ["", "?summary=1", "?publicCard=1", "?download=1"])
+      expect((await read(`/api/gallery/${id}${query}`))?.status).toBe(200);
+    expect(counted(env)).toEqual([]);
+    // A signed-out browser, a curator and an AI account's browser count.
+    expect((await view(env, id))?.status).toBe(200);
     for (const cookie of [curator, ai])
-      expect(
-        (await read(`/api/gallery/${id}`, cookieHeaders(cookie)))?.status,
-      ).toBe(200);
-    // Its author's reads, a tile's summary and a bulk download's read are
-    // not opens.
-    await read(`/api/gallery/${id}`, cookieHeaders(maker));
-    await read(`/api/gallery/${id}?summary=1`);
-    expect((await read(`/api/gallery/${id}?download=1`))?.status).toBe(200);
-    expect(opens(env)).toEqual([{ entry_id: id, opens: 122 }]);
+      expect((await view(env, id, cookieHeaders(cookie)))?.status).toBe(200);
+    // Its author's, a token's and another site's do not.
+    await view(env, id, cookieHeaders(maker));
+    await view(env, id, { Authorization: "Bearer some-agent-token" });
+    expect(
+      (
+        await routeGalleryRequest(
+          new Request(`${ORIGIN}/api/gallery/${id}/view`, {
+            method: "POST",
+            headers: { Origin: "https://elsewhere.example" },
+          }),
+          env,
+        )
+      )?.status,
+    ).toBe(403);
+    // A request that names no origin is a script's, not a browser's.
+    expect(
+      (
+        await routeGalleryRequest(
+          new Request(`${ORIGIN}/api/gallery/${id}/view`, { method: "POST" }),
+          env,
+        )
+      )?.status,
+    ).toBe(403);
+    expect((await view(env, "nosuchentry"))?.status).toBe(404);
+    expect(counted(env)).toEqual([{ entry_id: id, opens: 3 }]);
+    // The table of the earliest daily counts is gone.
     expect(
       env.gallerySql
         .exec(
@@ -224,6 +257,39 @@ describe("Gallery opens", () => {
     ).toEqual([]);
     // Counting changes nothing a backup holds.
     expect(await revision()).toBe(before);
+  });
+
+  it("shows each circuit's views since counting began on its card and its own read", async () => {
+    const env = environment();
+    const id = await submitOne(env, "Viewed", { cookie: await makerOf(env) });
+    const other = await submitOne(env, "Unseen", {
+      cookie: await makerOf(env),
+    });
+    for (const [day, opens] of [
+      ["2026-12-19", 500],
+      [VIEWS_SINCE, 2],
+      ["2999-01-01", 3],
+    ] as const)
+      env.gallerySql.exec(
+        "INSERT INTO gallery_entry_opens (entry_id, day, opens) VALUES (?, ?, ?)",
+        id,
+        day,
+        opens,
+      );
+    const read = async (path: string) =>
+      (await (
+        await routeGalleryRequest(new Request(`${ORIGIN}${path}`), env)
+      )?.json()) as {
+        entries?: { id: string; views?: number }[];
+        entry?: { views?: number };
+      };
+    const wall = await read("/api/gallery");
+    expect(wall.entries?.find((entry) => entry.id === id)?.views).toBe(5);
+    expect(wall.entries?.find((entry) => entry.id === other)?.views).toBe(0);
+    expect((await read(`/api/gallery/${id}?summary=1`)).entry?.views).toBe(5);
+    expect((await read(`/api/gallery/${id}?publicCard=1`)).entry?.views).toBe(
+      5,
+    );
   });
 });
 

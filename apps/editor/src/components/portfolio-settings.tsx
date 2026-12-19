@@ -13,7 +13,6 @@ const path = "/api/auth/portfolio";
 type Details = Partial<Record<(typeof fields)[number][0], string>> & {
   username: string;
   visible?: boolean;
-  traffic?: boolean;
   version?: number;
 };
 export function PortfolioSettings({
@@ -25,7 +24,6 @@ export function PortfolioSettings({
 }) {
   const [saved, set] = useState<Details>();
   const [visible, toggle] = useState<boolean>();
-  const [traffic, shareTraffic] = useState<boolean>();
   const [busy, saving] = useState(false);
   const [notice, report] = useState("");
   useEffect(() => {
@@ -53,13 +51,11 @@ export function PortfolioSettings({
           account,
           version: saved?.version,
           visible,
-          traffic,
         }),
       });
       if (result.ok) {
         set(await result.json());
         toggle(undefined);
-        shareTraffic(undefined);
         profileChanged();
         report("Portfolio saved.");
       } else
@@ -109,22 +105,6 @@ export function PortfolioSettings({
               Show my public profile
             </span>
             <small>{visibilityNotice}</small>
-          </label>
-          <label className="portfolio-visibility">
-            <span>
-              <input
-                type="checkbox"
-                checked={traffic ?? saved.traffic ?? true}
-                disabled={busy}
-                onChange={(event) => shareTraffic(event.currentTarget.checked)}
-              />{" "}
-              Show traffic statistics
-            </span>
-            <small>
-              Share Project opens on your public profile and circuit cards.
-              Hiding your profile keeps your choice. You can always see your own
-              Insights.
-            </small>
           </label>
           {fields.map(([key, label, max]) => (
             <label key={key}>

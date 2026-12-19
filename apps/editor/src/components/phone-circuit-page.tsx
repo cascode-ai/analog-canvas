@@ -5,7 +5,8 @@
  * someone who wants it anyway opens it for this tab.
  */
 import { PhoneCircuitTree } from "./gallery-circuit-tree";
-import { useByline, AuthorLink, Fixers, Opens } from "./gallery-credit";
+import { useByline, AuthorLink, Fixers, Views } from "./gallery-credit";
+import { recordGalleryView } from "../gallery-views";
 import { CiteLink } from "./cite-link";
 import "../styles/gallery-entry.css";
 import "../styles/phone-circuit.css";
@@ -44,6 +45,8 @@ export interface PhoneEntry {
   parentEntryId?: string;
   parentEntry?: GalleryRelatedEntry;
   subcomponents?: GalleryRelatedEntry[];
+  /** Browsers that viewed it since counting began (#3095). */
+  views?: number;
 }
 
 export type PhoneNetlist =
@@ -156,7 +159,7 @@ export function PhoneCircuitView({
           </>
         ) : null}
         {day}
-        <Opens count={credit?.opens} />
+        <Views count={entry.views} />
         {dataset ? ` · ${dataset.license}` : ""}
         {entry.netlistable ? " · Netlist" : ""}
         {entry.aiGenerated ? " · AI" : ""}
@@ -331,6 +334,11 @@ export function PhoneCircuitPage({
       cancelled = true;
     };
   }, [entryId]);
+  // A shown circuit is a view of it (#3095).
+  const shownId = state.status === "ready" ? state.entry.id : null;
+  useEffect(() => {
+    if (shownId) recordGalleryView(shownId);
+  }, [shownId]);
   if (!entryId) return <PhoneEditorNotice visitStats={visitStats} />;
   if (state.status === "missing")
     return <GalleryEntryMissing visitStats={visitStats} />;

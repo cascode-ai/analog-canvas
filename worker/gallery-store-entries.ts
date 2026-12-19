@@ -46,6 +46,7 @@ import { sweepRecycledRows } from "./gallery-store-moderation";
 import { currentProfileByline } from "./gallery-store-bylines";
 import { publicCard } from "./gallery-store-card";
 import { feedbackCountsOf } from "./gallery-store-reviews";
+import { CARD_VIEWS } from "./gallery-store-views";
 import { storedProject, testbenchOf, withTestbench } from "./gallery-testbench";
 
 interface PreviewAccessRow {
@@ -377,13 +378,26 @@ export function preview(sql: SqlStorage, id: string): Response {
   });
 }
 
-/** Drop every record of opens before `day`; only that day's are needed. */
-/** One more open of `entryId` on `day`, for the Owner's numbers; never who. */
-export function recordOpen(
+/**
+ * One browser's view of a public circuit on `day` (#3095): counts only,
+ * never who. Its author's own view is not one.
+ */
+export function recordView(
   sql: SqlStorage,
   entryId: string,
   day: string,
+  viewerId: string,
 ): Response {
+  const row = sql
+    .exec<{ status: string; owner_user_id: string | null }>(
+      "SELECT status, owner_user_id FROM gallery_entries WHERE id = ?",
+      entryId,
+    )
+    .toArray()[0];
+  if (row?.status !== "public")
+    return Response.json({ error: "not-found" }, { status: 404 });
+  if (viewerId && viewerId === row.owner_user_id)
+    return Response.json({ recorded: false });
   sql.exec(
     `INSERT INTO gallery_entry_opens (entry_id, day, opens) VALUES (?, ?, 1)
      ON CONFLICT (entry_id, day) DO UPDATE SET opens = opens + 1`,
@@ -434,9 +448,18 @@ export function entry(
     row.status === "public"
       ? feedbackCountsOf(sql, [row.id]).get(row.id)
       : undefined;
+  const views =
+    row.status === "public"
+      ? sql
+          .exec<{ n: number }>(
+            `SELECT ${CARD_VIEWS} AS n FROM gallery_entries e WHERE e.id = ?`,
+            row.id,
+          )
+          .one().n
+      : undefined;
   return Response.json({
     entry: {
-      ...summaryOf(row, true),
+      ...summaryOf(views === undefined ? row : { ...row, views }, true),
       ...lineage(sql, row),
       publicationFingerprint: publicationFingerprint(sql, id),
       publicationRevision: sql

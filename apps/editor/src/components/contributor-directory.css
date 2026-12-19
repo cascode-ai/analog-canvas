@@ -4,7 +4,9 @@
 .credit-directory {
   width: min(720px, calc(100vw - 24px));
   max-width: none;
-  max-height: min(760px, 90dvh);
+  /* One height from the first frame: rows arriving never move the dialog. */
+  height: min(760px, 90dvh);
+  max-height: none;
   box-sizing: border-box;
   padding: 0 22px;
   color: var(--icm-text);
@@ -78,9 +80,13 @@
   font-weight: 550;
 }
 .directory-table {
+  flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
   min-height: 120px;
+}
+.directory-table[aria-busy="true"] tbody {
+  opacity: 0.55;
 }
 .directory-table table {
   width: 100%;

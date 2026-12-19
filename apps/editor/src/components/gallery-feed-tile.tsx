@@ -6,13 +6,15 @@ import {
   AuthorLink,
   Fixers,
   BranchIcon,
-  Opens,
+  Views,
   useByline,
 } from "./gallery-credit";
+import { recordGalleryView } from "../gallery-views";
 import { loadGalleryEntry } from "../gallery-client";
 import {
   lazy,
   Suspense,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -200,6 +202,8 @@ interface GalleryWallTileProps {
   reading?: Reading;
   /** The opened card came from its feedback bubble. */
   feedbackAtOpen?: boolean;
+  /** On its author's own profile: the name would repeat on every card. */
+  bylineHidden?: boolean;
 }
 
 /** A click that opens in this tab, not a new one. */
@@ -253,6 +257,10 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   const [failed, setFailed] = useState(false);
   const selected = trail.at(-1) ?? entry;
   const previous = trail.at(-2);
+  // A card opened over the wall is a view of the circuit it shows.
+  useEffect(() => {
+    if (enlarged) recordGalleryView(selected.id);
+  }, [enlarged, selected.id]);
   const navigation = useRef(0);
   async function travel(id: string, back = false) {
     const step = ++navigation.current;
@@ -549,42 +557,46 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
         <span className="gallery-tile-meta">
           {entry.author ? (
             <>
-              {separateCredit ? (
+              {separateCredit && !props.bylineHidden ? (
                 <AuthorLink person={credit} compact={!enlarged} />
               ) : null}
-              <button
-                type="button"
-                aria-label={
-                  separateCredit ? "Show circuits by " + filterName : undefined
-                }
-                className={
-                  separateCredit ? "credit-filter" : "gallery-tile-author"
-                }
-                data-testid={`gallery-author-${entry.id}`}
-                title={`Show circuits by ${filterName}`}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  afterClosing(() =>
-                    selectAuthor(filterName, entry.ownerUserId ?? null),
-                  );
-                }}
-              >
-                {separateCredit ? (
-                  <svg
-                    width="11"
-                    height="11"
-                    viewBox="0 0 12 12"
-                    fill="none"
-                    stroke="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M1 2h10L7 6v4L5 11V6Z" />
-                  </svg>
-                ) : (
-                  byline
-                )}
-              </button>
+              {props.bylineHidden ? null : (
+                <button
+                  type="button"
+                  aria-label={
+                    separateCredit
+                      ? "Show circuits by " + filterName
+                      : undefined
+                  }
+                  className={
+                    separateCredit ? "credit-filter" : "gallery-tile-author"
+                  }
+                  data-testid={`gallery-author-${entry.id}`}
+                  title={`Show circuits by ${filterName}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    afterClosing(() =>
+                      selectAuthor(filterName, entry.ownerUserId ?? null),
+                    );
+                  }}
+                >
+                  {separateCredit ? (
+                    <svg
+                      width="11"
+                      height="11"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      stroke="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M1 2h10L7 6v4L5 11V6Z" />
+                    </svg>
+                  ) : (
+                    byline
+                  )}
+                </button>
+              )}
               {entry.fixedBy?.length ? (
                 <span
                   className="gallery-tile-fixer"
@@ -600,7 +612,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
                   />
                 </span>
               ) : null}
-              {" · "}
+              {props.bylineHidden && !entry.fixedBy?.length ? null : " · "}
             </>
           ) : null}
           {dateLabel(entry.createdAt)}
@@ -623,7 +635,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
               {entry.reuseCount}
             </button>
           ) : null}
-          <Opens count={credit?.opens} />
+          <Views count={entry.views} />
           {enlarged ? talk : null}
           {entry.parentEntry ? (
             <>

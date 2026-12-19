@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { dateLabel } from "../date-label";
-
+import { VIEWS_SINCE, viewsExplanation } from "../gallery-views";
 import {
   AuthorStatsView,
   type AuthorStatsPayload,
@@ -244,15 +244,14 @@ export function OwnerDataContent() {
   return (
     <div className="owner-data" data-testid="owner-data">
       <section className="account-page-section" aria-labelledby="owner-opened">
-        <h3 id="owner-opened">Most opened</h3>
+        <h3 id="owner-opened">Most viewed</h3>
         <p className="account-page-note">
-          Every time anyone opens a public circuit, signed in or not, curators
-          and AI accounts included; its author&rsquo;s own opens and bulk
-          downloads are not counted.
+          From {VIEWS_SINCE}: {viewsExplanation} Before then every full read
+          counted, scans and Agent reads included, so older totals run high.
         </p>
         {mostOpened.length === 0 ? (
           <p className="account-page-note" data-testid="owner-data-opened-none">
-            No opens counted yet.
+            No views counted yet.
           </p>
         ) : (
           <div className="owner-data-scroll">
@@ -262,7 +261,7 @@ export function OwnerDataContent() {
                   <th className="owner-data-number">#</th>
                   <th>Circuit</th>
                   <th>Author</th>
-                  <th className="owner-data-number">Opens</th>
+                  <th className="owner-data-number">Views</th>
                   <th className="owner-data-number">Last 7 days</th>
                 </tr>
               </thead>

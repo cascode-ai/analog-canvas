@@ -109,7 +109,7 @@ import {
   aiSeatEntries,
   contributions,
   entry,
-  recordOpen,
+  recordView,
   importEntry,
   mine,
   preview,
@@ -261,6 +261,14 @@ export class GalleryDO {
     new GalleryRevisionCache<GalleryWallStatistics>(wallStatisticsRevision);
   private readonly hasVerifiedCache = new GalleryRevisionCache<boolean>(
     wallStatisticsRevision,
+  );
+  // Fixes and reviews have no revision of their own, so the contributors'
+  // counts also expire every ten minutes; a new fix or review lags that long.
+  private readonly contributorCountsCache = new GalleryRevisionCache<
+    ReturnType<typeof contributorCountsByActor>
+  >(
+    (sql) =>
+      wallStatisticsRevision(sql) + ":" + Math.floor(Date.now() / 600_000),
   );
   /**
    * This start of the object. A restart — a deploy, or a point-in-time
@@ -909,7 +917,7 @@ export class GalleryDO {
     }
     switch (operation) {
       case "creator-credit":
-        return creatorCredit(this.state,body);
+        return creatorCredit(this.state, body);
       case "maintenance-command":
         return maintenanceCommand(this.state, body);
       case "maintenance-state":
@@ -1031,10 +1039,14 @@ export class GalleryDO {
         );
       case "technical-credit":
         return Response.json(technicalCredit(this.sql, String(body.actor)));
-      case "contributor-counts":
+      case "contributor-counts": {
+        const includeWorks = body.includeWorks === true;
         return Response.json(
-          contributorCountsByActor(this.sql, body.includeWorks === true),
+          this.contributorCountsCache.read(this.sql, String(includeWorks), () =>
+            contributorCountsByActor(this.sql, includeWorks),
+          ),
         );
+      }
       case "contributor-actors":
         return Response.json(contributorActors(this.sql, body.ids as string[]));
       case "portfolio-owned":
@@ -1063,8 +1075,13 @@ export class GalleryDO {
         return entry(this.sql, String(body.id), "public");
       case "any-entry":
         return entry(this.sql, String(body.id), null);
-      case "record-open":
-        return recordOpen(this.sql, String(body.entryId), String(body.day));
+      case "record-view":
+        return recordView(
+          this.sql,
+          String(body.entryId),
+          String(body.day),
+          String(body.viewerId ?? ""),
+        );
       case "preview-access":
         return previewAccess(this.sql, String(body.id));
       case "preview":
