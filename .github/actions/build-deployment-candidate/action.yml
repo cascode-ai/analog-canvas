@@ -43,6 +43,7 @@ runs:
       shell: bash
       env:
         RELEASE_SHA: ${{ inputs.release-sha }}
+        GH_TOKEN: ${{ github.token }}
       run: node scripts/regional-release.mjs apps/editor/dist "$RELEASE_SHA" "$RUNNER_TEMP/analog-canvas-regional"
     # Bundle the Worker once. The channel deploys these exact bytes with
     # --no-bundle.

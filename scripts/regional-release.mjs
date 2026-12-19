@@ -82,6 +82,9 @@ async function files(directory, base = directory) {
 
 function run(command, args, cwd = root) {
   const windows = process.platform === "win32";
+  const env = { ...process.env };
+  delete env.GH_TOKEN;
+  delete env.GITHUB_TOKEN;
   execFileSync(
     windows ? (process.env.ComSpec ?? "cmd.exe") : command,
     windows
@@ -92,7 +95,7 @@ function run(command, args, cwd = root) {
           `"${[command, ...args].map((a) => (/[\s&()^]/.test(a) ? `"${a}"` : a)).join(" ")}"`,
         ]
       : args,
-    { cwd, stdio: "inherit", windowsVerbatimArguments: windows },
+    { cwd, env, stdio: "inherit", windowsVerbatimArguments: windows },
   );
 }
 

@@ -190,6 +190,16 @@ export async function verifySiteRelease({ interfaces, ...options }) {
   return { ...verified, origin, adoption: "unknown" };
 }
 
+function githubApiHeaders(accept = "application/vnd.github+json") {
+  const token =
+    process.env.GH_TOKEN?.trim() || process.env.GITHUB_TOKEN?.trim();
+  return {
+    Accept: accept,
+    "User-Agent": "analog-canvas-deploy",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 // Gate deployment on the complete public inventory, even if a draft or
 // partial release already makes the installer and interfaces downloadable.
 async function stableInventory(distribution, fetchImpl) {
@@ -197,7 +207,7 @@ async function stableInventory(distribution, fetchImpl) {
   async function api(path) {
     const response = await fetchWithRetry(
       "https://api.github.com/repos/" + release.repository + path,
-      { redirect: "error" },
+      { redirect: "error", headers: githubApiHeaders() },
       transient,
       fetchImpl,
     );
@@ -334,7 +344,10 @@ async function fetchMcpAssetViaGitHubApi(
   const api = `https://api.github.com/repos/${repository}/releases`;
   const releaseResponse = await fetchWithRetry(
     `${api}/tags/${tag}`,
-    { headers: { Accept: "application/vnd.github+json" } },
+    {
+      redirect: "error",
+      headers: githubApiHeaders("application/vnd.github+json"),
+    },
     transient,
     fetchImpl,
     retryDelayMs,
@@ -358,7 +371,7 @@ async function fetchMcpAssetViaGitHubApi(
     throw new Error(`GitHub release API did not identify ${asset} at ${tag}`);
   const response = await fetchWithRetry(
     `${api}/assets/${id}`,
-    { headers: { Accept: "application/octet-stream" } },
+    { headers: githubApiHeaders("application/octet-stream") },
     transient,
     fetchImpl,
     retryDelayMs,
