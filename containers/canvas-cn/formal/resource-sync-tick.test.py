@@ -400,6 +400,35 @@ class PumpTest(unittest.TestCase):
                 finally:
                     peers.close()
 
+    def test_stalled_peer_does_not_expire_independent_observations(self):
+        observed = threading.Event()
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                stream = self.path.split('/')[3]
+                if stream == 'gallery' and self.server.region == 'overseas':
+                    observed.wait(3)
+                    self.close_connection = True
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(dict(region=self.server.region, received=None,
+                                                 epoch='test', sequence=0, event=None)).encode())
+                if stream == 'late' and '/changes' in self.path:
+                    observed.set()
+
+        peers = Peers(Handler, sources=['first', 'late'])
+        try:
+            peers.tick('2')
+            self.assertEqual(peers.state()['streams']['late']['status'], 'caught-up')
+            self.assertEqual(peers.state()['streams']['gallery']['status'], 'retry')
+        finally:
+            observed.set()
+            peers.close()
+
     def test_one_failed_batch_leaves_other_stores_running_in_parallel(self):
         publications = ('gallery', 'components', 'late')
         cursor = dict.fromkeys(publications, 0)

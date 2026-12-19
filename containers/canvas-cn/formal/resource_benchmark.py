@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 
 class Clock:
-    """Map independent requests onto parallel lanes with a common join time."""
+    """Advance to the next independent request completion."""
     now = 0
 
     def monotonic(self):
@@ -37,6 +37,9 @@ class Clock:
         self.now = end
         return answers
 
+    def wait(self, futures, return_when):
+        self.now = max(self.now, min(f.end for f in futures))
+
     def submit(self, task, *args):
         start = self.now
         answer = task(*args)
@@ -46,7 +49,7 @@ class Clock:
         def join():
             self.now = max(self.now, end)
             return answer
-        return types.SimpleNamespace(result=join, done=lambda: self.now >= end)
+        return types.SimpleNamespace(end=end, result=join, done=lambda: self.now >= end)
 
 
 def response(value, batch):
@@ -244,6 +247,7 @@ def run(path, datasets, rtt, mode, baseline=False):
     with tempfile.TemporaryDirectory() as tmp, patch.object(
             pump.urllib.request, 'build_opener', return_value=peers), patch.object(
             pump.concurrent.futures.ThreadPoolExecutor, 'map', lambda _, f, group: clock.map(f, group)), patch.object(
+            pump.concurrent.futures, 'wait', clock.wait), patch.object(
             pump.concurrent.futures.ThreadPoolExecutor, 'submit', lambda _, f, *a: clock.submit(f, *a)):
         root = pathlib.Path(tmp)
         (root/'token').write_text('fixture')
