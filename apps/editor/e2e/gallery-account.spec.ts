@@ -1106,8 +1106,8 @@ test("the account mark sits on the header line, carries the name, and the credit
 
   // From half a screen down to 692px the header keeps one row: the credit
   // shortens to its Z mark and, without visitor counts, the Analytics chart.
-  // Narrower, the controls keep the first row and the credit takes the row
-  // below. Report bug keeps its words throughout.
+  // Narrower, the credit hides so the controls stay on one uncluttered row.
+  // Report bug keeps its words above 650px.
   const share = page.getByRole("button", {
     name: "Share to Gallery",
     exact: true,
@@ -1115,24 +1115,32 @@ test("the account mark sits on the header line, carries the name, and the credit
   const whatsNew = page.getByRole("link", { name: "What's new", exact: true });
   await expect(whatsNew).toHaveAttribute("href", "/changelog");
   const credit = page.locator(".gallery-credit-group");
-  for (const width of [660, 691, 692, 760, 853]) {
+  for (const width of [561, 651, 660, 691, 692, 760, 853]) {
     await page.setViewportSize({ width, height: 720 });
-    const [shareBox, accountBox, bugBox, whatsNewBox, creditBox] =
+    const [shareBox, accountBox, bugBox, whatsNewBox, chromeBox] =
       await Promise.all([
         share.boundingBox(),
         mark.boundingBox(),
         page.getByTestId("gallery-report-bug").boundingBox(),
         whatsNew.boundingBox(),
-        credit.boundingBox(),
+        page.locator(".gallery-chrome").boundingBox(),
       ]);
     const middle = (box: typeof shareBox) => box!.y + box!.height / 2;
     for (const box of [accountBox, bugBox, whatsNewBox])
       expect(Math.abs(middle(box) - middle(shareBox))).toBeLessThanOrEqual(1);
+    expect(
+      accountBox!.x + accountBox!.width,
+      `at ${width}px`,
+    ).toBeLessThanOrEqual(width + 0.5);
+    const chromeOverflow = await page
+      .locator(".gallery-chrome")
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(chromeOverflow, `at ${width}px`).toBeLessThanOrEqual(0);
     if (width <= 691) {
-      expect(creditBox!.y).toBeGreaterThanOrEqual(
-        shareBox!.y + shareBox!.height,
-      );
+      await expect(credit).toBeHidden();
+      expect(Math.round(chromeBox!.height), `at ${width}px`).toBe(44);
     } else {
+      const creditBox = await credit.boundingBox();
       expect(
         Math.abs(middle(creditBox) - middle(shareBox)),
         `at ${width}px`,
@@ -1147,8 +1155,21 @@ test("the account mark sits on the header line, carries the name, and the credit
     }
     await expect(
       page.getByTestId("gallery-report-bug").locator(".bug-report-label"),
-    ).toBeVisible();
+    ).toBeVisible({ visible: width > 650 });
   }
+
+  // On a phone, an opened popover clears the two-row header (anchor positioning
+  // must not be overridden by a lower fallback top).
+  await page.setViewportSize({ width: 480, height: 720 });
+  await share.click();
+  const [phoneChrome, sharePanel] = await Promise.all([
+    page.locator(".gallery-chrome").boundingBox(),
+    page.locator(".gallery-chrome .product-panel:visible").boundingBox(),
+  ]);
+  expect(sharePanel!.y).toBeGreaterThanOrEqual(
+    phoneChrome!.y + phoneChrome!.height,
+  );
+  await page.keyboard.press("Escape");
 
   // The Owner's header holds a badge too.
   user = { ...user, isAdmin: true };

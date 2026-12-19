@@ -70,6 +70,7 @@
   background: transparent;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   list-style: none;
   cursor: pointer;
 }
@@ -2805,7 +2806,7 @@ div.gallery-contributor-status {
   }
 }
 /* A one-row Gallery header carries the current page's bar on its edge. */
-@media (min-width: 692px) {
+@media (min-width: 561px) {
   .gallery-chrome .product-routes > [aria-current]::after {
     bottom: calc((var(--icm-control-h) - var(--icm-menubar-h)) / 2);
   }
@@ -2915,22 +2916,29 @@ div.gallery-contributor-status {
     justify-content: center;
   }
 }
-/* Narrower still, the controls keep the first row and the whole credit
-   takes a centred second one. */
+/* Narrower than one row with the credit, hide "Presented by" and visit stats
+   so the controls keep one uncluttered row instead of wrapping underneath. */
 @media (max-width: 691px) {
   .gallery-chrome:has(.product-brand) {
-    height: auto;
-    flex-wrap: wrap;
     gap: 3px;
-    padding-block: 4px;
+    padding-inline: 4px;
   }
-  .gallery-chrome .product-panel {
-    top: 60px;
+  .gallery-chrome :is(.app-brand, .gallery-actions, .account-menu),
+  .gallery-chrome .product-routes {
+    gap: 2px;
   }
-  .gallery-credit-group {
-    order: 3;
-    flex-basis: 100%;
-    row-gap: 0;
+  .gallery-actions .gallery-share {
+    padding-inline: 6px;
+  }
+  .gallery-chrome .gallery-credit-group {
+    display: none;
+  }
+  .gallery-chrome:has(.account-signin, .account-switch-back) .bug-report-label {
+    display: none;
+  }
+  .gallery-chrome:has(.account-signin, .account-switch-back) .bug-report-link {
+    width: var(--icm-control-h);
+    padding: 0;
   }
 }
 @media (max-width: 650px) {
@@ -2941,16 +2949,9 @@ div.gallery-contributor-status {
     width: var(--icm-control-h);
     padding: 0;
   }
-  .gallery-chrome :is(.app-brand, .gallery-actions, .account-menu),
-  .gallery-chrome .product-routes {
-    gap: 2px;
-  }
   .gallery-actions .gallery-share {
     padding-inline: 5px;
     font-size: 12px;
-  }
-  .gallery-chrome:has(.product-brand) {
-    padding-inline: 4px;
   }
 }
 
@@ -3013,19 +3014,17 @@ div.gallery-contributor-status {
   outline: 2px solid var(--icm-accent);
 }
 
-@supports (top: anchor(bottom)) {
-  .gallery-chrome .product-panel {
-    position-anchor: --gallery-header;
-    top: calc(anchor(bottom) + 2px);
-  }
-}
-
-/* A phone: brand and account, then the actions and site links, then the
-   credit. */
+/* A phone: brand and account, then the actions and site links. */
 @media (max-width: 560px) {
   .gallery-chrome:has(.product-brand) {
     display: grid;
     grid-template-columns: 1fr auto;
+    height: auto;
+    gap: 3px;
+    padding-block: 4px;
+  }
+  .gallery-chrome .product-panel {
+    top: 70px;
   }
   .gallery-actions {
     display: contents;
@@ -3054,9 +3053,12 @@ div.gallery-contributor-status {
   .gallery-chrome .gallery-share {
     margin-left: 40px;
   }
-  .gallery-chrome .gallery-credit-group {
-    grid-column: 1/-1;
-    grid-row: 3;
+}
+
+@supports (top: anchor(bottom)) {
+  .gallery-chrome .product-panel {
+    position-anchor: --gallery-header;
+    top: calc(anchor(bottom) + 2px);
   }
 }
 
