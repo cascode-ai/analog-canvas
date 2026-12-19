@@ -211,18 +211,27 @@ describe("reviews of Gallery drawings", () => {
       (await items(id, null)).filter((item) => item.kind === "pass"),
     ).toMatchObject([{ id: current }]);
   });
-  it("puts each wall card's open issues and comments at its current version on the card", async () => {
+  it("puts each wall card's open issues and comments at its current version on the card, and on the circuit read alone", async () => {
     const env = environment();
     const { maker, id, post, revisionOf, change, call, read } =
       await drawing(env);
     const owner = await ownerAccountOf(env);
     const reporter = await signIn(env.authDurable, "reporter@example.com");
-    const wallCard = async () =>
-      (
+    // A link reads the circuit alone, and shows the counts of its card.
+    const wallCard = async () => {
+      const card = (
         await read<{ entries: { id: string; feedback?: unknown }[] }>(
           call("/api/gallery?source=community", null),
         )
       ).entries.find((entry) => entry.id === id)!;
+      const alone = (
+        await read<{ entry: { feedback?: unknown } }>(
+          call(`/api/gallery/${id}?summary=1`, null),
+        )
+      ).entry;
+      expect(alone.feedback).toEqual(card.feedback);
+      return card;
+    };
     expect(await wallCard()).not.toHaveProperty("feedback");
     const revision = await revisionOf(id);
     const write = async (cookie: string, kind: string, note = "seen") =>
