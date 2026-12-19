@@ -2,6 +2,14 @@
  * One tile on the wall: a published circuit with its marks, byline, like,
  * tags and owner controls, or a bundled example standing in for one.
  */
+import {
+  AuthorLink,
+  Fixers,
+  BranchIcon,
+  useByline,
+  CircuitTree,
+} from "./gallery-credit";
+import { loadGalleryEntry } from "../gallery-client";
 import { CiteLink } from "./cite-link";
 import {
   lazy,
@@ -212,10 +220,10 @@ interface GalleryWallTileProps {
   ) => void;
   toggleLike: (entryId: string, take?: boolean) => Promise<void>;
   toggleTag: (tag: string) => void;
-  setRejecting: (entry: GalleryFeedEntry) => void;
-  setReviewing: (entry: GalleryFeedEntry) => void;
-  withdrawEntry: (entry: GalleryFeedEntry) => Promise<void>;
-  setPresentation: (
+  setRejecting?: (entry: GalleryFeedEntry) => void;
+  setReviewing?: (entry: GalleryFeedEntry) => void;
+  withdrawEntry?: (entry: GalleryFeedEntry) => Promise<void>;
+  setPresentation?: (
     entry: GalleryFeedEntry,
     change: GalleryPresentationChange,
   ) => Promise<void>;
@@ -225,6 +233,9 @@ interface GalleryWallTileProps {
   closeReading?: CloseReading;
   /** The opened card came from its feedback bubble. */
   feedbackAtOpen?: boolean;
+  treeAtOpen?: boolean;
+  follow?: (id: string) => void;
+  back?: { name: string; go: () => void } | undefined;
 }
 
 /** A click that opens in this tab, not a new one. */
@@ -272,7 +283,28 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   const pinned = pendingPresentation?.pinned ?? !!entry.pinnedAt;
   const highlighted = pendingPresentation?.highlighted ?? !!entry.highlighted;
   const verified = pendingPresentation?.verified ?? !!entry.verified;
-  const [open, setOpen] = useState<false | "card" | "feedback">(false);
+  const [open, setOpen] = useState<false | "card" | "feedback" | "tree">(false);
+  const credit = useByline(entry.id);
+  const [trail, setTrail] = useState<GalleryFeedEntry[]>([]);
+  const [failed, setFailed] = useState(false);
+  const selected = trail.at(-1) ?? entry;
+  const previous = trail.at(-2);
+  const navigation = useRef(0);
+  async function travel(id: string, back = false) {
+    const step = ++navigation.current;
+    const target = await loadGalleryEntry(fetch, id);
+    if (step !== navigation.current) return;
+    if (!("id" in target)) {
+      setFailed(true);
+      return;
+    }
+    setFailed(false);
+    setTrail((items) =>
+      back
+        ? [...items.slice(0, -2), target]
+        : [...(items.length ? items : [entry]), target],
+    );
+  }
   const feedback = useFeedbackCounts(entry);
   const said = feedback.issues + feedback.comments;
   const [feedbackShown, setFeedbackShown] = useState(
@@ -299,6 +331,10 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
       );
   const tagRow = useRef<HTMLSpanElement>(null);
   const { title, byline } = galleryCardTitle(entry);
+  const separateCredit =
+    credit && (credit.username || credit.author !== entry.author);
+  // The wall filters current ownership. Credit links follow the original author.
+  const filterName = entry.author;
   useLayoutEffect(() => {
     if (tagRow.current) return fitTileTags(tagRow.current);
   }, [entry.tags, entry.name]);
@@ -329,6 +365,22 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
     }
     pushReadingEntry(entry.id);
     setOpen("feedback");
+  }
+  function openTree(event: MouseEvent) {
+    event.stopPropagation();
+    event.preventDefault();
+    if (enlarged) {
+      const panel = event.currentTarget
+        .closest(".gallery-tile-wrap")
+        ?.querySelector<HTMLElement>(".circuit-tree");
+      panel?.focus();
+      panel?.scrollIntoView({ block: "nearest" });
+    } else if (window.matchMedia(PHONE_QUERY).matches)
+      window.location.assign("/g/" + entry.id + "#tree");
+    else {
+      pushReadingEntry(entry.id);
+      setOpen("tree");
+    }
   }
   const [popping, setPopping] = useState(false);
   const like = (
@@ -533,20 +585,41 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
         <span className="gallery-tile-meta">
           {entry.author ? (
             <>
+              {separateCredit ? (
+                <AuthorLink person={credit} compact={!enlarged} />
+              ) : null}
               <button
                 type="button"
-                className="gallery-tile-author"
+                aria-label={
+                  separateCredit ? "Show circuits by " + filterName : undefined
+                }
+                className={
+                  separateCredit ? "credit-filter" : "gallery-tile-author"
+                }
                 data-testid={`gallery-author-${entry.id}`}
-                title={`Show circuits by ${entry.author}`}
+                title={`Show circuits by ${filterName}`}
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
                   afterClosing(() =>
-                    selectAuthor(entry.author, entry.ownerUserId ?? null),
+                    selectAuthor(filterName, entry.ownerUserId ?? null),
                   );
                 }}
               >
-                {byline}
+                {separateCredit ? (
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    stroke="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M1 2h10L7 6v4L5 11V6Z" />
+                  </svg>
+                ) : (
+                  byline
+                )}
               </button>
               {entry.fixedBy?.length ? (
                 <span
@@ -554,11 +627,13 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
                   data-testid={`gallery-fixer-${entry.id}`}
                   title={`Fixed by ${entry.fixedBy.join(", ")}`}
                 >
-                  {" · fixed by "}
-                  {entry.fixedBy[0]}
-                  {entry.fixedBy.length > 1
-                    ? ` +${entry.fixedBy.length - 1}`
-                    : ""}
+                  <Fixers
+                    compact={!enlarged}
+                    people={
+                      credit?.fixers ??
+                      entry.fixedBy.map((author) => ({ author }))
+                    }
+                  />
                 </span>
               ) : null}
               {" · "}
@@ -567,6 +642,23 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           {dateLabel(entry.createdAt)}
           {" · "}
           {like}
+          {entry.reuseCount ? (
+            <button
+              className="credit-reuse"
+              type="button"
+              aria-label={
+                entry.reuseCount +
+                " public reuse" +
+                (entry.reuseCount === 1 ? "" : "s") +
+                " of " +
+                entry.name
+              }
+              onClick={openTree}
+            >
+              <BranchIcon />
+              {entry.reuseCount}
+            </button>
+          ) : null}
           {enlarged ? talk : null}
           {entry.parentEntry ? (
             <>
@@ -773,6 +865,24 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             ? "gallery-tile-wrap has-feedback"
             : "gallery-tile-wrap"
       }
+      onClick={
+        enlarged
+          ? (event) => {
+              if (
+                !plainClick(event) ||
+                event.defaultPrevented ||
+                !(event.target instanceof Element)
+              )
+                return;
+              const link = event.target.closest<HTMLAnchorElement>(
+                "a.credit-author, a.tree-revision",
+              );
+              if (!link) return;
+              event.preventDefault();
+              afterClosing(() => window.location.assign(link.href));
+            }
+          : undefined
+      }
       data-reading={open ? true : undefined}
       aria-busy={!!pendingPresentation || undefined}
     >
@@ -782,6 +892,14 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           data-highlighted={highlighted || undefined}
         >
           {body}
+          {!dataset && (
+            <CircuitTree
+              id={entry.id}
+              follow={props.follow}
+              back={props.back}
+              focus={!!props.treeAtOpen}
+            />
+          )}
         </article>
       ) : (
         <a
@@ -814,7 +932,11 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
       ) : null}
       {/* Every signed-in reader's menu opens with Copy address; the author
           and the Owner also manage the circuit there (a dataset's: never). */}
-      {viewerId || isOwner ? (
+      {(viewerId || isOwner) &&
+      setRejecting &&
+      setReviewing &&
+      setPresentation &&
+      withdrawEntry ? (
         <Suspense fallback={null}>
           {isOwner && !dataset ? (
             <GalleryOwnerRejectButton
@@ -844,20 +966,42 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
         <Suspense fallback={null}>
           <GalleryReadingCard
             entryId={entry.id}
-            name={entry.name}
+            name={selected.name}
             from={card}
             onClosed={() => {
               // Shown again at once, the wall card takes the focus back.
-              flushSync(() => setOpen(false));
+              navigation.current++;
+              flushSync(() => {
+                setOpen(false);
+                setTrail([]);
+                setFailed(false);
+              });
               card.current?.focus({ preventScroll: true });
             }}
           >
             {(close) => (
-              <GalleryWallTile
-                {...props}
-                closeReading={close}
-                feedbackAtOpen={open === "feedback"}
-              />
+              <>
+                {failed ? (
+                  <p role="alert">This circuit is unavailable.</p>
+                ) : null}
+                <GalleryWallTile
+                  key={selected.id}
+                  {...props}
+                  entry={selected}
+                  treeAtOpen={open === "tree" || trail.length > 0}
+                  follow={(id) => void travel(id)}
+                  back={
+                    previous
+                      ? {
+                          name: previous.name,
+                          go: () => void travel(previous.id, true),
+                        }
+                      : undefined
+                  }
+                  closeReading={close}
+                  feedbackAtOpen={open === "feedback" && !trail.length}
+                />
+              </>
             )}
           </GalleryReadingCard>
         </Suspense>

@@ -20,7 +20,8 @@ import {
 } from "./agent-session";
 import { refuseApiFlood, type ApiRateLimitEnv } from "./api-rate-limit";
 import { serveAsset } from "./static-assets";
-import { isAppPagePath } from "../apps/editor/src/page-routes";
+import { visibleProfile } from "./gallery-portfolio";
+import { isAppPagePath, portfolioHandle } from "../apps/editor/src/page-routes";
 import { routeGalleryRequest } from "./gallery";
 import { pumpProjectSync } from "./project-sync";
 import { routeResourceSync, type ResourceSyncEnv } from "./resource-sync";
@@ -45,6 +46,7 @@ import {
 } from "./gallery-maintenance";
 import type { GalleryNamespaceLike, GalleryEnv } from "./gallery-store";
 import {
+  sessionUserOf,
   ApiTokenExpired,
   AuthDO as AuthStore,
   SessionRegionUnavailable,
@@ -264,6 +266,17 @@ async function route(request: Request, env: Env): Promise<Response> {
     return Response.json({ error: "Not found" }, { status: 404 });
   }
 
+  const handle = portfolioHandle(url.pathname);
+  if (handle && (request.method === "GET" || request.method === "HEAD")) {
+    const viewer = await sessionUserOf(request, env);
+    if (!(await visibleProfile(env, handle, viewer?.id)))
+      return pageNotFound(request.method);
+    const page = await serveAsset(request, env.ASSETS);
+    const headers = new Headers(page.headers);
+    headers.set("cache-control", "private, no-store");
+    headers.set("referrer-policy", "no-referrer");
+    return new Response(page.body, { status: page.status, headers });
+  }
   return servePublicDocument(request, env);
 }
 

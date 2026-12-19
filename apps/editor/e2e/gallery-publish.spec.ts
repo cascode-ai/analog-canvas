@@ -307,6 +307,22 @@ test("a member publishes from a tab, which then counts as saved and updates its 
     page,
     sessionUser({ displayName: "Token Zhang", email: "owner@example.com" }),
   );
+  let visible = false,
+    shared = false;
+  let failPreference = true;
+  const choices: string[] = [];
+  await page.route("**/api/auth/portfolio", async (route) => {
+    if (failPreference) return route.fulfill({ status: 503 });
+    if (route.request().method() === "POST") {
+      const input = route.request().postDataJSON();
+      choices.push(input.share);
+      if (input.share === "prepare") visible = input.visible;
+      if (input.share === "complete") shared = true;
+    }
+    await route.fulfill({
+      json: { username: "token", visible, firstShare: !shared, version: 0 },
+    });
+  });
   const posted: {
     authorization: string | null;
     hasAuthor: boolean;
@@ -380,6 +396,19 @@ test("a member publishes from a tab, which then counts as saved and updates its 
     });
   const toolbarBefore = await toolbarStyle();
   const dialog = await openPublishDialog(page);
+  const retry = dialog.getByRole("button", { name: "Retry profile settings" });
+  await expect(retry).toBeVisible();
+  failPreference = false;
+  await retry.click();
+  const choice = dialog.getByLabel("Show my public profile");
+  await expect(choice).toBeVisible();
+  await expect(choice).not.toBeChecked();
+  await choice.check();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(choices).toEqual([]);
+  await openPublishDialog(page);
+  await expect(choice).not.toBeChecked();
+  await choice.check();
   await expect.poll(toolbarStyle).toEqual(toolbarBefore);
   // One part trips the content check, live on the open Project: advice that
   // keeps Publish open, since the checker has false positives.
@@ -496,6 +525,8 @@ test("a member publishes from a tab, which then counts as saved and updates its 
   ]);
   expect(newBox!.y).toBeGreaterThanOrEqual(updateBox!.y + updateBox!.height);
   expect(historyBox!.y).toBeGreaterThanOrEqual(newBox!.y + newBox!.height);
+  expect(choices).toEqual(["prepare", "complete"]);
+  await expect(choice).toHaveCount(0);
   // The update starts from the entry's own mark.
   await expect(dialog.getByLabel("AI-generated")).toBeChecked();
   await dialog.getByRole("button", { name: "Update in Gallery" }).click();
@@ -505,6 +536,7 @@ test("a member publishes from a tab, which then counts as saved and updates its 
   await expect(page.getByTestId("gallery-published-notice")).toContainText(
     "Updated “Session Publish” in the Gallery",
   );
+  expect(choices).toEqual(["prepare", "complete"]);
   expect(posted).toHaveLength(1);
   expect(updated).toEqual([
     { name: "Session Publish", aiGenerated: true, instanceCount: 2 },

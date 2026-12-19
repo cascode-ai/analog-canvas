@@ -15,6 +15,7 @@ import {
   type DeleteAccountResult,
   type SessionUser,
 } from "./account";
+import { PortfolioSettings } from "./portfolio-settings";
 import { AiAccountsContent } from "./ai-accounts";
 import { AccountGalleryPresentation } from "./account-gallery-presentation";
 import { StatisticsContent } from "./gallery-stats";
@@ -357,6 +358,9 @@ function AccountSettings({
         <p className="account-page-note">Shown on the circuits you publish.</p>
       </section>
 
+      {active && (
+        <PortfolioSettings key={user.id} account={user.id} seat={!!user.seat} />
+      )}
       {/* Only a person's own account holds API tokens, never an AI account
           a browser was switched to; both list their trusted devices. */}
       <AgentAccessSection

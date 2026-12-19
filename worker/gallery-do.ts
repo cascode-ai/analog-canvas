@@ -43,6 +43,15 @@ import {
   svgPreviewDimensions,
 } from "./gallery-store";
 import { lifecycleCommand } from "./gallery-lifecycle-command";
+import {
+  cardCredits,
+  circuitTree,
+  contributorActors,
+  portfolioWorks,
+  previewCounts,
+  technicalCredit,
+  ownedWorks,
+} from "./gallery-store-credit";
 import { reviewCommand } from "./gallery-review-command";
 import {
   SOL_FROM_ASTRA_MIGRATION,
@@ -242,6 +251,9 @@ export class GalleryDO {
     | undefined;
   private readonly regionalProjects: RegionalProjectDO | undefined;
   private readonly sql: SqlStorage;
+  private readonly reuseCache = new GalleryRevisionCache<
+    Record<string, number>
+  >(wallStatisticsRevision);
   private readonly wallStatisticsCache =
     new GalleryRevisionCache<GalleryWallStatistics>(wallStatisticsRevision);
   private readonly hasVerifiedCache = new GalleryRevisionCache<boolean>(
@@ -991,6 +1003,7 @@ export class GalleryDO {
           body,
           body.cacheStatistics === true ? this.wallStatisticsCache : undefined,
           this.hasVerifiedCache,
+          this.reuseCache,
         );
       case "managed-presentation":
         return managedPresentationInStore(this.sql);
@@ -1003,6 +1016,26 @@ export class GalleryDO {
           String(body.revisionId),
           String(body.origin),
         );
+      case "preview-counts":
+        return Response.json(
+          previewCounts(
+            this.sql,
+            String(body.actor),
+            body.includeWorks === true,
+          ),
+        );
+      case "technical-credit":
+        return Response.json(technicalCredit(this.sql, String(body.actor)));
+      case "contributor-actors":
+        return Response.json(contributorActors(this.sql, body.ids as string[]));
+      case "portfolio-owned":
+        return Response.json(ownedWorks(this.sql, String(body.actor)));
+      case "portfolio-works":
+        return Response.json(portfolioWorks(this.sql, String(body.actor)));
+      case "card-credits":
+        return Response.json(cardCredits(this.sql, body.ids as string[]));
+      case "circuit-tree":
+        return Response.json(circuitTree(this.sql, String(body.id)));
       case "copy-entry":
         return copyEntry(this.sql, body);
       case "entry":

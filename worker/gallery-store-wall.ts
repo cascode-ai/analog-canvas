@@ -1,3 +1,4 @@
+import { reuseCounts } from "./gallery-store-credit";
 import { discoveryOf } from "./gallery-store-discovery";
 import { AI_SEATS } from "./auth";
 // The public wall: its feed and filters, search, the counts beside them, the
@@ -677,6 +678,7 @@ export function list(
   body: Record<string, unknown>,
   cache?: GalleryRevisionCache<GalleryWallStatistics>,
   hasVerifiedCache?: GalleryRevisionCache<boolean>,
+  reuseCache?: GalleryRevisionCache<Record<string, number>>,
 ): Response {
   const limit = wallPageLimit(body);
   // A cursor from before #2758 marked a pinned row with "!"; that row now
@@ -742,6 +744,7 @@ export function list(
     sql
       .exec<
         EntrySummaryRow & {
+          status: string;
           likes: number;
           liked_by_viewer: number;
           simulation_passes: number;
@@ -751,7 +754,7 @@ export function list(
           parts: number;
         }
       >(
-        `SELECT e.id, e.name, e.author, e.description, e.created_at,
+        `SELECT e.status,e.id, e.name, e.author, e.description, e.created_at,
            (SELECT facts FROM gallery_discovery WHERE id=e.id) AS facts,
            e.owner_user_id,
            e.schema_version, e.tags, e.curation_json, e.netlistable, e.preview_revision,
@@ -795,7 +798,9 @@ export function list(
       cursor: `${order === "oldest" ? "o" : ""}${row.created_at}|${row.id}`,
     };
   };
-  if (body.pinned === true) {
+  if (Array.isArray(body.portfolioIds)) {
+    page = rowsOf(body.portfolioIds).filter((row) => row.status === "public");
+  } else if (body.pinned === true) {
     // The wall's head (#2758): the pinned circuits the filters and search
     // keep, last pinned first, never paged. The ordinary pages hold them in
     // their places as well; pinning changes no order.
@@ -906,6 +911,11 @@ export function list(
     const last = page.at(-1);
     if (rows.length > limit && last) nextCursor = placeOf(last).cursor;
   }
+  const uses = reuseCounts(
+    sql,
+    page.map((row) => row.id),
+    reuseCache,
+  );
   // A dataset drawing someone fixed names them beside its byline.
   const fixers = fixersOf(
     sql,
@@ -932,6 +942,7 @@ export function list(
           body.isAdmin === true ||
             (!!viewerId && viewerId === row.owner_user_id),
         ),
+        ...(Object.hasOwn(uses, row.id) ? { reuseCount: uses[row.id] } : {}),
         ...(fixers.has(row.id) ? { fixedBy: fixers.get(row.id) } : {}),
         ...(row.parent_entry_id && parents.has(row.parent_entry_id)
           ? { parentEntry: parents.get(row.parent_entry_id) }

@@ -84,6 +84,8 @@ export function isRegionalAccountRoute(method: string, path: string): boolean {
   )
     return true;
   return [
+    "GET /api/auth/portfolio",
+    "POST /api/auth/portfolio",
     "POST /api/auth/profile",
     "POST /api/auth/account/delete",
     "GET /api/auth/users/moderators",
@@ -99,7 +101,10 @@ export function isRegionalAccountRoute(method: string, path: string): boolean {
 
 /** Resource/maintenance calls on the trusted AUTH binding, never browser routes. */
 export function isRegionalSecurityRoute(method: string, path: string): boolean {
-  return method === "POST" && path === "/internal/gallery-rejection";
+  return (
+    method === "POST" &&
+    (path === "/internal/gallery-rejection" || path === "/internal/portfolio")
+  );
 }
 
 export function nonce(): string {
