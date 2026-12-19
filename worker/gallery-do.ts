@@ -46,7 +46,9 @@ import { lifecycleCommand } from "./gallery-lifecycle-command";
 import {
   cardCredits,
   circuitTree,
+  contributorActors,
   portfolioWorks,
+  previewCounts,
   technicalCredit,
   ownedWorks,
 } from "./gallery-store-credit";
@@ -1014,8 +1016,18 @@ export class GalleryDO {
           String(body.revisionId),
           String(body.origin),
         );
+      case "preview-counts":
+        return Response.json(
+          previewCounts(
+            this.sql,
+            String(body.actor),
+            body.includeWorks === true,
+          ),
+        );
       case "technical-credit":
         return Response.json(technicalCredit(this.sql, String(body.actor)));
+      case "contributor-actors":
+        return Response.json(contributorActors(this.sql, body.ids as string[]));
       case "portfolio-owned":
         return Response.json(ownedWorks(this.sql, String(body.actor)));
       case "portfolio-works":

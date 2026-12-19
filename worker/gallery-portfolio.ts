@@ -6,6 +6,7 @@ import type {
   cardCredits,
   circuitTree,
   portfolioWorks,
+  previewCounts,
   technicalCredit,
 } from "./gallery-store-credit";
 import { wallStoresOf } from "./gallery-wall-merge";
@@ -55,6 +56,18 @@ async function stored<T>(
   return payload;
 }
 
+type CardCredit = ReturnType<typeof cardCredits>[number];
+async function publicCredits(env: GalleryEnv, cards: CardCredit[]) {
+  const link = await usernames(
+    env,
+    cards.flatMap((c) => [c, ...c.fixers]),
+  );
+  return <T extends CardCredit>({ fixers, ...card }: T) => ({
+    ...link(card),
+    fixers: fixers.map(link),
+  });
+}
+
 export async function treeResponse(env: GalleryEnv, id: string) {
   const tree = await stored<ReturnType<typeof circuitTree>>(
     env,
@@ -62,7 +75,7 @@ export async function treeResponse(env: GalleryEnv, id: string) {
     { id },
   );
   if (!tree) return answer({ error: "not-found" }, 404);
-  const link = await usernames(env, [
+  const link = await publicCredits(env, [
     tree.current,
     ...tree.upstream,
     ...tree.downstream,
@@ -75,9 +88,13 @@ export async function treeResponse(env: GalleryEnv, id: string) {
   });
 }
 
+function invalidBatch(ids: string[]) {
+  return (
+    ids.length > 60 || ids.some((id) => !/^[a-zA-Z0-9_-]{1,100}$/u.test(id))
+  );
+}
 export async function bylinesResponse(env: GalleryEnv, ids: string[]) {
-  if (ids.length > 60 || ids.some((id) => !/^[a-zA-Z0-9_-]{1,100}$/u.test(id)))
-    return answer({ error: "invalid-request" }, 400);
+  if (invalidBatch(ids)) return answer({ error: "invalid-request" }, 400);
   const cards = (
     await Promise.all(
       wallStoresOf(env, null, false).map((store) => {
@@ -92,16 +109,27 @@ export async function bylinesResponse(env: GalleryEnv, ids: string[]) {
       }),
     )
   ).flat();
-  const link = await usernames(
-    env,
-    cards.flatMap((c) => [c, ...c.fixers]),
-  );
-  return answer({
-    cards: cards.map(({ fixers, ...card }) => ({
-      ...link(card),
-      fixers: fixers.map(link),
-    })),
+  const link = await publicCredits(env, cards);
+  return answer({ cards: cards.map(link) });
+}
+
+export async function visibleProfile(
+  env: GalleryEnv,
+  username: string,
+  viewer?: string,
+) {
+  if (!validPortfolioHandle(username)) return null;
+  return (await lookup<{ profile: Identity | null }>(env, { username, viewer }))
+    .profile;
+}
+
+export async function contributorProfiles(env: GalleryEnv, ids: string[]) {
+  if (invalidBatch(ids)) return answer({ error: "invalid-request" }, 400);
+  const actors = await stored<string[]>(env, "contributor-actors", { ids });
+  const { names } = await lookup<{ names: Record<string, string> }>(env, {
+    actors,
   });
+  return answer({ names });
 }
 
 export async function portfolioResponse(
@@ -109,14 +137,34 @@ export async function portfolioResponse(
   username: string,
   viewer?: string,
   offset = 0,
+  preview = false,
 ) {
-  if (!validPortfolioHandle(username))
-    return answer({ error: "not-found" }, 404);
-  const { profile } = await lookup<{ profile: Identity | null }>(env, {
-    username,
-  });
+  const profile = await visibleProfile(env, username, viewer);
   if (!profile) return answer({ error: "not-found" }, 404);
   const actor = profile.actor;
+  if (preview) {
+    const stores = await Promise.all(
+      wallStoresOf(env, null, false).map((store) =>
+        stored<ReturnType<typeof previewCounts>>(store.env, "preview-counts", {
+          actor,
+          includeWorks: !store.source,
+        }),
+      ),
+    );
+    const counts = { circuits: 0, reuses: 0, fixes: 0, reviews: 0 };
+    for (const target of stores) {
+      counts.circuits += target.circuits;
+      counts.reuses += target.reuses;
+      counts.fixes += target.fixes;
+      counts.reviews += target.reviews;
+    }
+    return answer({
+      username: profile.username,
+      displayName: profile.displayName,
+      affiliation: profile.details.affiliation,
+      counts,
+    });
+  }
   const { circuits, reuses } = await stored<ReturnType<typeof portfolioWorks>>(
     env,
     "portfolio-works",
@@ -137,6 +185,7 @@ export async function portfolioResponse(
   const reviews = contributions
     .flatMap((c) => c.reviews)
     .sort((a, b) => b.at.localeCompare(a.at));
+
   const mine = viewer === actor;
   const pins = profile.pins.filter((id) =>
     circuits.some((c) => c.id === id && c.owned),

@@ -1,3 +1,5 @@
+import { useShareVisibility } from "./use-share-visibility";
+import { visibilityNotice } from "../../components/portfolio-visibility";
 import { sourceReceipts } from "../../gallery-lineage";
 import {
   action,
@@ -239,6 +241,9 @@ export function PublishGalleryDialog({
   // is theirs. An Agent's own publish is always marked, and so is all an AI
   // account publishes. A choice made here wins.
   const aiAccount = session?.seat !== undefined;
+  const profile = useShareVisibility(
+    !aiAccount && !updating ? session?.id : undefined,
+  );
   const [simulationChoice, setSimulationChoice] = useState(
     draft?.simulationChoice,
   );
@@ -439,6 +444,13 @@ export function PublishGalleryDialog({
       );
       return;
     }
+    if (!(await profile.prepare())) {
+      setBusy(false);
+      setError(
+        "Could not save your profile choice. Reopen Share to check the current setting.",
+      );
+      return;
+    }
     const outcome = await send({
       ...(authorReport ? { authorReport } : {}),
       ...(!dataset ? { dedicateAs: session.id } : {}),
@@ -450,6 +462,7 @@ export function PublishGalleryDialog({
       ...(!fixing ? { publicSimulation } : {}),
     });
     if (outcome.status === "published") {
+      await profile.complete();
       const referenceFailed =
         sharesReference &&
         (await uploadReferenceImage(outcome.id, ownReference.file)) !==
@@ -851,6 +864,40 @@ export function PublishGalleryDialog({
                       {latest ? ` and the ${latest.name} report` : null}
                     </PublishOption>
                   )}
+                  {profile.failed && (
+                    <p role="status">
+                      Could not load your profile visibility. Publishing keeps
+                      your current setting.{" "}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={profile.reload}
+                      >
+                        Retry profile settings
+                      </button>
+                    </p>
+                  )}
+                  {profile.first && (
+                    <PublishOption
+                      title="Profile visibility"
+                      id="publish-profile-note"
+                      note={
+                        visibilityNotice +
+                        " This setting is saved when you press Publish."
+                      }
+                    >
+                      <input
+                        type="checkbox"
+                        aria-describedby="publish-profile-note"
+                        checked={profile.visible}
+                        disabled={busy}
+                        onChange={(event) =>
+                          profile.choose(event.currentTarget.checked)
+                        }
+                      />{" "}
+                      Show my public profile
+                    </PublishOption>
+                  )}
                   <PublishOption
                     title="AI label details"
                     id="publish-gallery-ai-note"
@@ -1058,6 +1105,7 @@ export function PublishGalleryDialog({
                 checkingReport ||
                 blocked ||
                 busy ||
+                profile.loading ||
                 linkBusy ||
                 publicationLinkLoading ||
                 !!publicationLinkError ||

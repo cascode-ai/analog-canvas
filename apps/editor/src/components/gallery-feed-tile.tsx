@@ -892,6 +892,14 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           data-highlighted={highlighted || undefined}
         >
           {body}
+          {!dataset && (
+            <CircuitTree
+              id={entry.id}
+              follow={props.follow}
+              back={props.back}
+              focus={!!props.treeAtOpen}
+            />
+          )}
         </article>
       ) : (
         <a
@@ -921,14 +929,6 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             onSignIn={() => afterClosing(requestSignIn)}
           />
         </Suspense>
-      ) : null}
-      {enlarged && !dataset ? (
-        <CircuitTree
-          id={entry.id}
-          follow={props.follow}
-          back={props.back}
-          focus={!!props.treeAtOpen}
-        />
       ) : null}
       {/* Every signed-in reader's menu opens with Copy address; the author
           and the Owner also manage the circuit there (a dataset's: never). */}

@@ -2,7 +2,8 @@
  * The wall's size: the count panel with its contributor leaderboard, and how
  * far a search has read through the wall.
  */
-import { useRef, useState } from "react";
+import { useProfileEpoch, creditBatches } from "./portfolio-visibility";
+import { useEffect, useRef, useState } from "react";
 
 import { useDismissDetails } from "./dismiss-details";
 
@@ -78,11 +79,13 @@ function contributionLabel(count: number): string {
 
 function GalleryContributorRow({
   option,
+  username,
   rank,
   partial,
   onSelectAuthor,
 }: {
   option: GalleryAuthorOption;
+  username: string | undefined;
   rank: number;
   partial: boolean;
   onSelectAuthor: (option: GalleryAuthorOption) => void;
@@ -103,6 +106,15 @@ function GalleryContributorRow({
       >
         <span className="gallery-contributor-name">{option.author}</span>
       </button>
+      {username && (
+        <a
+          className="contributor-profile"
+          href={"/@" + username}
+          aria-label={"Profile of " + option.author}
+        >
+          Profile
+        </a>
+      )}
       <span className="gallery-contributor-count">
         {contributionLabel(option.count)}
         {partial ? " so far" : ""}
@@ -255,6 +267,36 @@ export function GalleryCountPanel({
       // The list still sorts; only the memory of it is lost.
     }
   };
+  const epoch = useProfileEpoch();
+  const [opened, toggle] = useState(false);
+  const [names, link] = useState<Map<string, string>>(new Map());
+  const accounts = opened
+    ? authors.flatMap((a) => (a.ownerUserId ? [a.ownerUserId] : [])).join(",")
+    : "";
+  useEffect(() => {
+    link(new Map());
+    if (!accounts) return;
+    const controller = new AbortController();
+    const ids = accounts.split(",");
+    async function resolve() {
+      for (const batch of creditBatches(ids)) {
+        const response = await fetch(
+          "/api/gallery/contributor-profiles?ids=" + batch,
+          { signal: controller.signal, cache: "no-store" },
+        );
+        if (!response.ok) continue;
+        const { names } = (await response.json()) as {
+          names?: Record<string, string>;
+        };
+        if (!controller.signal.aborted && names)
+          link((previous) => new Map([...previous, ...Object.entries(names)]));
+      }
+    }
+    void resolve().catch(() => {
+      /* Author filters work independently. */
+    });
+    return () => controller.abort();
+  }, [accounts, epoch]);
   if (label === null) return null;
   const listed = hideDatasets ? [] : datasets;
   const rows = contributorBoardRows(authors, listed, order);
@@ -272,6 +314,7 @@ export function GalleryCountPanel({
   return (
     <details
       ref={rootRef}
+      onToggle={(event) => toggle(event.currentTarget.open)}
       className="gallery-contributor-menu"
       data-testid="gallery-contributor-menu"
     >
@@ -391,6 +434,7 @@ export function GalleryCountPanel({
                 <GalleryContributorRow
                   key={`${row.option.ownerUserId ?? "legacy"}:${row.option.author}`}
                   option={row.option}
+                  username={names.get(row.option.ownerUserId ?? "")}
                   rank={index + 1}
                   partial={partial}
                   onSelectAuthor={(option) => {

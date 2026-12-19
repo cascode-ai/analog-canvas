@@ -66,24 +66,29 @@ export function cardCredits(sql: SqlStorage, ids: string[]) {
       input,
     )
     .toArray();
+  return cards.map(fixerCredits(sql, ids));
+}
+
+function fixerCredits(sql: SqlStorage, ids: string[]) {
+  type Fixer = { id: string; actor: string; author: string };
   const fixes = sql
-    .exec<{ id: string; actor: string; author: string }>(
+    .exec<Fixer>(
       `SELECT e.id,f.editor_id AS actor,f.editor_name AS author
  FROM entry_fixes f JOIN gallery_entries e ON e.id=f.entry_id WHERE e.status='public'
  AND f.kind='edit' AND e.id IN (SELECT value FROM json_each(?)) ORDER BY f.created_at,f.id`,
-      input,
+      JSON.stringify(ids),
     )
     .toArray();
-  return cards.map((card) => ({
+  const byWork = new Map<string, Map<string, Fixer>>();
+  for (const fix of fixes) {
+    const people = byWork.get(fix.id) ?? new Map<string, Fixer>();
+    people.set(fix.actor || fix.author, fix);
+    byWork.set(fix.id, people);
+  }
+  return <T extends Work>(card: T) => ({
     ...card,
-    fixers: [
-      ...new Map(
-        fixes
-          .filter((f) => f.id === card.id)
-          .map((f) => [f.actor || f.author, f]),
-      ).values(),
-    ],
-  }));
+    fixers: [...(byWork.get(card.id)?.values() ?? [])],
+  });
 }
 
 type Edge = Work & {
@@ -141,19 +146,62 @@ export function circuitTree(sql: SqlStorage, id: string) {
       id,
     )
     .toArray();
+  const upstream = group(up),
+    downstream = group(down);
+  const attach = fixerCredits(
+    sql,
+    [card, ...upstream, ...downstream].map((item) => item.id),
+  );
   return {
-    current: card,
-    upstream: group(up),
-    downstream: group(down),
+    current: attach(card),
+    upstream: upstream.map(attach),
+    downstream: downstream.map(attach),
     unavailable: up.length < JSON.parse(sources ?? "[]").length,
+  };
+}
+
+const other = `e.status='public' AND COALESCE((${creator}),e.owner_user_id) IS NOT ?`;
+const authored = `FROM gallery_entries e
+ WHERE e.status='public' AND (${creator})=?`;
+const reusePairs = `FROM ${origins} JOIN originals o ON o.id=${source}
+ WHERE e.status='public' AND (${creator})<>? GROUP BY e.id,o.id`;
+const eligibleFixes = `FROM entry_fixes f JOIN gallery_entries e ON f.entry_id=e.id
+ WHERE f.editor_id=? AND f.kind='edit' AND ${other}`;
+const eligibleReviews = `FROM ${activeReviews} r JOIN gallery_entries e ON r.entry_id=e.id
+ WHERE r.reviewer_id=? AND r.visibility='public' AND r.verdict IN ('issue','pass') AND ${other}`;
+
+// Keep review notes, revision histories and individual targets inside
+// the store for previews. Reference stores supply technical credit only.
+export function previewCounts(
+  sql: SqlStorage,
+  actor: string,
+  includeWorks: boolean,
+) {
+  const count = (query: string, ...params: string[]) =>
+    sql.exec<{ n: number }>(query, ...params).one().n;
+  return {
+    circuits: includeWorks ? count(`SELECT COUNT(*) n ${authored}`, actor) : 0,
+    reuses: includeWorks
+      ? count(
+          `WITH originals AS (SELECT e.id ${authored})
+    SELECT COUNT(*) n FROM (SELECT 1 ${reusePairs})`,
+          actor,
+          actor,
+        )
+      : 0,
+    fixes: count(`SELECT COUNT(*) n ${eligibleFixes}`, actor, actor),
+    reviews: count(
+      `SELECT COUNT(DISTINCT e.id) n ${eligibleReviews}`,
+      actor,
+      actor,
+    ),
   };
 }
 
 export function portfolioWorks(sql: SqlStorage, actor: string) {
   const circuits = sql
     .exec<Work & { owned: number }>(
-      `SELECT ${work},e.owner_user_id=? AS owned FROM gallery_entries e
- WHERE e.status='public' AND (${creator})=? ORDER BY e.created_at DESC,e.id`,
+      `SELECT ${work},e.owner_user_id=? AS owned ${authored} ORDER BY e.created_at DESC,e.id`,
       actor,
       actor,
     )
@@ -169,8 +217,7 @@ export function portfolioWorks(sql: SqlStorage, actor: string) {
       `WITH originals AS (
  SELECT e.id,e.name FROM gallery_entries e WHERE e.status='public' AND (${creator})=?)
  SELECT e.id,e.name,o.id AS sourceId,o.name AS sourceName,MIN(json_extract(s.value,'$.revisionId')) AS revision
- FROM ${origins} JOIN originals o ON o.id=${source}
- WHERE e.status='public' AND (${creator})<>? GROUP BY e.id,o.id ORDER BY e.created_at DESC,e.id,o.id`,
+ ${reusePairs} ORDER BY e.created_at DESC,e.id,o.id`,
       actor,
       actor,
     )
@@ -179,13 +226,11 @@ export function portfolioWorks(sql: SqlStorage, actor: string) {
 }
 type RecordTarget = { id: string; name: string; recordId: string; at: string };
 export function technicalCredit(sql: SqlStorage, actor: string) {
-  const other = `e.status='public' AND COALESCE((${creator}),e.owner_user_id) IS NOT ?`;
   const fixes = sql
     .exec<RecordTarget & { fromRevision: string; toRevision: string }>(
       `SELECT e.id,e.name,f.id AS recordId,f.created_at AS at,
  f.from_revision AS fromRevision,f.to_revision AS toRevision,f.devices,f.wires,f.labels
- FROM entry_fixes f JOIN gallery_entries e ON f.entry_id=e.id
- WHERE f.editor_id=? AND f.kind='edit' AND ${other}`,
+ ${eligibleFixes}`,
       actor,
       actor,
     )
@@ -193,8 +238,7 @@ export function technicalCredit(sql: SqlStorage, actor: string) {
   const reviews = sql
     .exec<RecordTarget & { revision: string; kind: string }>(
       `SELECT e.id,e.name,r.id AS recordId,r.created_at AS at,
- r.preview_revision AS revision,r.verdict AS kind,r.note FROM ${activeReviews} r JOIN gallery_entries e ON r.entry_id=e.id
- WHERE r.reviewer_id=? AND r.visibility='public' AND r.verdict IN ('issue','pass') AND ${other}
+ r.preview_revision AS revision,r.verdict AS kind,r.note ${eligibleReviews}
  ORDER BY r.created_at DESC,r.id`,
       actor,
       actor,
@@ -205,6 +249,19 @@ export function technicalCredit(sql: SqlStorage, actor: string) {
     fixes,
     reviews: reviews.filter((r) => !seen.has(r.id) && seen.add(r.id)),
   };
+}
+// A count row can describe an owner with only transferred or unresolved
+// work. A profile action needs at least one unambiguous public authorship.
+export function contributorActors(sql: SqlStorage, ids: string[]) {
+  return sql
+    .exec<{ id: string }>(
+      `SELECT DISTINCT e.owner_user_id AS id FROM gallery_entries e
+ WHERE e.status='public' AND e.owner_user_id IN (SELECT value FROM json_each(?))
+ AND e.owner_user_id=(${creator})`,
+      JSON.stringify(ids),
+    )
+    .toArray()
+    .map((row) => row.id);
 }
 export function ownedWorks(sql: SqlStorage, actor: string) {
   return sql

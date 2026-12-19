@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import "./gallery-credit.css";
+import { PublicAuthor } from "./public-author";
+import { useProfileEpoch, creditBatches } from "./portfolio-visibility";
 
 type Author = { author: string; username?: string };
 type Credit = Author & { id: string; fixers: Author[] };
@@ -8,15 +10,9 @@ async function flush() {
   const batch = new Map(pending);
   pending.clear();
   const ids = [...batch.keys()];
-  for (let index = 0; index < ids.length; index += 60) {
+  for (const batchIds of creditBatches(ids)) {
     try {
-      const response = await fetch(
-        "/api/gallery/bylines?ids=" +
-          ids
-            .slice(index, index + 60)
-            .map(encodeURIComponent)
-            .join(","),
-      );
+      const response = await fetch("/api/gallery/bylines?ids=" + batchIds);
       if (!response.ok) continue;
       const { cards } = (await response.json()) as { cards: Credit[] };
       for (const card of cards)
@@ -29,8 +25,10 @@ async function flush() {
 
 // Batch tiles mounted together, without delaying the first wall paint.
 export function useByline(id: string) {
+  const epoch = useProfileEpoch();
   const [credit, set] = useState<Credit>();
   useEffect(() => {
+    set(undefined);
     if (!pending.size) queueMicrotask(() => void flush());
     const listeners = pending.get(id) ?? new Set();
     pending.set(id, listeners);
@@ -38,7 +36,7 @@ export function useByline(id: string) {
     return () => {
       listeners.delete(set);
     };
-  }, [id]);
+  }, [id, epoch]);
   return credit?.id === id ? credit : undefined;
 }
 
@@ -51,35 +49,8 @@ export function AuthorLink({
 }) {
   const { author, username } = person;
   if (!username) return <>{author}</>;
-  const title = "@" + username;
-  // A compact tile already is a link to the editor.
-  return compact ? (
-    <button
-      type="button"
-      role="link"
-      className="credit-author"
-      title={title}
-      aria-label={author + " " + title}
-      onClick={(event) => {
-        event.stopPropagation();
-        event.preventDefault();
-        window.location.assign("/" + title);
-      }}
-    >
-      {author}
-    </button>
-  ) : (
-    <a
-      className="credit-author"
-      title={title}
-      aria-label={author + " " + title}
-      href={"/" + title}
-    >
-      {author}
-    </a>
-  );
+  return <PublicAuthor author={author} username={username} compact={compact} />;
 }
-
 export function Fixers({
   people,
   compact = false,
@@ -119,7 +90,12 @@ export function BranchIcon() {
   );
 }
 
-type Work = Author & { id: string; name: string; revisionId?: string };
+type Work = Author & {
+  fixers?: Author[];
+  id: string;
+  name: string;
+  revisionId?: string;
+};
 type Edge = Work & {
   kinds: string[];
   revisions: { id: string; kind: string; author: string }[];
@@ -160,9 +136,11 @@ export function CircuitTree({
   back?: { name: string; go: () => void } | undefined;
   focus: boolean;
 }) {
+  const epoch = useProfileEpoch();
   const [tree, set] = useState<Tree | null>();
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
+    set(undefined);
     const controller = new AbortController();
     void fetch("/api/gallery/" + encodeURIComponent(id) + "/tree", {
       signal: controller.signal,
@@ -176,7 +154,7 @@ export function CircuitTree({
         if (!controller.signal.aborted) set(null);
       });
     return () => controller.abort();
-  }, [id]);
+  }, [id, epoch]);
   useEffect(() => {
     if (!tree || !focus) return;
     panel.current?.focus({ preventScroll: true });
@@ -197,7 +175,7 @@ export function CircuitTree({
   const { current, upstream, downstream, unavailable } = tree;
   if (!upstream.length && !downstream.length && !unavailable && !back)
     return null;
-  function group(name: string, items: Edge[], kind?: string) {
+  function group(name: string, items: Edge[], isDownstream = false) {
     if (!items.length) return null;
     return (
       <div className="tree-group">
@@ -222,26 +200,29 @@ export function CircuitTree({
               {item.name}
             </a>{" "}
             <AuthorLink person={item} />
+            <Fixers people={item.fixers ?? []} />
             <div>
-              {item.revisions
-                .filter((r) => !kind || r.kind === kind)
-                .map((r) => (
-                  <span key={r.kind + r.id}>
-                    {!kind
-                      ? r.kind === "branch"
-                        ? "Branch · "
-                        : "Cell · "
-                      : "From "}
-                    <Revision
-                      entry={kind ? current.id : item.id}
-                      id={r.id}
-                      author={r.author}
-                    />
-                    {!kind && item.author !== r.author
-                      ? " · " + r.author
-                      : null}{" "}
-                  </span>
-                ))}
+              {Array.from(
+                new Map(item.revisions.map((r) => [r.id, r])).values(),
+              ).map((r) => (
+                <span key={r.id}>
+                  {item.revisions
+                    .filter((rev) => rev.id === r.id)
+                    .map(({ kind }) => (
+                      <span key={kind} className="tree-badge">
+                        {kind === "branch" ? "Branch" : "Used as a Cell"}
+                      </span>
+                    ))}
+                  <Revision
+                    entry={isDownstream ? current.id : item.id}
+                    id={r.id}
+                    author={r.author}
+                  />
+                  {!isDownstream && item.author !== r.author
+                    ? " · " + r.author
+                    : null}
+                </span>
+              ))}
             </div>
           </div>
         ))}
@@ -268,7 +249,8 @@ export function CircuitTree({
       {group("Sources", upstream)}
       {unavailable ? <p>Source unavailable</p> : null}
       <div className="tree-current">
-        <strong>{current.name}</strong> <AuthorLink person={current} />{" "}
+        <strong>{current.name}</strong> <AuthorLink person={current} />
+        <Fixers people={current.fixers ?? []} />{" "}
         {current.revisionId ? (
           <Revision
             id={current.revisionId}
@@ -277,16 +259,7 @@ export function CircuitTree({
           />
         ) : null}
       </div>
-      {group(
-        "Branches",
-        downstream.filter((item) => item.kinds.includes("branch")),
-        "branch",
-      )}
-      {group(
-        "Used as a Cell",
-        downstream.filter((item) => item.kinds.includes("cell")),
-        "cell",
-      )}
+      {group("Direct reuses", downstream, true)}
     </section>
   );
 }

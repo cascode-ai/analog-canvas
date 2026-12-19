@@ -19,10 +19,71 @@
 .credit-reuse:hover {
   color: var(--icm-accent);
 }
-.credit-author:focus-visible::after,
-.credit-author:hover::after {
-  content: " " attr(title);
-  font-weight: 500;
+.credit-author {
+  color: var(--icm-accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  font-weight: 550;
+}
+.credit-author:hover,
+.credit-author:focus-visible {
+  text-decoration-color: currentColor;
+}
+.credit-preview {
+  position: fixed;
+  z-index: 5000;
+  width: min(292px, calc(100vw - 16px));
+  box-sizing: border-box;
+  background: white;
+  color: var(--icm-text);
+  font-size: 13px;
+  line-height: 1.5;
+  border-radius: 11px;
+  border: 1px solid var(--icm-border);
+  box-shadow: 0 8px 28px rgb(15 25 42/15%);
+  padding: 14px 16px;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.credit-preview strong {
+  font-size: 16px;
+}
+.credit-preview p,
+.credit-preview > span {
+  color: var(--icm-text-muted);
+  margin: 3px 0;
+}
+.credit-preview div {
+  display: flex;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  margin: 8px 0 10px;
+  font-size: 12px;
+}
+.credit-preview div a {
+  color: var(--icm-accent);
+  text-underline-offset: 3px;
+}
+.tree-row div > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.credit-preview b {
+  font-size: 14px;
+}
+.gallery-contributor-row:has(.contributor-profile) {
+  grid-template-columns: 1.7rem minmax(0, 1fr) auto auto;
+}
+.contributor-profile {
+  color: var(--icm-accent);
+  font-size: 12px;
+  text-decoration: none;
+}
+.contributor-profile:hover {
+  text-decoration: underline;
 }
 .credit-reuse {
   display: inline-flex;
@@ -59,11 +120,21 @@
   overflow-y: auto;
   outline-offset: 2px;
 }
-.gallery-reading .has-feedback > .circuit-tree {
-  grid-column: 1/-1;
+.gallery-reading .gallery-tile.is-reading:has(.circuit-tree) {
+  grid-template-rows: minmax(0, 1fr) auto auto;
 }
-.gallery-reading .gallery-tile-wrap.has-feedback:has(.circuit-tree) {
-  max-height: none;
+.gallery-reading .gallery-tile.is-reading > .circuit-tree {
+  border: 0;
+  border-top: 1px solid var(--icm-border);
+  border-radius: 0;
+  margin: 0;
+  max-height: min(34dvh, 310px);
+  text-align: left;
+  white-space: normal;
+  cursor: auto;
+}
+.gallery-reading .circuit-tree:focus {
+  outline-offset: -3px;
 }
 .circuit-tree header {
   display: flex;
@@ -76,6 +147,16 @@
   margin-left: auto;
   color: var(--icm-accent);
   font-size: 12px;
+}
+.tree-badge {
+  display: inline-flex;
+  align-items: center;
+  background: #eaf3f8;
+  color: #245578;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 550;
 }
 .tree-group {
   margin: 10px 0 0 6px;
@@ -112,6 +193,12 @@
 }
 .circuit-tree:focus {
   outline: 2px solid #bcddf9;
+}
+.tree-row div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
 }
 .tree-revision {
   white-space: nowrap;

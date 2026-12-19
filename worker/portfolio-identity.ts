@@ -10,6 +10,18 @@ export function installPortfolios(sql: SqlStorage) {
  actor TEXT PRIMARY KEY, username TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}',
  pins TEXT NOT NULL DEFAULT '[]'
  ) WITHOUT ROWID`);
+  const columns = sql
+    .exec<{ name: string }>("PRAGMA table_info(portfolios)")
+    .toArray();
+  for (const [name, value] of [
+    ["visible", 1],
+    ["shared", 0],
+    ["version", 0],
+  ] as const)
+    if (!columns.some((c) => c.name === name))
+      sql.exec(
+        `ALTER TABLE portfolios ADD COLUMN ${name} INTEGER NOT NULL DEFAULT ${value}`,
+      );
   sql.exec(`CREATE TRIGGER IF NOT EXISTS forget_portfolio AFTER DELETE ON users BEGIN
  DELETE FROM portfolios WHERE actor=OLD.id;
  UPDATE portfolio_names SET actor=NULL WHERE actor=OLD.id;
@@ -49,7 +61,9 @@ function detailsOf(input: Record<string, unknown>) {
   const details: Record<string, string> = {};
   if (
     Object.keys(input).some(
-      (k) => k !== "username" && !Object.hasOwn(limits, k),
+      (k) =>
+        !["username", "visible", "version", "account"].includes(k) &&
+        !Object.hasOwn(limits, k),
     )
   )
     return null;
@@ -75,6 +89,9 @@ export type Identity = {
   actor: string;
   username: string;
   displayName: string;
+  visible: boolean;
+  firstShare: boolean;
+  version: number;
   pins: string[];
   details: Record<string, string>;
 };
@@ -96,9 +113,12 @@ function identity(sql: SqlStorage, actor: string): Identity | null {
       provider: string;
       username: string | null;
       details: string | null;
+      visible: number | null;
+      shared: number | null;
+      version: number | null;
       pins: string | null;
     }>(
-      `SELECT display_name,email,provider,username,details,pins FROM users LEFT JOIN portfolios ON actor=id
+      `SELECT display_name,email,provider,username,details,pins,visible,shared,version FROM users LEFT JOIN portfolios ON actor=id
  WHERE id=? AND NOT EXISTS(SELECT 1 FROM account_deletions WHERE user_id=users.id)`,
       actor,
     )
@@ -132,6 +152,9 @@ function identity(sql: SqlStorage, actor: string): Identity | null {
         ? "Contributor"
         : row.display_name,
     details: JSON.parse(row.details ?? "{}"),
+    visible: row.visible !== 0,
+    firstShare: !row.shared,
+    version: row.version ?? 0,
     pins: JSON.parse(row.pins ?? "[]"),
   };
 }
@@ -143,7 +166,52 @@ export function accountPortfolio(
 ) {
   const profile = identity(sql, actor);
   if (!profile) return answer({ error: "unauthorized" }, 401);
+  const respond = () =>
+    answer({
+      username: profile.username,
+      ...profile.details,
+      visible: profile.visible,
+      firstShare: profile.firstShare,
+      version: profile.version,
+    });
+  if (
+    input &&
+    ("share" in input || "account" in input || "visible" in input) &&
+    input.account !== actor
+  )
+    return answer({ error: "account-changed" }, 403);
+  if (input && "share" in input) {
+    if (input.share === "complete") {
+      sql.exec("UPDATE portfolios SET shared=1 WHERE actor=?", actor);
+      profile.firstShare = false;
+      return respond();
+    }
+    if (input.share !== "prepare" || typeof input.visible !== "boolean")
+      return answer({ error: "invalid-profile" }, 400);
+    if (!profile.firstShare || input.version !== profile.version)
+      return answer({ error: "preference-changed" }, 409);
+    sql.exec(
+      "UPDATE portfolios SET visible=?,version=version+1 WHERE actor=?",
+      Number(input.visible),
+      actor,
+    );
+    profile.visible = input.visible;
+    profile.version++;
+    return respond();
+  }
   if (input !== undefined) {
+    if (
+      input &&
+      ("version" in input || "account" in input) &&
+      input.version !== profile.version
+    )
+      return answer({ error: "preference-changed" }, 409);
+    if (input && "visible" in input) {
+      if (typeof input.visible !== "boolean")
+        return answer({ error: "invalid-profile" }, 400);
+      profile.visible = input.visible;
+    }
+    profile.version++;
     const details = input && detailsOf(input);
     if (
       !details ||
@@ -157,15 +225,17 @@ export function accountPortfolio(
       return answer({ error: "username-taken" }, 409);
     sql.exec("INSERT OR IGNORE INTO portfolio_names VALUES(?,?)", name, actor);
     sql.exec(
-      "UPDATE portfolios SET username=?,details=? WHERE actor=?",
+      "UPDATE portfolios SET username=?,details=?,visible=?,version=? WHERE actor=?",
       name,
       JSON.stringify(details),
+      Number(profile.visible),
+      profile.version,
       actor,
     );
     profile.username = name;
     profile.details = details;
   }
-  return answer({ username: profile.username, ...profile.details });
+  return respond();
 }
 export function lookupPortfolio(
   sql: SqlStorage,
@@ -174,7 +244,9 @@ export function lookupPortfolio(
   if (typeof input?.username === "string") {
     const actor = holder(sql, input.username);
     const profile = actor && identity(sql, actor);
-    return answer({ profile: profile || null });
+    if (!profile || (!profile.visible && input.viewer !== actor))
+      return answer({ profile: null });
+    return answer({ profile });
   }
   if (!Array.isArray(input?.actors) || input.actors.length > 100)
     return answer({ error: "invalid-request" }, 400);
@@ -182,7 +254,7 @@ export function lookupPortfolio(
   for (const actor of input.actors) {
     if (typeof actor !== "string") continue;
     const row = identity(sql, actor);
-    if (row) names[actor] = row.username;
+    if (row?.visible) names[actor] = row.username;
   }
   return answer({ names });
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import "../styles/gallery-entry.css";
 import "./portfolio.css";
+import { useProfileEpoch } from "./portfolio-visibility";
 import { GalleryChrome } from "./gallery-chrome";
 import { Masonry } from "./masonry";
 import { GalleryWallTile } from "./gallery-feed-tile";
@@ -15,6 +16,24 @@ import {
 import { usePageTitle } from "../app/use-page-title";
 import { dateLabel } from "../date-label";
 
+function Pin() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m15 3 6 6-2 1-4 5-1 4-9-9 4-1 5-4Z" />
+      <path d="m9.5 14.5-6 6" />
+    </svg>
+  );
+}
 type Work = { id: string; name: string };
 type Change = Work & { at: string; recordId: string };
 type Portfolio = {
@@ -105,6 +124,7 @@ export default function PortfolioPage({
   username: string;
   visitStats?: { pv: number; uv: number } | null | undefined;
 }) {
+  const epoch = useProfileEpoch();
   const [profile, set] = useState<Portfolio | null>();
   const [view, select] = useState<Category>(category);
   const [notice, report] = useState("");
@@ -117,6 +137,9 @@ export default function PortfolioPage({
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
   }, []);
+  useEffect(() => {
+    set(undefined);
+  }, [epoch, username]);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -142,7 +165,7 @@ export default function PortfolioPage({
         if (!signal.aborted) set(null);
       });
     return () => controller.abort();
-  }, [page, refresh, username]);
+  }, [page, refresh, username, epoch]);
   function show(key: Category) {
     location.hash = key;
     select(key);
@@ -206,7 +229,7 @@ export default function PortfolioPage({
               </div>
               <div>
                 <h1>{profile.displayName}</h1>
-                <span>@{profile.username}</span>
+                <span className="portfolio-handle">@{profile.username}</span>
                 {profile.affiliation && <span> · {profile.affiliation}</span>}
                 {profile.bio && <p>{profile.bio}</p>}
                 <div className="portfolio-links">
@@ -304,16 +327,25 @@ export default function PortfolioPage({
                     return {
                       key: entry.id,
                       node: (
-                        <>
+                        <div className="portfolio-work">
                           {(pinned || entry.canPin) && (
                             <div className="portfolio-pin">
-                              {pinned && <span>◆ Pinned</span>}
+                              {!entry.canPin && (
+                                <span title="Pinned" aria-label="Pinned">
+                                  <Pin />
+                                </span>
+                              )}
                               {entry.canPin && (
                                 <button
                                   type="button"
+                                  title={pinned ? "Unpin" : "Pin to portfolio"}
+                                  aria-label={
+                                    pinned ? "Unpin" : "Pin to portfolio"
+                                  }
+                                  aria-pressed={pinned}
                                   onClick={() => void pin(entry.id, !pinned)}
                                 >
-                                  {pinned ? "Unpin" : "Pin to portfolio"}
+                                  <Pin />
                                 </button>
                               )}
                             </div>
@@ -337,7 +369,7 @@ export default function PortfolioPage({
                               )
                             }
                           />
-                        </>
+                        </div>
                       ),
                     };
                   })}

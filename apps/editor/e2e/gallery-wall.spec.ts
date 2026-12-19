@@ -3747,7 +3747,10 @@ test.describe("Contributor portfolio", () => {
       const link = {
         ...cards[first ? 1 : 0],
         kinds: ["branch", "cell"],
-        revisions: [{ kind: "branch", id: "rev-001", author: "Kai" }],
+        revisions: [
+          { kind: "branch", id: "rev-001", author: "Kai" },
+          { kind: "cell", id: "rev-001", author: "Kai" },
+        ],
       };
       return route.fulfill({
         json: {
@@ -3763,6 +3766,7 @@ test.describe("Contributor portfolio", () => {
           displayName: "Kai",
           username: "kai_1",
           bio: "Analog design",
+          counts: { circuits: 1, reuses: 1, fixes: 0, reviews: 0 },
           pins: [],
           circuits: [source.id],
           entries: [{ ...source, ownerUserId: undefined }],
@@ -3779,6 +3783,11 @@ test.describe("Contributor portfolio", () => {
     await reuse.press("Enter");
     const tree = page.getByRole("region", { name: "Circuit tree" });
     await expect(tree).toContainText("Used as a Cell");
+    await expect(tree.locator(".tree-row")).toHaveCount(1);
+    await expect(tree.locator(".tree-badge")).toHaveText([
+      "Branch",
+      "Used as a Cell",
+    ]);
     await tree.getByText("Output stage", { exact: true }).first().click();
     await expect(tree).toContainText("Sources");
     const dialog = page.getByRole("dialog");
@@ -3793,15 +3802,31 @@ test.describe("Contributor portfolio", () => {
       dialog.getByRole("link", { name: /Original seat/ }),
     ).toHaveCount(0);
     await tree.getByRole("button", { name: "Back to Ring Oscillator" }).click();
-    await expect(tree).toContainText("Branches");
+    await expect(tree).toContainText("Direct reuses");
     failNext = true;
     await tree.getByText("Output stage", { exact: true }).first().click();
     await expect(tree).toContainText("unavailable");
     await tree.getByRole("button", { name: "Back to Ring Oscillator" }).click();
-    await expect(tree).toContainText("Branches");
+    await expect(tree).toContainText("Direct reuses");
     failNext = false;
     await tree.getByRole("link", { name: /Kai/ }).first().click();
     await expect(page).toHaveURL(/\/@kai_1$/);
+    await page.goBack();
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => history.state?.galleryReading),
+    ).toBeUndefined();
+    await reuse.press("Enter");
+    await tree.getByRole("link", { name: /Kai/ }).first().hover();
+    await page
+      .getByLabel("Profile preview")
+      .getByRole("link", { name: "1 reuse" })
+      .click();
+    await expect(page).toHaveURL(/\/@kai_1#reuses$/);
+    await expect(page.locator(".portfolio-records")).toContainText(
+      "Output stage",
+    );
     await page.goBack();
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -3831,4 +3856,85 @@ test.describe("Contributor portfolio", () => {
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);
   });
+});
+test("author preview respects visibility changes, keyboard dismissal and contributor filters", async ({
+  page,
+}) => {
+  const work = { ...ENTRY, ownerUserId: "kai-owner", author: "Kai" };
+  await serveWall(page, () => ({
+    entries: [work],
+    total: 1,
+    nextCursor: null,
+    authors: [{ author: "Kai", ownerUserId: "kai-owner", count: 1 }],
+  }));
+  let shown = true,
+    previews = 0;
+  await page.route("**/api/gallery/bylines?*", (route) =>
+    route.fulfill({
+      json: {
+        cards: [
+          {
+            id: work.id,
+            author: "Kai",
+            username: shown ? "kai_1" : undefined,
+            fixers: [],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/gallery/contributor-profiles?*", (route) =>
+    route.fulfill({ json: { names: shown ? { "kai-owner": "kai_1" } : {} } }),
+  );
+  await page.route("**/api/gallery/portfolio/kai_1?preview=1", (route) => {
+    previews++;
+    return shown
+      ? route.fulfill({
+          json: {
+            username: "kai_1",
+            displayName: "Kai",
+            affiliation: "Lab",
+            counts: { circuits: 1, reuses: 2, fixes: 3, reviews: 4 },
+          },
+        })
+      : route.fulfill({ status: 404, json: { error: "not-found" } });
+  });
+  await page.goto("/");
+  const name = page.getByRole("link", { name: "Kai @kai_1", exact: true });
+  const preview = page.getByLabel("Profile preview");
+  await expect(name).toBeVisible();
+  expect(previews).toBe(0);
+  await page.keyboard.press("Tab");
+  await name.focus();
+  await expect(preview).toContainText("Lab");
+  await expect(preview.getByRole("link", { name: "3 fixes" })).toHaveAttribute(
+    "href",
+    "/@kai_1#fixes",
+  );
+  await expect(
+    preview.getByRole("link", { name: "View profile" }),
+  ).toHaveAttribute("href", "/@kai_1");
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await page.getByTestId("gallery-count-panel").click();
+  await expect(
+    page.getByRole("link", { name: "Profile of Kai" }),
+  ).toHaveAttribute("href", "/@kai_1");
+  await page.getByTestId("gallery-count-panel").click();
+  await name.hover();
+  await expect(preview).toBeVisible();
+  shown = false;
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    ),
+  );
+  await expect(preview).toHaveCount(0);
+  await expect(name).toHaveCount(0);
+  await page.getByTestId("gallery-count-panel").click();
+  await expect(page.getByRole("link", { name: "Profile of Kai" })).toHaveCount(
+    0,
+  );
+  await page.getByTestId("gallery-contributor-author-1").click();
+  await expect(page).toHaveURL(/owner=kai-owner/);
 });

@@ -2,7 +2,7 @@
   width: min(1120px, 100%);
   box-sizing: border-box;
   margin: 0 auto;
-  padding: 36px 24px;
+  padding: 22px 24px;
   font-size: 14px;
   color: var(--icm-text);
 }
@@ -10,7 +10,6 @@
 .portfolio-counts,
 .portfolio nav,
 .portfolio-links,
-.portfolio-pin,
 .portfolio-pages,
 .portfolio-switch {
   display: flex;
@@ -37,18 +36,20 @@
 .portfolio h1 {
   margin: 0 0 4px;
   color: var(--icm-text);
-  font-size: 25px;
+  font-size: 30px;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
 }
 .portfolio-person p {
   color: var(--icm-text);
   max-width: 65ch;
   line-height: 1.55;
-  margin: 10px 0;
+  margin: 5px 0;
 }
 .portfolio-links {
   flex-wrap: wrap;
   gap: 7px 16px;
-  margin-top: 10px;
+  margin-top: 6px;
 }
 .portfolio-records a,
 .portfolio-links a,
@@ -71,8 +72,13 @@
 .portfolio-links a:hover {
   text-decoration: underline;
 }
+.portfolio-handle {
+  color: #235575;
+  font-size: 15px;
+  font-weight: 600;
+}
 .portfolio-counts {
-  margin: 24px 0;
+  margin: 14px 0 5px;
   gap: clamp(10px, 4vw, 35px);
 }
 .portfolio-counts button {
@@ -80,13 +86,16 @@
   color: var(--icm-text-muted);
 }
 .portfolio-counts strong {
-  font-size: 19px;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  margin-right: 3px;
   color: var(--icm-text);
 }
 .portfolio nav {
   gap: 22px;
   border-bottom: 1px solid var(--icm-border);
-  margin-bottom: 18px;
+  margin-bottom: 13px;
 }
 .portfolio nav button:not(.gallery-tile-wrap *),
 .portfolio-switch button:not(.gallery-tile-wrap *) {
@@ -100,15 +109,53 @@
   color: var(--icm-text);
   font-weight: 600;
 }
-.portfolio-pin,
 .portfolio-pages {
   justify-content: space-between;
   min-height: 32px;
   font-size: 13px;
 }
-.portfolio-pin span {
-  color: #296659;
+.portfolio-work {
+  position: relative;
 }
+.portfolio-pin {
+  position: absolute;
+  z-index: 3;
+  top: 7px;
+  left: 7px;
+}
+.portfolio-work .portfolio-pin :is(button, span) {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  color: #586872;
+  background: #fffffff2;
+  border: 1px solid var(--icm-border);
+  border-radius: 50%;
+}
+.portfolio-work
+  .portfolio-pin
+  :is(span, button[aria-pressed="true"], button:hover) {
+  background: #e1f3ed;
+  color: #176556;
+  border-color: #b9dfd2;
+}
+.portfolio-work .portfolio-pin :is(span, button[aria-pressed="true"]) svg {
+  fill: currentColor;
+}
+.portfolio-work:has([data-reading]) .portfolio-pin {
+  visibility: hidden;
+}
+.portfolio-counts button[aria-pressed="true"] strong,
+.portfolio-counts button:hover strong {
+  color: var(--icm-accent);
+}
+.portfolio-visibility small {
+  font-size: 12px;
+  color: var(--icm-text-muted);
+}
+
 .portfolio-records article {
   padding: 16px 0;
   line-height: 1.6;
@@ -122,7 +169,7 @@
 }
 @media (max-width: 580px) {
   .portfolio {
-    padding: 22px 14px;
+    padding: 16px 14px;
     font-size: 13px;
   }
   .portfolio-avatar {
@@ -131,7 +178,7 @@
     font-size: 20px;
   }
   .portfolio h1 {
-    font-size: 21px;
+    font-size: 24px;
   }
   .portfolio-counts {
     justify-content: space-between;
@@ -152,7 +199,7 @@
   width: 100%;
   font-size: 13px;
 }
-.portfolio-settings input {
+.portfolio-settings input:not([type="checkbox"]) {
   box-sizing: border-box;
   min-width: 0;
   width: 100%;

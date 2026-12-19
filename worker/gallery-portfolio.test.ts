@@ -272,6 +272,10 @@ it("shows a review-only profile and recorded fixes without counting comments, bl
   expect(fixed.status).toBe(200);
   expect((await read()).fixes).toMatchObject([{ id }]);
   expect(
+    (await (await route(env, new Request(url + "/tree"))).json()).current
+      .fixers,
+  ).toMatchObject([{ username }]);
+  expect(
     (
       await (
         await route(env, new Request(ORIGIN + "/api/gallery/bylines?ids=" + id))
@@ -532,6 +536,9 @@ it("opens an existing account store twice, retaining aliases and retiring names 
   ).toBe(true);
   const again = new AuthDO(state, config);
   expect(await get(again)).toEqual({
+    visible: true,
+    firstShare: true,
+    version: 1,
     username: "trial",
     website: "https://example.org",
   });

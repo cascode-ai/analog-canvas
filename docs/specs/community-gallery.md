@@ -744,13 +744,17 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 - The wall shows a branch button for nonzero `reuseCount`. An opened card
   and the phone detail fetch `GET /api/gallery/<id>/tree` for one hop.
   Only confirmed sources in the destination's active ledger count. Group
-  each public source and public destination once, retaining each kind
-  (Branch, Used as a Cell) and cited source revision. A hidden source
+  each public source and public destination in one row inside the expanded
+  card. Label each cited revision with its kinds (Branch, Used as a Cell). A hidden source
   contributes only the unavailable indication. Omit hidden destinations.
   Same-author links stay visible. Missing links establish no originality.
 - `GET /api/gallery/bylines?ids=<comma-separated ids>` resolves the authors
   and edit fixers of up to 60 public cards. Keep the separate author filter
-  and count-based contributor list. Dataset bylines retain their registry
+  and count-based contributor list. Resolve separate Profile links with
+  `GET /api/gallery/contributor-profiles?ids=<up to 60 owner ids>` for
+  owners with attributable public works. Desktop author and fixer links
+  preview on delayed hover or focus. Touch opens the profile directly.
+  Dataset bylines retain their registry
   identity. AI seats are separate contributors. AI assistance leaves the
   publishing account and disclosure intact.
 
@@ -768,6 +772,18 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   HTTPS website (250) and GitHub profile URL (100). Reject control characters,
   bidi controls, angle brackets and URLs with credentials. Return 409 on a
   conflicting handle. The display name follows account settings.
+- **Show my public profile** defaults on for existing and new human accounts.
+  Settings sends the originating `account` and current `version` on every
+  save. Reject account mismatches with 403 and stale writes with 409. Offer the stored setting on the first Web Share. Cancel makes
+  no change. On explicit Publish, save an edited preference before uploading
+  (`share: "prepare"`, account ID, version and visible). It survives upload
+  failure. Mark `firstShare` complete after success (`share: "complete"`
+  and account ID). Subsequent publications and Agent calls preserve it.
+- Hidden profiles and aliases return the same 404 as unknown names except
+  to their owner. Apply this to the page, API and `?preview=1` summary.
+  Do not cache these responses. Omit hidden handles and profile links from
+  all public projections. Keep public works, credit, owner filters, circuit
+  totals and relationships. Restoring visibility restores former links.
 - Posting `{id, pinned}` to the same endpoint pins or unpins a public circuit
   the contributor authored and still owns. Up to six visible pins precede
   the other works, newest works first. Check eligibility on every read and

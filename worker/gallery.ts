@@ -26,6 +26,7 @@ import { createDesignNetlistExport } from "@icm/netlist";
 import {
   treeResponse,
   bylinesResponse,
+  contributorProfiles,
   portfolioResponse,
 } from "./gallery-portfolio";
 import { publicMeasurement } from "./gallery-measurement";
@@ -610,6 +611,12 @@ export async function routeGalleryRequest(
           segments[1] ?? "",
           (await readSession())?.id,
           Math.max(0, Number(url.searchParams.get("offset")) || 0),
+          url.searchParams.get("preview") === "1",
+        );
+      if (segments.length === 1 && segments[0] === "contributor-profiles")
+        return await contributorProfiles(
+          env,
+          (url.searchParams.get("ids") ?? "").split(","),
         );
       if (segments.length === 1 && segments[0] === "bylines")
         return await bylinesResponse(

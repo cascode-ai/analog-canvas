@@ -1570,10 +1570,15 @@ test("account settings saves the public portfolio without sending account creden
   await signIn(page, sessionUser());
   await page.route("**/api/auth/portfolio", async (route) => {
     if (route.request().method() === "GET")
-      return route.fulfill({ json: { username: "demo" } });
+      return route.fulfill({
+        json: { username: "demo", visible: true, version: 0 },
+      });
     const data = route.request().postDataJSON();
     expect(data).toEqual({
+      account: sessionUser().id,
       username: "new-handle",
+      visible: false,
+      version: 0,
       bio: "Public bio",
       website: "",
       github: "",
@@ -1582,6 +1587,9 @@ test("account settings saves the public portfolio without sending account creden
     await route.fulfill({ json: data });
   });
   await page.goto("/account?tab=settings");
+  const choice = page.getByLabel("Show my public profile");
+  await expect(choice).toBeChecked();
+  await choice.uncheck();
   await page.getByLabel("Public username").fill("new-handle");
   await page.getByLabel("Bio", { exact: true }).fill("Public bio");
   await page.getByRole("button", { name: "Save portfolio" }).click();
