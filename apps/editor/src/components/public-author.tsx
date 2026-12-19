@@ -157,18 +157,20 @@ export function PublicAuthor({
             <span>@{preview.username}</span>
             {preview.affiliation && <p>{preview.affiliation}</p>}
             <div>
-              {Object.entries(preview.counts).map(([label, n]) => (
-                <a
-                  key={label}
-                  className="credit-author"
-                  href={href + "#" + label}
-                  onClick={(event) => {
-                    if (compact) event.stopPropagation();
-                  }}
-                >
-                  <b>{n}</b> {n === 1 ? singular[label] : label}
-                </a>
-              ))}
+              {Object.entries(preview.counts)
+                .filter(([, n]) => n > 0)
+                .map(([label, n]) => (
+                  <a
+                    key={label}
+                    className="credit-author"
+                    href={href + "#" + label}
+                    onClick={(event) => {
+                      if (compact) event.stopPropagation();
+                    }}
+                  >
+                    <b>{n}</b> {n === 1 ? singular[label] : label}
+                  </a>
+                ))}
             </div>
             <a
               className="credit-author"

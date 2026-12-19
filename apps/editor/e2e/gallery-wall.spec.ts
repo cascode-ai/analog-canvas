@@ -56,7 +56,7 @@ async function holdScript(page: Page, url: string | RegExp) {
   };
 }
 
-test("a profile reads one overview before its page code arrives and rechecks visibility", async ({
+test("a profile reads one overview before its page code arrives, keeps it on focus and rechecks a changed profile", async ({
   page,
 }) => {
   const script = await holdScript(
@@ -69,7 +69,7 @@ test("a profile reads one overview before its page code arrives and rechecks vis
     const query = new URL(route.request().url()).searchParams;
     expect(query.get("overview")).toBe("1");
     expect(query.get("offset")).toBe("0");
-    if (++reads > 1) return route.fulfill({ status: 404 });
+    if (++reads > 1) return route.fulfill({ status: reads === 2 ? 503 : 404 });
     return route.fulfill({
       json: {
         username: "kai_1",
@@ -87,11 +87,31 @@ test("a profile reads one overview before its page code arrives and rechecks vis
   } finally {
     script.resume();
   }
-  await expect(page.locator(".portfolio-counts button")).toHaveCount(4);
+  // One row of sections, each with its count; Insights only when offered.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Profile sections" })
+      .getByRole("button"),
+  ).toHaveText(["Circuits 1", "Contributions 9"]);
   await expect(page.locator(".portfolio-work")).toContainText(ENTRY.name);
   expect(reads).toBe(1);
+  // Coming back to the tab is not a profile change: nothing blanks or reloads.
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByText("Portfolio unavailable.")).toBeVisible();
+  await expect(page.locator(".portfolio-work")).toContainText(ENTRY.name);
+  expect(reads).toBe(1);
+  // A profile changed in another tab is read again. A failed read keeps
+  // what is shown; only a profile that is gone clears it.
+  const changed = () =>
+    page.evaluate(() =>
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "gallery-profile-changed" }),
+      ),
+    );
+  await changed();
+  await expect.poll(() => reads).toBe(2);
+  await expect(page.locator(".portfolio-work")).toContainText(ENTRY.name);
+  await changed();
+  await expect(page.getByText("Profile unavailable.")).toBeVisible();
   await expect(page.locator(".portfolio-work")).toHaveCount(0);
 });
 
@@ -113,7 +133,14 @@ test("opening Contributors reads the first page while the dialog downloads", asy
   let reads = 0;
   await page.route("**/api/gallery/contributors?*", (route) => {
     reads++;
-    return route.fulfill({ json: { total: 0, rows: [] } });
+    return route.fulfill({
+      json: {
+        total: 0,
+        rows: [],
+        metrics: ["circuits"],
+        groups: ["people", "datasets"],
+      },
+    });
   });
   await page.goto("/");
   await page.getByTestId("gallery-count-panel").press("Enter");
@@ -127,9 +154,12 @@ test("opening Contributors reads the first page while the dialog downloads", asy
   } finally {
     script.resume();
   }
+  const dialog = page.getByRole("dialog", { name: "Contributors" });
+  await expect(dialog).toContainText("No matches");
+  // A group with no one in it is no tab.
   await expect(
-    page.getByRole("dialog", { name: "Contributors" }),
-  ).toContainText("No matches");
+    dialog.getByRole("button", { name: "AI", exact: true }),
+  ).toHaveCount(0);
   expect(reads).toBe(1);
 });
 
@@ -172,33 +202,51 @@ test("the contributor directory links sorted counts to evidence and keeps the se
             },
           ]
         : group === "ai"
-          ? [{ ...kai, displayName: "AI seat", username: "seat_1" }]
+          ? [
+              {
+                ...kai,
+                displayName: "AI seat",
+                username: "seat_1",
+                reuses: 0,
+                fixes: 0,
+                reviews: 0,
+              },
+            ]
           : params.get("q") === "none"
             ? []
             : [kai];
-    return route.fulfill({ json: { rows, total: rows.length } });
+    // AI seats have only circuits, so that group shows no other column.
+    const metrics =
+      group === "ai"
+        ? ["circuits"]
+        : ["circuits", "reuses", "fixes", "reviews"];
+    return route.fulfill({ json: { rows, total: rows.length, metrics } });
   });
   await page.route("**/api/gallery/portfolio/kai_1?*", (route) =>
     route.fulfill({
-      json: {
-        ...kai,
-        pins: [],
-        circuits: [ENTRY.id],
-        entries: [ENTRY],
-        reuses: [],
-        fixes: [],
-        reviews: [
-          {
-            id: ENTRY.id,
-            name: ENTRY.name,
-            recordId: "r1",
-            author: "Li",
-            kind: "issue",
-            revision: "r1",
-            at: ENTRY.createdAt,
+      json: new URL(route.request().url()).searchParams.has("records")
+        ? {
+            reuses: [],
+            fixes: [],
+            reviews: [
+              {
+                id: ENTRY.id,
+                name: ENTRY.name,
+                recordId: "r1",
+                author: "Li",
+                kind: "issue",
+                note: "",
+                at: ENTRY.createdAt,
+              },
+            ],
+          }
+        : {
+            username: kai.username,
+            displayName: kai.displayName,
+            pins: [],
+            entries: [ENTRY],
+            counts: { circuits: 1, reuses: 2, fixes: 3, reviews: 4 },
           },
-        ],
-      },
     }),
   );
   await page.goto("/");
@@ -229,8 +277,11 @@ test("the contributor directory links sorted counts to evidence and keeps the se
     .press("Enter");
   await expect(page).toHaveURL(/\/@kai_1#reviews$/);
   await expect(page.locator(".portfolio-records")).toContainText(
-    "Issue report",
+    "Reported an issue in " + ENTRY.name + " by Li",
   );
+  await expect(
+    page.getByRole("button", { name: "Reviews 4", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.goBack();
   await expect(search).toHaveValue("Kai");
   await expect(
@@ -241,6 +292,9 @@ test("the contributor directory links sorted counts to evidence and keeps the se
   await expect(
     directory.getByRole("link", { name: /^AI seat @seat_1/ }),
   ).toBeVisible();
+  await expect(
+    directory.getByRole("columnheader", { name: "Reviews" }),
+  ).toHaveCount(0);
   await directory
     .getByRole("button", { name: "Datasets", exact: true })
     .click();
@@ -258,7 +312,7 @@ test("the contributor directory links sorted counts to evidence and keeps the se
   await expect(directory).toHaveCount(0);
   await expect(page.getByTestId("gallery-count-panel")).toBeFocused();
 });
-test("a restored contributor directory keeps the selected row through visibility rechecks", async ({
+test("a restored contributor directory keeps the selected row through profile rechecks", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 700 });
@@ -299,7 +353,11 @@ test("a restored contributor directory keeps the selected row through visibility
   await link.press("Enter");
   await expect(page).toHaveURL(/record=25-circuits/);
   const refreshed = page.waitForResponse("**/api/gallery/contributors?*");
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "gallery-profile-changed" }),
+    ),
+  );
   await refreshed;
   await expect(link).toBeFocused();
   await expect(link).toBeInViewport();
@@ -1342,16 +1400,28 @@ test("a gallery tile opens into itself, then its circuit in the editor", async (
   page,
 }) => {
   await mockGallery(page, [ENTRY]);
+  const views: string[] = [];
+  await page.route("**/api/gallery/*/view", (route) => {
+    views.push(route.request().method() + " " + route.request().url());
+    return route.fulfill({ json: { recorded: true } });
+  });
   await page.goto("/");
   const card = page.getByTestId(`gallery-tile-${ENTRY.id}`);
   await expect(card).toBeVisible();
   await expect(card).not.toContainText(ENTRY.description);
+  expect(views).toEqual([]);
   const depth = await page.evaluate(() => history.length);
   await card.click();
   // The same card, given room: its description, and the way in.
   const reading = page.getByTestId(`gallery-reading-${ENTRY.id}`);
   await expect(reading).toContainText(ENTRY.description);
   await expect(page).toHaveURL(/\/$/u);
+  // Opening the card is this browser's view of the circuit today.
+  await expect
+    .poll(() => views)
+    .toEqual([
+      `POST ${new URL(page.url()).origin}/api/gallery/${ENTRY.id}/view`,
+    ]);
   await reading.getByTestId(`gallery-reading-open-${ENTRY.id}`).click();
   await expect(page).toHaveURL(/\/g\/g-ring$/);
   // The opened card's history entry went first: Back returns to the wall.
@@ -1375,6 +1445,10 @@ test("a gallery tile opens into itself, then its circuit in the editor", async (
   await expect(page.getByTestId("toolbar-gallery-link")).toHaveCount(0);
   await page.getByTestId("header-gallery-link").click();
   await expect(page.getByTestId("gallery-feed")).toBeVisible();
+  // Opening it again the same day is not another view.
+  await page.getByTestId(`gallery-tile-${ENTRY.id}`).click();
+  await expect(page.getByTestId(`gallery-reading-${ENTRY.id}`)).toBeVisible();
+  expect(views).toHaveLength(1);
 });
 
 test("a tab older than the deploy opens a tile's circuit when its opened card is gone (#2758)", async ({
@@ -4002,115 +4076,129 @@ test("a reuse click reads the tree while the opened card is still downloading", 
 
 test.describe("Contributor portfolio", () => {
   test.use({ hasTouch: true });
-  test("Project opens are explained on touch, selectable in Insights and removed on visibility changes", async ({
+  test("a card's views are explained on touch; Insights pick a period and outlast a profile recheck", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    const work = { ...ENTRY, reuseCount: 3, likes: 2 };
-    let visible = true;
+    const work = { ...ENTRY, reuseCount: 3, likes: 2, views: 11 };
     await mockGallery(page, [work]);
     await mockPreviews(page);
+    const counted: string[] = [];
+    await page.route("**/api/gallery/*/view", (r) => {
+      counted.push(r.request().url());
+      return r.fulfill({ json: { recorded: true } });
+    });
     await page.route("**/api/gallery/bylines?*", (r) =>
       r.fulfill({
         json: {
           cards: [
-            {
-              id: work.id,
-              author: "Kai",
-              username: "kai_1",
-              fixers: [],
-              opens: visible ? 11 : undefined,
-            },
+            { id: work.id, author: "Kai", username: "kai_1", fixers: [] },
           ],
         },
       }),
     );
+    let overviews = 0;
     await page.route("**/api/gallery/portfolio/kai_1?*", (r) => {
       const params = new URL(r.request().url()).searchParams;
       const period = params.get("insights");
       const week = period === "7";
+      if (period)
+        return r.fulfill({
+          json: {
+            since: "2026-11-20",
+            views: week ? 4 : 11,
+            start: week ? "2026-12-13" : "2026-11-20",
+            end: "2026-12-19",
+            daily: week
+              ? [{ day: "2026-12-19", views: 4 }]
+              : [
+                  { day: "2026-11-20", views: 7 },
+                  { day: "2026-12-19", views: 4 },
+                ],
+            entries: [
+              {
+                id: work.id,
+                name: work.name,
+                views: week ? 4 : 11,
+                likes: 2,
+                reuses: 3,
+              },
+            ],
+            more: false,
+            reused: true,
+          },
+        });
+      if (params.has("records"))
+        return r.fulfill({
+          json: {
+            reuses: [
+              {
+                id: "child",
+                name: "Output stage",
+                author: "Sam",
+                at: ENTRY.createdAt,
+                sourceId: work.id,
+                sourceName: work.name,
+                revision: "rev1",
+              },
+            ],
+            reviews: [],
+            fixes: [],
+          },
+        });
+      overviews++;
       return r.fulfill({
-        json: period
-          ? {
-              opens: week ? 4 : 11,
-              start: week ? "2026-12-13" : "2026-11-20",
-              end: "2026-12-19",
-              daily: week
-                ? [{ day: "2026-12-19", opens: 4 }]
-                : [
-                    { day: "2026-11-20", opens: 7 },
-                    { day: "2026-12-19", opens: 4 },
-                  ],
-              entries: [
-                {
-                  id: work.id,
-                  name: work.name,
-                  opens: week ? 4 : 11,
-                  likes: 2,
-                  reuses: 3,
-                },
-              ],
-            }
-          : {
-              username: "kai_1",
-              displayName: "Kai",
-              insights: visible || undefined,
-              pins: [],
-              entries: [work],
-              ...(params.has("overview")
-                ? { counts: { circuits: 1, reuses: 1, reviews: 0, fixes: 0 } }
-                : {
-                    circuits: [work.id],
-                    reuses: [
-                      {
-                        id: "child",
-                        name: "Output stage",
-                        author: "Sam",
-                        at: ENTRY.createdAt,
-                        sourceId: work.id,
-                        sourceName: work.name,
-                        revision: "rev1",
-                      },
-                    ],
-                    reviews: [],
-                    fixes: [],
-                  }),
-            },
+        json: {
+          username: "kai_1",
+          displayName: "Kai",
+          insights: true,
+          pins: [],
+          entries: [work],
+          counts: { circuits: 1, reuses: 1, reviews: 0, fixes: 0 },
+        },
       });
     });
     await page.goto("/");
-    const opens = page.getByRole("button", { name: /11 Project opens/ });
-    await opens.tap();
-    await expect(page.getByText(/some automated/)).toBeVisible();
+    const eye = page.getByRole("button", { name: /^11 views\./ });
+    await eye.tap();
+    await expect(page.getByText(/counts once a day/)).toBeVisible();
     await expect(page).toHaveURL("/");
+    // Its explanation is no view; opening the circuit is.
+    expect(counted).toEqual([]);
     await page.keyboard.press("Escape");
     await page.goto("/@kai_1#insights");
-    const insights = page.getByRole("region", { name: "Project opens" });
-    await expect(insights).toContainText("2026-11-20");
+    const insights = page.getByRole("region", { name: "Views" });
+    await expect(insights).toContainText("Nov 20");
     await expect(insights.getByRole("row").last()).toContainText("11");
+    // Reuses is a column only because this circuit has some.
+    await expect(
+      insights.getByRole("columnheader", { name: "Reuses" }),
+    ).toBeVisible();
     await insights.getByRole("combobox").selectOption("7");
     await expect(insights.getByRole("row").last()).toContainText("4");
     await expect(
       insights.getByRole("link", { name: ENTRY.name }),
     ).toHaveAttribute("href", "/g/" + work.id);
-    await page.getByRole("button", { name: "1 Reuse", exact: true }).tap();
+    await page.getByRole("button", { name: "Contributions 1" }).tap();
     const records = page.locator(".portfolio-records");
-    await expect(records).toContainText("Credited to Sam");
+    await expect(records).toContainText(
+      work.name + " reused in Output stage by Sam",
+    );
     await expect(
       records.getByRole("link", { name: "Output stage" }),
     ).toHaveAttribute("href", "/g/child");
     await page.getByRole("button", { name: "Insights" }).tap();
-    await expect(insights).toContainText("2026-11-20");
-    visible = false;
+    await expect(insights).toContainText("Nov 20");
+    // A page restored from the back-forward cache rechecks the profile and
+    // keeps what it shows until the answer arrives.
+    expect(overviews).toBe(1);
     await page.evaluate(() =>
       window.dispatchEvent(
         new PageTransitionEvent("pageshow", { persisted: true }),
       ),
     );
-    await expect(insights).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Insights" })).toHaveCount(0);
-    await expect(page.getByTestId("gallery-tile-" + work.id)).toBeVisible();
-    await expect(opens).toHaveCount(0);
+    await expect.poll(() => overviews).toBe(2);
+    await expect(insights).toContainText("Nov 20");
   });
   test("circuit tree opens direct reuses by keyboard, steps back and follows a public portfolio on desktop and phone", async ({
     page,
@@ -4173,7 +4261,15 @@ test.describe("Contributor portfolio", () => {
           pins: [],
           circuits: [source.id],
           entries: [{ ...source, ownerUserId: undefined }],
-          reuses: [{ ...next, sourceId: source.id, sourceName: source.name }],
+          reuses: [
+            {
+              ...next,
+              at: next.createdAt,
+              sourceId: source.id,
+              sourceName: source.name,
+              revision: "rev-001",
+            },
+          ],
           reviews: [],
           fixes: [],
         },
@@ -4237,12 +4333,14 @@ test.describe("Contributor portfolio", () => {
       await page.evaluate(() => history.state?.galleryReading),
     ).toBeUndefined();
     await page.goto("/@kai_1");
-    await page.getByRole("button", { name: "Show circuits by Kai" }).click();
-    await expect(page).toHaveURL(/owner=kai-owner/);
-    await page.goto("/@kai_1");
     await page.reload();
     await expect(page.getByRole("heading", { name: "Kai" })).toBeVisible();
-    await page.getByRole("button", { name: "1 Reuse", exact: true }).click();
+    // Kai's own cards do not repeat Kai's name on Kai's profile.
+    await expect(page.locator(".portfolio-work")).toContainText(source.name);
+    await expect(
+      page.getByRole("button", { name: "Show circuits by Kai" }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Contributions 1" }).click();
     await expect(page.getByText("Output stage")).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/@KAI_1");

@@ -9,11 +9,22 @@ export function* creditBatches(ids: string[]) {
       .map(encodeURIComponent)
       .join(",");
 }
+/**
+ * What a view shows after a read: the answer or, when the read failed, what
+ * it already showed. Only a missing record (404), or nothing shown yet,
+ * ends in null.
+ */
+export const settle =
+  <T>(answer: T | null, status: number) =>
+  (shown: T | null | undefined): T | null =>
+    answer ?? (status === 404 || shown === undefined ? null : shown);
+
 // Each mounted view owns one cancellable read. Defer dispatch through
 // effect replay, or longer for a search debounce. Never retain results here.
+// A failed request reports status 0.
 export function readCredit<T>(
   path: string,
-  receive: (result: T | null) => void,
+  receive: (result: T | null, status: number) => void,
   delay = 0,
 ) {
   const controller = new AbortController();
@@ -22,10 +33,10 @@ export function readCredit<T>(
     void fetch("/api/gallery/" + path, { signal, cache: "no-store" })
       .then(async (response) => {
         const data = response.ok ? ((await response.json()) as T) : null;
-        if (!signal.aborted) receive(data);
+        if (!signal.aborted) receive(data, response.status);
       })
       .catch(() => {
-        if (!signal.aborted) receive(null);
+        if (!signal.aborted) receive(null, 0);
       });
   }, delay);
   return () => {
@@ -47,11 +58,12 @@ function storage(event: StorageEvent) {
 function restored(event: PageTransitionEvent) {
   if (event.persisted) refresh();
 }
+// A profile changes when its owner saves it here or in another tab, or when
+// a page returns from the back-forward cache; returning to a tab is not one.
 function subscribe(listener: () => void) {
   if (!listeners.size) {
     window.addEventListener("storage", storage);
     window.addEventListener("pageshow", restored);
-    window.addEventListener("focus", refresh);
   }
   listeners.add(listener);
   return () => {
@@ -59,7 +71,6 @@ function subscribe(listener: () => void) {
     if (!listeners.size) {
       window.removeEventListener("storage", storage);
       window.removeEventListener("pageshow", restored);
-      window.removeEventListener("focus", refresh);
     }
   };
 }

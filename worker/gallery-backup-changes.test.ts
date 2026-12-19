@@ -25,9 +25,20 @@ it("captures private bookmarks, boards and open counts without exposing them to 
       }),
     );
   expect((await bookmark()).status).toBe(200);
-  expect(
-    (await route(env, new Request(`${ORIGIN}/api/gallery/${id}`))).status,
-  ).toBe(200);
+  // A reader's view, the only thing that adds to an open count.
+  const view = async (entry: string) =>
+    expect(
+      (
+        await route(
+          env,
+          new Request(`${ORIGIN}/api/gallery/${entry}/view`, {
+            method: "POST",
+            headers: { origin: ORIGIN },
+          }),
+        )
+      ).status,
+    ).toBe(200);
+  await view(id);
   const board = await routeBoardsRequest(
     new Request(`${ORIGIN}/api/board/changes`, {
       method: "POST",
@@ -99,7 +110,7 @@ it("captures private bookmarks, boards and open counts without exposing them to 
     ).rows,
   ).toEqual([]);
   const second = await submitOne(env, "Second capture fixture", { cookie });
-  await route(env, new Request(`${ORIGIN}/api/gallery/${second}`));
+  await view(second);
   const batch = await (
     await get("entryOpens", "store-only", { limit: "100" })
   ).json();

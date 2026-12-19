@@ -357,10 +357,9 @@ to copy into your Agent chat. Choose **Agent** in the Editor to connect.
 
 Open the circuit count for the author filter, then **View all contributors**
 to search by name or @handle. Choose a count to see the public work behind it.
-Select the eye on a card for its counting window or open **Insights** on the
-profile to explore Project opens by date and circuit. In **Account Settings**,
-use **Show traffic statistics** to choose who can see them.
-See [how opens are counted and shared](../specs/community-gallery.md#directory-and-insights).
+The eye on a card counts its views; open **Insights** on a profile to see views
+by date and circuit. Your avatar opens your own profile.
+See [how views are counted](../specs/community-gallery.md#reader-access).
 
 Gallery **Share to Gallery** points to the Editor, My shelf and Review. In the Editor,
 choose **Share to Gallery**, check the circuit, public credit, CC0 terms and optional

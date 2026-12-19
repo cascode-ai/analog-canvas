@@ -27,11 +27,18 @@ restrictive CSP.
 - "Public" means on the wall; admin, owner-only and write routes keep
   stricter checks. Previews are `private`; the edge cache holds immutable
   bytes; sessions are cached one minute per isolate.
-- Every read of a public circuit's Project (`GET /api/gallery/<id>`, not
-  `summary=1` or a bulk download's `download=1`) by anyone but its owner, repeats included, adds one to the
-  circuit's opens for the day (`gallery_entry_opens`: entry, day, count;
-  never who). [Profile Insights](#directory-and-insights) uses these counters.
-  The private `owner-data` report keeps its own authorization and scope.
+- A browser counts one view of a public circuit a day, wherever it opens it:
+  its card over the wall, its `/g/<id>` page or its Project opened in the
+  editor (not placed as a Cell) sends same-origin `POST /api/gallery/<id>/view`. The store adds one to the UTC
+  day's count (`gallery_entry_opens`: entry, day, count; never who). Its
+  owner's view, a bearer token's and reads of any kind never count. Another
+  origin, or a request naming none (neither `Origin` nor `Sec-Fetch-Site`),
+  gets 403; a circuit that is not public 404.
+- The wall list, `summary=1`, `publicCard=1` and a public entry carry
+  `views`, the total since `VIEWS_SINCE` (`apps/editor/src/gallery-views.ts`).
+  A card shows a nonzero total; [Profile Insights](#directory-and-insights)
+  shows periods. Earlier days counted every Project read and appear only in
+  the private `owner-data` report, which keeps its own authorization and scope.
 
 ## Crawlers, AI and floods
 
@@ -578,8 +585,9 @@ the open Project when Publish opens; the Worker does not.
 - `GET /api/gallery/mine`: own entries with `status`, `rejectReason`,
   `recycledAt`, `likes`, `withdrawnByCurator`; `scope=ai-seats` for AI seats
   (others 403 `ai-accounts-only`; unknown 400 `invalid-scope`). With `limit` (1–60), the AI list returns `entries`, `total` and an opaque `nextCursor` scoped to its optional `status`. Continue newest first after the last creation time and ID. The unpaged request retains its original response.
-- Statistics tab (account page; `view=mine` opens the account's own,
-  `source=community|datasets` the Gallery's stores, all by default):
+- The account page's Statistics tab shows the Gallery's (`source=community|datasets`
+  picks its stores, all by default); an account's own are in its
+  [Profile Insights](#directory-and-insights). Both read:
   - `GET /api/gallery/stats?source=all|community|datasets` (anyone):
     the chosen stores' merged `summary`, their 10 `topAuthors` and `sources`
     (`{key, name, circuits}` per store; a dataset that fails adds nothing).
@@ -801,7 +809,15 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   the contributor authored and still owns. Up to six visible pins precede
   the other works, newest works first. Check eligibility on every read and
   write. Personal pins never change Gallery presentation.
-- Each count opens its records. **Circuits** includes derivatives and keeps
+- A profile has one row of sections: **Circuits**, **Contributions**,
+  **Insights** and, to its owner, **Manage** (every submission with its
+  History, Withdraw, Restore and Delete). Each shows its count when nonzero;
+  an empty Contributions is left out. Contributions merges Fixes, Reviews and
+  Reuses newest first, with a filter per kind; `#fixes`, `#reviews` and
+  `#reuses` open it filtered. The account page opens on **Profile**, the
+  signed-in account's own profile in place. An owner whose handle the site
+  allocated (`maker-` and 8 hex digits) is asked there to choose one.
+- **Circuits** includes derivatives and keeps
   the inherited author for delegated subcomponents. Record the original
   author account privately at creation, independently of the signer. Before
   the first update of an older creation grant, retain its original owner.
@@ -811,12 +827,13 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   region with the recorded human provider and owner can resolve these works.
   Leave unresolved bylines as text. Never join by name. **Reuses** counts public direct pairs
   from these works to works attributed to other contributors. Exclude private
-  copies, imports without confirmation, opens, downloads, indirect descendants
+  copies, imports without confirmation, views, downloads, indirect descendants
   and standalone Testbench use.
-- Across the community and reference stores, **Fixes** counts each recorded
-  `edit` correction to someone else's public work. **Reviews** counts distinct
-  public targets of active public technical passes or issues, including earlier
-  revisions and resolved reports. Show the latest qualifying record per target.
+- Across the community and reference stores, **Fixes** counts distinct public
+  works of someone else the contributor corrected (recorded `edit` fixes).
+  **Reviews** counts distinct public targets of active public technical passes
+  or issues, including earlier revisions and resolved reports. Show the latest
+  qualifying record per target.
   Exclude self-review, withdrawals, blind reviews, comments and replies. Use
   recorded editor and reviewer IDs even when the account has no circuits.
 
@@ -847,31 +864,34 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   `group=people|ai|datasets` (default People), `q` (up to 80 characters),
   `sort=circuits|reuses|fixes|reviews` (default Circuits),
   `direction=desc|asc` (default descending), `offset` and `limit` (up to 25).
-  Return `total` and `rows`. Match current display names and handles ignoring
+  Return `total`, `rows`, `metrics` (the credits anyone in the group has,
+  Circuits always) and, outside Datasets, `groups` (those with anyone). The
+  dialog shows only those columns and groups and links no zero count; a new
+  sort, search or page of a group never empties or resizes it. Counts may lag
+  a new fix or review by up to ten minutes. Match current display names and
+  handles ignoring
   case. Rank visible, credited accounts across the whole match before paging,
   breaking ties by canonical handle. Use the [portfolio rules](#contributor-portfolios).
   AI seats rank separately. Datasets retain registry terms and link to their
   actual public circuits, with only that count and the registry key for ties.
-- **Show traffic statistics** (`traffic` on `/api/auth/portfolio`) defaults
-  on for new and existing human accounts. Apply the same account and version
-  checks as profile visibility. Omission, Share and profile visibility changes
-  preserve the preference. A human author can always inspect their own opens.
-  Public reads require both settings on. Omit traffic for unresolved bylines,
-  seats and datasets. Never cache identity or traffic responses.
-- Eligible profiles include `insights: true`. `GET /api/gallery/portfolio/<username>?insights=30`
-  returns daily and total recorded Project opens for currently public works,
-  plus 30 circuits from `offset` with period opens and current cumulative
-  likes and direct public reuse counts as on the wall. Allow 7, 30 or 90 UTC
-  days including today. Return 404 when unavailable. Byline batches include
-  eligible cards' 30-day `opens`. A missing day or null count means no recorded
-  data. Include repeated and automated qualifying reads. Preview, directory
-  and Insights reads add no opens. Keep raw counters and reader identities
-  out of public data. Opens never contribute to credit.
+- Every human profile its reader can see includes `insights: true`; views
+  are public. `/api/auth/portfolio` ignores the retired `traffic` field.
+  Never cache identity responses.
+- `GET /api/gallery/portfolio/<username>?insights=30` returns `since` (the
+  first counted day), `start` (never before it), `end`, daily and total views
+  of currently public works, and 30 circuits from `offset` by period views
+  with cumulative likes and direct public reuses as on the wall; `reused`
+  says whether any of them, on any page, was reused. Allow 7, 30
+  or 90 UTC days including today. Return 404 when unavailable. A missing day
+  has no views. Profile, directory and Insights reads add none. Views never
+  contribute to credit. The owner's Insights add their circuits' statistics
+  (`mine/stats`).
 - `?overview=1` on a portfolio returns counts and the card page without
-  evidence arrays. Fetch the full records when opening a contribution list.
-- Show direct pairs by destination publication time, corrections by edit
-  time and reviews by their latest qualifying record, newest first. Link
-  public source revisions, works and review records where available.
+  records. `?records=1` returns only `reuses`, `fixes` and `reviews`: the
+  latest 100 of each across stores (`profileRecordsShown`), newest first, by
+  destination publication, edit and latest qualifying review time. A row names
+  the action, the work, its author unless that is the profile's own name, and
+  the date, and links the public source revision, work and review record.
 
 ## Testbench privacy
 

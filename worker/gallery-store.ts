@@ -253,6 +253,8 @@ export interface GalleryEntrySummary extends GalleryCardFields {
   /** Number of public extracted subcomponents on this parent entry (wall tiles). */
   subcomponentCount?: number;
   likes: number;
+  /** Browsers that viewed it since counting began, once a day each (#3095). */
+  views?: number;
   /** Whether the requesting account has liked it; false when signed out. */
   likedByViewer: boolean;
 }
@@ -413,7 +415,11 @@ export function presentationOf(
 }
 
 export function summaryOf(
-  row: EntrySummaryRow & { likes?: number; liked_by_viewer?: number },
+  row: EntrySummaryRow & {
+    likes?: number;
+    views?: number;
+    liked_by_viewer?: number;
+  },
   includeAttention = false,
 ): GalleryEntrySummary {
   const curation = readGalleryCuration(row.curation_json);
@@ -459,6 +465,7 @@ export function summaryOf(
       : {}),
     ...(row.parent_entry_id ? { parentEntryId: row.parent_entry_id } : {}),
     likes: row.likes ?? 0,
+    ...(row.views !== undefined ? { views: row.views } : {}),
     likedByViewer: (row.liked_by_viewer ?? 0) === 1,
   };
 }

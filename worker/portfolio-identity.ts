@@ -63,6 +63,8 @@ function detailsOf(input: Record<string, unknown>) {
   if (
     Object.keys(input).some(
       (k) =>
+        // `traffic` was a setting until views became public facts (#3095);
+        // a page saved before then still sends it, and it is ignored.
         !["username", "visible", "traffic", "version", "account"].includes(k) &&
         !Object.hasOwn(limits, k),
     )
@@ -91,7 +93,6 @@ export type Identity = {
   username: string;
   displayName: string;
   visible: boolean;
-  traffic: boolean;
   human: boolean;
   firstShare: boolean;
   version: number;
@@ -128,12 +129,11 @@ function identity(sql: SqlStorage, actor: string): Identity | null {
       username: string | null;
       details: string | null;
       visible: number | null;
-      traffic: number | null;
       shared: number | null;
       version: number | null;
       pins: string | null;
     }>(
-      `SELECT display_name,email,provider,username,details,pins,visible,traffic,shared,version FROM users LEFT JOIN portfolios ON actor=id
+      `SELECT display_name,email,provider,username,details,pins,visible,shared,version FROM users LEFT JOIN portfolios ON actor=id
  WHERE id=? AND NOT EXISTS(SELECT 1 FROM account_deletions WHERE user_id=users.id)`,
       actor,
     )
@@ -161,8 +161,6 @@ function identity(sql: SqlStorage, actor: string): Identity | null {
     details: JSON.parse(row.details ?? "{}"),
     visible: row.visible !== 0,
     human: row.provider !== "ai",
-    traffic:
-      row.provider !== "ai" && (row.username === null || row.traffic === 1),
     firstShare: !row.shared,
     version: row.version ?? 0,
     pins: JSON.parse(row.pins ?? "[]"),
@@ -181,7 +179,6 @@ export function accountPortfolio(
       username: profile.username,
       ...profile.details,
       visible: profile.visible,
-      traffic: profile.traffic,
       firstShare: profile.firstShare,
       version: profile.version,
     });
@@ -220,11 +217,6 @@ export function accountPortfolio(
       input.version !== profile.version
     )
       return answer({ error: "preference-changed" }, 409);
-    if (input && "traffic" in input) {
-      if (typeof input.traffic !== "boolean")
-        return answer({ error: "invalid-profile" }, 400);
-      profile.traffic = input.traffic;
-    }
     if (input && "visible" in input) {
       if (typeof input.visible !== "boolean")
         return answer({ error: "invalid-profile" }, 400);
@@ -244,11 +236,10 @@ export function accountPortfolio(
       return answer({ error: "username-taken" }, 409);
     sql.exec("INSERT OR IGNORE INTO portfolio_names VALUES(?,?)", name, actor);
     sql.exec(
-      "UPDATE portfolios SET username=?,details=?,visible=?,traffic=?,version=? WHERE actor=?",
+      "UPDATE portfolios SET username=?,details=?,visible=?,version=? WHERE actor=?",
       name,
       JSON.stringify(details),
       Number(profile.visible),
-      Number(profile.traffic),
       profile.version,
       actor,
     );
@@ -257,13 +248,6 @@ export function accountPortfolio(
   }
   return respond();
 }
-export function canReadTraffic(profile: Identity, viewer: unknown) {
-  return (
-    profile.human === true &&
-    (viewer === profile.actor || (profile.visible && profile.traffic === true))
-  );
-}
-
 export const portfolioBatchSize = 100;
 
 export function lookupPortfolio(
@@ -312,15 +296,12 @@ export function lookupPortfolio(
     });
   }
   const names: Record<string, string> = Object.create(null);
-  const traffic: string[] = [];
   for (const actor of input.actors) {
     if (typeof actor !== "string") continue;
     const row = identity(sql, actor);
     if (row?.visible) names[actor] = row.username;
-    if (row && input.cards && canReadTraffic(row, input.viewer))
-      traffic.push(actor);
   }
-  return answer({ names, ...(input.cards ? { traffic } : {}) });
+  return answer({ names });
 }
 export function pinPortfolio(
   sql: SqlStorage,

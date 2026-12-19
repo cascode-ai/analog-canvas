@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { creditMetrics, directoryGroups } from "../gallery-contributors";
 import type { DirectoryPage } from "./contributor-directory";
-import { useProfileEpoch, readCredit } from "./portfolio-visibility";
+import { useProfileEpoch, readCredit, settle } from "./portfolio-visibility";
 
 const ContributorDirectory = lazy(() => import("./contributor-directory"));
 
@@ -23,9 +23,17 @@ export function GalleryDirectory({ dismiss }: { dismiss: () => void }) {
   const [filter, setFilter] = useState(selection);
   const { group, sort, ascending, q, offset } = filter;
   const [page, setPage] = useState<DirectoryPage | null>();
+  const [pending, setPending] = useState(true);
+  const shownGroup = useRef(group);
   const epoch = useProfileEpoch();
   useEffect(() => {
-    setPage(undefined);
+    // Another group is another table; a new sort, search or page of the same
+    // one keeps the rows shown until its answer arrives.
+    if (shownGroup.current !== group) {
+      shownGroup.current = group;
+      setPage(undefined);
+    }
+    setPending(true);
     const params = new URLSearchParams({
       group,
       sort,
@@ -35,7 +43,10 @@ export function GalleryDirectory({ dismiss }: { dismiss: () => void }) {
     });
     return readCredit<DirectoryPage>(
       "contributors?" + params,
-      setPage,
+      (next, status) => {
+        setPage(settle(next, status));
+        setPending(false);
+      },
       q ? 220 : 0,
     );
   }, [group, sort, ascending, q, offset, epoch]);
@@ -46,6 +57,7 @@ export function GalleryDirectory({ dismiss }: { dismiss: () => void }) {
         filter={filter}
         setFilter={setFilter}
         page={page}
+        pending={pending}
         epoch={epoch}
       />
     </Suspense>

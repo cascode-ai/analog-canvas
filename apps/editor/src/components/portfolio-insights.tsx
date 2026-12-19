@@ -1,41 +1,53 @@
 import { useEffect, useState } from "react";
-import { opensExplanation } from "./gallery-credit";
+import { dateLabel } from "../date-label";
+import { viewsExplanation } from "../gallery-views";
+import { readCredit, settle } from "./portfolio-visibility";
 
 type Insights = {
+  /** The first day views were counted. */
+  since: string;
   start: string;
   end: string;
-  daily: { day: string; opens: number }[];
-  opens: number | null;
+  daily: { day: string; views: number }[];
+  views: number;
   entries: {
     id: string;
     name: string;
-    opens: number | null;
+    views: number;
     likes: number;
     reuses: number;
   }[];
   more: boolean;
+  /** Whether any of the author's circuits, on any page, was reused. */
+  reused: boolean;
 };
 const periods = [7, 30, 90];
+const DAY = 86400000;
+// A UTC day as the site writes dates, the same day in every time zone.
+const dayLabel = (day: string) => dateLabel(day + "T12:00:00Z");
 
-function Trend({ data, days }: { data: Insights; days: number }) {
-  const [selected, select] = useState(days - 1);
-  const counts = new Map(data.daily.map((row) => [row.day, row.opens]));
-  const max = Math.max(1, ...counts.values());
+function Trend({ data }: { data: Insights }) {
+  const counts = new Map(data.daily.map((row) => [row.day, row.views]));
+  const days =
+    Math.round((Date.parse(data.end) - Date.parse(data.start)) / DAY) + 1;
   const dates = Array.from({ length: days }, (_, i) =>
-    new Date(Date.parse(data.start) + i * 86400000).toISOString().slice(0, 10),
+    new Date(Date.parse(data.start) + i * DAY).toISOString().slice(0, 10),
   );
+  const latest = dates.findLastIndex((date) => counts.has(date));
+  const [chosen, select] = useState<number>();
+  const selected = chosen ?? Math.max(0, latest);
+  const max = Math.max(1, ...counts.values());
   const day = dates[selected] ?? data.end;
   const reading =
-    day + " · " + (counts.get(day)?.toLocaleString() ?? "No record");
+    dayLabel(day) + " · " + (counts.get(day) ?? 0).toLocaleString();
   return (
     <>
       <div className="insights-readout">
-        <strong>{data.opens?.toLocaleString() ?? "—"}</strong> recorded opens
+        <strong>{data.views.toLocaleString()}</strong>{" "}
+        {data.views === 1 ? "view" : "views"}
         {data.daily.length > 0 && <output>{reading}</output>}
       </div>
-      {data.daily.length === 0 ? (
-        <p>No opens recorded for this period.</p>
-      ) : (
+      {data.daily.length > 0 && (
         <div className="insights-trend">
           {dates.map((date, index) => {
             const value = counts.get(date);
@@ -56,15 +68,15 @@ function Trend({ data, days }: { data: Insights; days: number }) {
             min={0}
             max={days - 1}
             value={selected}
-            aria-label="Daily Project opens"
+            aria-label="Daily views"
             aria-valuetext={reading}
             onChange={(event) => select(event.currentTarget.valueAsNumber)}
           />
         </div>
       )}
       <div className="insights-bounds">
-        <span>{data.start}</span>
-        <span>{data.end} UTC</span>
+        <span>{dayLabel(data.start)}</span>
+        <span>{dayLabel(data.end)} UTC</span>
       </div>
     </>
   );
@@ -74,33 +86,21 @@ export function PortfolioInsights({ username }: { username: string }) {
   const [days, choose] = useState(30);
   const [offset, go] = useState(0);
   const [data, set] = useState<Insights | null>();
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    set(undefined);
-    void fetch(
-      "/api/gallery/portfolio/" +
-        username +
-        "?insights=" +
-        days +
-        "&offset=" +
-        offset,
-      { signal, cache: "no-store" },
-    )
-      .then(async (response) => {
-        if (!response.ok) throw Error();
-        const value = (await response.json()) as Insights;
-        if (!signal.aborted) set(value);
-      })
-      .catch(() => {
-        if (!signal.aborted) set(null);
-      });
-    return () => controller.abort();
-  }, [username, days, offset]);
+  // A new period or page keeps the old numbers until its answer arrives.
+  useEffect(
+    () =>
+      readCredit<Insights>(
+        "portfolio/" + username + "?insights=" + days + "&offset=" + offset,
+        (value, status) => set(settle(value, status)),
+      ),
+    [username, days, offset],
+  );
+  const counting = data && data.start <= data.end;
+  const reused = data?.reused;
   return (
-    <section className="portfolio-insights" aria-label="Project opens">
+    <section className="portfolio-insights" aria-label="Views">
       <header>
-        <h2>Project opens</h2>
+        <h2>Views</h2>
         <select
           aria-label="Time period"
           value={days}
@@ -122,20 +122,27 @@ export function PortfolioInsights({ username }: { username: string }) {
         </p>
       ) : (
         <>
-          <Trend data={data} days={days} />
-          <p>{opensExplanation} Gaps and dashes mean no recorded data.</p>
+          {counting ? (
+            <Trend key={data.start + days} data={data} />
+          ) : (
+            <p>Views are counted from {dayLabel(data.since)}.</p>
+          )}
+          <p>
+            {viewsExplanation}
+            {counting && " Counted from " + dayLabel(data.since) + "."}
+          </p>
           {data.entries.length ? (
             <table>
               <caption>
-                Opens cover the selected period. Likes and public reuses are
-                cumulative.
+                Views cover the selected period. Likes
+                {reused ? " and public reuses are" : " are"} totals.
               </caption>
               <thead>
                 <tr>
                   <th scope="col">Circuit</th>
-                  <th scope="col">Opens</th>
+                  <th scope="col">Views</th>
                   <th scope="col">Likes</th>
-                  <th scope="col">Reuses</th>
+                  {reused && <th scope="col">Reuses</th>}
                 </tr>
               </thead>
               <tbody>
@@ -144,9 +151,9 @@ export function PortfolioInsights({ username }: { username: string }) {
                     <th scope="row">
                       <a href={"/g/" + row.id}>{row.name}</a>
                     </th>
-                    <td>{row.opens?.toLocaleString() ?? "—"}</td>
+                    <td>{row.views.toLocaleString()}</td>
                     <td>{row.likes.toLocaleString()}</td>
-                    <td>{row.reuses.toLocaleString()}</td>
+                    {reused && <td>{row.reuses.toLocaleString()}</td>}
                   </tr>
                 ))}
               </tbody>

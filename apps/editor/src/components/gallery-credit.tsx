@@ -2,27 +2,23 @@ import { useState, useEffect, useRef } from "react";
 import "./gallery-credit.css";
 import { PublicAuthor } from "./public-author";
 import { useProfileEpoch, creditBatches } from "./portfolio-visibility";
+import { viewsExplanation, viewsLabel } from "../gallery-views";
 
 type Author = { author: string; username?: string };
-type Credit = Author & { id: string; fixers: Author[]; opens?: number | null };
+type Credit = Author & { id: string; fixers: Author[] };
 
-export const opensExplanation =
-  "Project reads include repeats and some automated traffic. Owner reads, bulk downloads and card impressions are excluded.";
-
-export function Opens({ count }: { count: number | null | undefined }) {
+/** A circuit's views (#3095), from its card; none yet shows nothing. */
+export function Views({ count }: { count: number | undefined }) {
   const note = useRef<HTMLSpanElement>(null);
-  if (count === undefined) return null;
-  const label =
-    (count === null
-      ? "No recorded Project opens"
-      : count.toLocaleString() + " Project opens") + " · Last 30 days (UTC)";
+  if (!count) return null;
+  const label = viewsLabel(count);
   return (
     <>
       <button
         type="button"
-        className="credit-reuse credit-opens"
-        aria-label={label + ". " + opensExplanation}
-        title={label + ". " + opensExplanation}
+        className="credit-reuse credit-views"
+        aria-label={label + ". " + viewsExplanation}
+        title={label + ". " + viewsExplanation}
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -41,11 +37,11 @@ export function Opens({ count }: { count: number | null | undefined }) {
           <path d="M1 8Q8-2 15 8Q8 18 1 8Z" />
           <circle cx="8" cy="8" r="2.3" />
         </svg>
-        {count?.toLocaleString() ?? "—"}
+        {count.toLocaleString()}
       </button>
       <span
         ref={note}
-        className="opens-note"
+        className="views-note"
         popover="auto"
         onClick={(e) => {
           e.preventDefault();
@@ -53,7 +49,7 @@ export function Opens({ count }: { count: number | null | undefined }) {
         }}
       >
         <strong>{label}</strong>
-        {opensExplanation}
+        {viewsExplanation}
       </span>
     </>
   );
@@ -76,12 +72,12 @@ async function flush() {
   }
 }
 
-// Batch tiles mounted together, without delaying the first wall paint.
+// Batch tiles mounted together, without delaying the first wall paint. A
+// profile change reads again but keeps the credit shown until it answers.
 export function useByline(id: string) {
   const epoch = useProfileEpoch();
   const [credit, set] = useState<Credit>();
   useEffect(() => {
-    set(undefined);
     if (!pending.size) queueMicrotask(() => void flush());
     const listeners = pending.get(id) ?? new Set();
     pending.set(id, listeners);
