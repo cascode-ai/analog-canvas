@@ -4,7 +4,12 @@ import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { createRequire } from "node:module";
 import { _electron as electron, expect } from "@playwright/test";
-import { parseProject, serializeProject } from "@icm/project-protocol";
+import { createEmptyProject } from "@icm/model";
+import {
+  CURRENT_PROJECT_FILE_VERSION,
+  parseProject,
+  serializeProject,
+} from "@icm/project-protocol";
 import { acceptProjectLibrary } from "./accept-project-library.mjs";
 import { acceptAmplifier } from "./accept-amplifier.mjs";
 import {
@@ -743,6 +748,38 @@ try {
     join(output, "os-open-data"),
   );
   await closePreview();
+  // Exercise the actual packaged reader against the current Web writer.
+  // Opening the bundled example alone only exercises its older file schema.
+  const ota = await readFile(
+    join(
+      root,
+      "apps/editor/src/examples/five-transistor-ota-sky130.icproj.json",
+    ),
+    "utf8",
+  );
+  const webOta = serializeProject(parseProject(ota));
+  const empty = serializeProject(createEmptyProject("empty", "Empty"));
+  for (const [name, input, expected] of [
+    ["original-ota", ota, webOta],
+    ["web-ota", webOta, webOta],
+    ["web-empty", empty, empty],
+  ]) {
+    const file = join(output, name + ".icproj.json");
+    await writeFile(file, input);
+    const page = await launch(name, { args: ["--open-project", file] });
+    await expect(page.getByTestId("native-file-location")).toHaveAttribute(
+      "title",
+      file,
+    );
+    const exported = join(output, name + "-export.icproj.json");
+    const reopened = await exportProject(page, exported);
+    assert.equal(
+      JSON.parse(await readFile(exported, "utf8")).schemaVersion,
+      CURRENT_PROJECT_FILE_VERSION,
+    );
+    assert.equal(serializeProject(reopened), expected);
+    await closePreview();
+  }
   const embedded = await launch("embedded");
   const legacyPath = join(root, "netlists/native-ota/source.icproj.json");
   const legacy = parseProject(await readFile(legacyPath, "utf8"));
@@ -830,6 +867,7 @@ try {
           "os-file-open-cold-and-real-second-instance",
           "preview-profile-migration-and-file-rebinding",
           "legacy-embedded-components-roundtrip",
+          "original-ota-and-current-web-ota-and-empty-roundtrip",
         ],
         output,
       },

@@ -98,6 +98,14 @@ describe("portable Project files", () => {
       migrated: false,
       topDocumentRevision: 0,
     });
+    if (outcome.status !== "opened")
+      throw new Error("Expected a valid Project");
+    const controller = new EditorDocumentController(outcome.project);
+    expect(controller.project).toBe(outcome.project);
+    expect(Object.isFrozen(outcome.project.documents[0])).toBe(true);
+    const changed = structuredClone(outcome.project);
+    changed.topDocumentId = "missing";
+    expect(() => new EditorDocumentController(changed)).toThrow();
   });
 
   it("rejects unreadable, invalid, and unsupported-symbol imports", async () => {

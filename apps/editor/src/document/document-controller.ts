@@ -444,6 +444,7 @@ export class EditorDocumentController {
   transact(
     edits: readonly SchematicEdit[],
     evidence?: EditorContactEvidence,
+    resultOwnership: "canvas" | "detached" = "detached",
   ): EditTransactionResult {
     // GUI undo follows the working copy's timeline, regardless of the viewed Cell.
     const edit = edits.length === 1 ? edits[0] : undefined;
@@ -457,10 +458,11 @@ export class EditorDocumentController {
       this.projectValue.documents.find(
         (item) => item.id === entry?.documentId,
       ) ?? this.document;
-    return this.dispatchTransaction(
-      this.canvasRequest(document, edits),
-      evidence,
-    );
+    const request = this.canvasRequest(document, edits);
+    // Like prepared Wire edits, Canvas can consume the immutable receipt directly.
+    return resultOwnership === "canvas"
+      ? this.applyTransaction(request, evidence)
+      : this.dispatchTransaction(request, evidence);
   }
 
   private canvasRequest(
@@ -927,7 +929,7 @@ export function useDocumentController(
     ) => {
       const result = prepared
         ? controller.commitPreparedCanvasTransaction(edits, prepared)
-        : controller.transact(edits, evidence);
+        : controller.transact(edits, evidence, "canvas");
       if (result.ok && result.applied) {
         synchronize();
         if (controllerRef.current === controller)
