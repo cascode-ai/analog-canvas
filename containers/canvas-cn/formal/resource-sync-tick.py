@@ -537,47 +537,47 @@ def run(args, previous):
             turn = list(active)
             busy = []
             groups = 0
-            while (turn or slow) and time.monotonic() < deadline:
+            running = {}
+            interrupted = None
+            while turn or slow or running:
                 if slow and (transfer.done() or not turn or pressure.is_set()):
-                    # Reopen the lane only after its writer has returned. A second
-                    # transport failure still isolates the store for this pass.
                     if not transfer.result():
-                        budget_exhausted = True
-                        break
-                    if units[slow]['status'] in ('caught-up', 'sent'):
+                        interrupted = slow
+                    elif units[slow]['status'] in ('caught-up', 'sent'):
                         active.extend(siblings)
-                        # Preserve waiting stores' priority, even in single-lane mode.
                         turn.extend(siblings)
                     slow = None
                     available = MAX_BATCH_WORKERS
-                    if not turn or time.monotonic() >= deadline:
-                        break
-                group = []
-                names = set()
+
+                # Refill free lanes without waiting for an unrelated store's timeout.
+                # Drain existing work before switching to foreground single-lane mode.
                 lanes = 1 if pressure.is_set() else available
-                # One spare lane every other group for a lone backlog. Always dispatch the
-                # oldest waiting store first, even under foreground pressure.
-                if lanes > 1 and groups % 2 == 1 and len(busy) == 1:
-                    extra = busy.pop(0)
-                    if store_of(extra) != store_of(turn[0]):
-                        turn.insert(1, extra)
-                    else:
-                        busy.append(extra)
-                groups += 1
-                for candidate in list(turn):
-                    name = store_of(candidate)
-                    if name not in names:
-                        names.add(name)
-                        group.append(candidate)
-                        turn.remove(candidate)
-                        if len(group) == lanes:
-                            break
-                visited.update(group)
-                outcomes = [attempt(group[0])] if len(group) == 1 else list(pool.map(attempt, group))
-                interrupted = None
-                for member, finished_attempt in zip(group, outcomes):
+                names = {store_of(u) for u in running}
+                if (turn and not interrupted and time.monotonic() < deadline
+                        and len(running) < lanes):
+                    if lanes - len(running) > 1 and groups % 2 == 1 and len(busy) == 1:
+                        extra = busy[0]
+                        if store_of(extra) not in names and store_of(extra) != store_of(turn[0]):
+                            turn.insert(1, busy.pop())
+                    groups += 1
+                    for candidate in list(turn):
+                        name = store_of(candidate)
+                        if name not in names:
+                            names.add(name)
+                            turn.remove(candidate)
+                            visited.add(candidate)
+                            running[candidate] = pool.submit(attempt, candidate)
+                            if len(running) == lanes:
+                                break
+                if not running:
+                    break
+                concurrent.futures.wait(running.values(), return_when=concurrent.futures.FIRST_COMPLETED)
+                for member, future in list(running.items()):
+                    if not future.done():
+                        continue
+                    del running[member]
                     next_unit = order[(order.index(member) + 1) % len(order)]
-                    if not finished_attempt:
+                    if not future.result():
                         interrupted = interrupted or member
                         continue
                     attempts += 1
@@ -591,13 +591,10 @@ def run(args, previous):
                         active.remove(member)
                     elif not pressure.is_set():
                         busy.append(member)
-                if interrupted:
-                    budget_exhausted = True
-                    # Retry a partial turn with a full budget. If the first
-                    # lane already had the whole tick, allow its peers a turn.
-                    if attempts:
-                        next_unit = interrupted
-                    break
+            if interrupted:
+                budget_exhausted = True
+                if attempts:
+                    next_unit = interrupted
             if budget_exhausted:
                 break
         if slow and not transfer.result():
