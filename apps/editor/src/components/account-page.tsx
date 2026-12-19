@@ -7,7 +7,7 @@ import {
   accountInitial,
   cacheSessionUser,
   deleteAccount,
-  loadAccountState,
+  type AccountState,
   renameAccount,
   signOut,
   type AccountDeletionProgress,
@@ -607,7 +607,7 @@ type AccountPageState =
     };
 
 /** `/account`: the signed-in account's own page. */
-export function AccountPage() {
+export function AccountPage({ initial }: { initial: Promise<AccountState> }) {
   usePageTitle("Account");
   const [state, setState] = useState<AccountPageState>({ status: "loading" });
   const [signOutFailed, setSignOutFailed] = useState(false);
@@ -620,32 +620,30 @@ export function AccountPage() {
   const attempted = useRef<{ requestId: string; userId: string } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    void loadAccountState(fetch, true).then(
-      ({ user, providers, providerDiscoveryFailed }) => {
-        const deletionUnavailableReason = providerDiscoveryFailed
-          ? "Account deletion is temporarily unavailable. Reload to try again."
-          : providers.central === true && providers.accountDeletion !== true
-            ? "Account deletion is unavailable in the domestic trial."
-            : undefined;
-        if (!cancelled)
-          setState(
-            user
-              ? {
-                  status: "ready",
-                  user,
-                  coordinatedDeletion: providers.accountDeletion === true,
-                  ...(deletionUnavailableReason
-                    ? { deletionUnavailableReason }
-                    : {}),
-                }
-              : { status: "signed-out" },
-          );
-      },
-    );
+    void initial.then(({ user, providers, providerDiscoveryFailed }) => {
+      const deletionUnavailableReason = providerDiscoveryFailed
+        ? "Account deletion is temporarily unavailable. Reload to try again."
+        : providers.central === true && providers.accountDeletion !== true
+          ? "Account deletion is unavailable in the domestic trial."
+          : undefined;
+      if (!cancelled)
+        setState(
+          user
+            ? {
+                status: "ready",
+                user,
+                coordinatedDeletion: providers.accountDeletion === true,
+                ...(deletionUnavailableReason
+                  ? { deletionUnavailableReason }
+                  : {}),
+              }
+            : { status: "signed-out" },
+        );
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initial]);
   useEffect(() => {
     if (!receipt) return;
     setPollPaused(false);
@@ -689,7 +687,11 @@ export function AccountPage() {
 
   return (
     <main className="review-shell account-shell" data-testid="account-page">
-      <GalleryChrome subtitle="Account" editorHref="/editor?resume=1" />
+      <GalleryChrome
+        account={initial}
+        subtitle="Account"
+        editorHref="/editor?resume=1"
+      />
       <div className="page-body account-page-body">
         {signOutFailed ? (
           <p className="gallery-status" role="alert">

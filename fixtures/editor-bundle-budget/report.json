@@ -6,8 +6,9 @@
       "budget": {
         "files": 96,
         "rawKib": 4451,
-        "gzipKib": 1252,
-        "brotliKib": 1053
+        "gzipKib": 1255,
+        "brotliKib": 1055,
+        "rationale": "L7-001 through L7-005 add the duplicate-return worker and request orchestration to the editor entry. The measured candidate is 1253.1 KiB gzip and 1053.4 KiB brotli, so this small ceiling increase records the intentional UI state and scheduling payload."
       },
       "measured": {
         "files": 87,
@@ -19,9 +20,10 @@
     "gallery": {
       "budget": {
         "files": 31,
-        "rawKib": 451,
+        "rawKib": 453,
         "gzipKib": 147,
-        "brotliKib": 129
+        "brotliKib": 129,
+        "rationale": "The L7 request scheduling changes add a 0.1 KiB raw increase to the Gallery eager payload. The measured candidate is 451.1 KiB, so the ceiling records the intentional small increase."
       },
       "measured": {
         "files": 28,

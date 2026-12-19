@@ -1,11 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { dateTimeLabel } from "../date-label";
-import type { MyCircuitDuplicateReport } from "../my-circuit-duplicates";
+import { ACCOUNT_CHANGED_EVENT, readSignedInAccount } from "./account";
+import type {
+  DuplicateReturn,
+  MyCircuitDuplicateReport,
+} from "../my-circuit-duplicates";
 import {
   myCircuitHref,
   myCircuitPreviewUrl,
   myCircuitSourceLabel,
 } from "../my-circuit-links";
+
+function remember(resume?: DuplicateReturn) {
+  try {
+    history.replaceState({ ...history.state, duplicateReturn: resume }, "");
+  } catch {
+    // A full or inaccessible history must not block a new scan or navigation.
+  }
+}
 
 export function MyDuplicateCheck({
   createWorker,
@@ -25,36 +37,114 @@ export function MyDuplicateCheck({
     setRunning(false);
   };
 
-  useEffect(() => () => stop(), []);
+  const start = useCallback(
+    (resume?: DuplicateReturn) => {
+      if (!resume) remember();
+      stop();
+      setReport(null);
+      setFailure(null);
+      setOpen(true);
+      try {
+        const next =
+          createWorker?.() ??
+          new Worker(
+            new URL("../gallery-duplicates.worker.ts", import.meta.url),
+            { type: "module" },
+          );
+        worker.current = next;
+        setRunning(true);
+        next.onmessage = (
+          event: MessageEvent<MyCircuitDuplicateReport | { failure: string }>,
+        ) => {
+          if (worker.current !== next) return;
+          if ("failure" in event.data) {
+            stop();
+            remember();
+            setFailure(event.data.failure);
+            return;
+          }
+          if (event.data.resume && event.data.resume.expires <= Date.now()) {
+            stop();
+            remember();
+            setFailure("Check your circuits again.");
+            return;
+          }
+          setReport(event.data);
+          if (event.data.complete || event.data.error) stop();
+        };
+        next.onerror = () => {
+          stop();
+          setFailure("Could not run the duplicate check. Try again.");
+        };
+        next.postMessage({ type: "my-duplicates", resume });
+      } catch {
+        setFailure("Could not start the duplicate check. Try again.");
+      }
+    },
+    [createWorker],
+  );
 
-  const start = () => {
-    stop();
-    setReport(null);
-    setFailure(null);
-    setOpen(true);
-    try {
-      const next =
-        createWorker?.() ??
-        new Worker(
-          new URL("../gallery-duplicates.worker.ts", import.meta.url),
-          { type: "module" },
-        );
-      worker.current = next;
-      setRunning(true);
-      next.onmessage = (event: MessageEvent<MyCircuitDuplicateReport>) => {
-        if (worker.current !== next) return;
-        setReport(event.data);
-        if (event.data.complete || event.data.error) stop();
-      };
-      next.onerror = () => {
-        stop();
-        setFailure("Could not run the duplicate check. Try again.");
-      };
-      next.postMessage({ type: "my-duplicates" });
-    } catch {
-      setFailure("Could not start the duplicate check. Try again.");
+  useEffect(() => {
+    function clear() {
+      stop();
+      setReport(null);
+      setFailure(null);
     }
-  };
+    function changed() {
+      clear();
+      remember();
+    }
+    function restore() {
+      const saved = history.state?.duplicateReturn as
+        DuplicateReturn | undefined;
+      if (!saved) return;
+      if (saved.expires > Date.now()) start(saved);
+      else changed();
+    }
+    function returned(event: PageTransitionEvent) {
+      if (event.persisted) restore();
+    }
+    restore();
+    window.addEventListener("pagehide", clear);
+    window.addEventListener("pageshow", returned);
+    window.addEventListener(ACCOUNT_CHANGED_EVENT, changed);
+    return () => {
+      stop();
+      window.removeEventListener("pagehide", clear);
+      window.removeEventListener("pageshow", returned);
+      window.removeEventListener(ACCOUNT_CHANGED_EVENT, changed);
+    };
+  }, [start]);
+
+  const resume = report?.resume;
+  useEffect(() => {
+    if (!resume) return;
+    remember(resume);
+    if (resume.focus) {
+      const link = Array.from(
+        document.querySelectorAll<HTMLAnchorElement>("[data-duplicate-key]"),
+      ).find((a) => a.dataset.duplicateKey === resume.focus);
+      link?.focus();
+    }
+    let active = true;
+    function expire() {
+      if (!active) return;
+      remember();
+      setReport(null);
+      setFailure("Check your circuits again.");
+    }
+    const timer = window.setTimeout(expire, resume.expires - Date.now());
+    const verify = () =>
+      void readSignedInAccount().then((id) => {
+        if (id !== resume.account) expire();
+      });
+    window.addEventListener("focus", verify);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", verify);
+    };
+  }, [resume]);
 
   const duplicates =
     report?.groups.reduce((sum, group) => sum + group.length - 1, 0) ?? 0;
@@ -71,7 +161,7 @@ export function MyDuplicateCheck({
         <button
           type="button"
           className="gallery-tag-option"
-          onClick={start}
+          onClick={() => start()}
           disabled={running}
           data-testid="my-check-duplicates"
         >
@@ -96,9 +186,13 @@ export function MyDuplicateCheck({
         <span role="status" data-testid="my-duplicates-status">
           {running
             ? `Checking your circuits… ${report?.scanned ?? 0}${report?.total != null ? `/${report.total}` : ""}`
-            : report
-              ? `${report.complete ? "Scan finished" : "Partial scan"}: ${report.scanned} of your circuits checked · ${duplicates} extra ${duplicates === 1 ? "copy" : "copies"} in ${report.groups.length} ${report.groups.length === 1 ? "group" : "groups"} · ${report.uncheckable.length} unable to compare`
-              : null}
+            : report?.restored
+              ? report.restored === "changed"
+                ? "Your circuits changed. Showing remaining matches from your previous scan."
+                : "Previous scan results."
+              : report
+                ? `${report.complete ? "Scan finished" : "Partial scan"}: ${report.scanned} of your circuits checked · ${duplicates} extra ${duplicates === 1 ? "copy" : "copies"} in ${report.groups.length} ${report.groups.length === 1 ? "group" : "groups"} · ${report.uncheckable.length} unable to compare`
+                : null}
         </span>
       </div>
       {failure || report?.error ? (
@@ -112,7 +206,9 @@ export function MyDuplicateCheck({
           data-testid="my-duplicates-results"
         >
           <p>
-            {report.groups.length > 0 ? (
+            {report.restored ? (
+              "These circuits matched at the time of the scan. Check again to include new or changed circuits."
+            ) : report.groups.length > 0 ? (
               <>
                 {grouped} of your circuits share an identical netlist (
                 {duplicates} extra {duplicates === 1 ? "copy" : "copies"}). Open
@@ -132,7 +228,9 @@ export function MyDuplicateCheck({
               className="gallery-duplicate-group"
             >
               <summary>
-                {group.length} matching circuits — {group[0]?.name}
+                {group.length}{" "}
+                {report.restored ? "previous matches" : "matching circuits"} —{" "}
+                {group[0]?.name}
               </summary>
               <div className="gallery-duplicate-circuits">
                 {group.map((item) => (
@@ -141,7 +239,13 @@ export function MyDuplicateCheck({
                     className="gallery-duplicate-circuit"
                     data-testid={`my-duplicate-item-${item.kind}-${item.id}`}
                   >
-                    <a href={myCircuitHref(item)}>
+                    <a
+                      href={myCircuitHref(item)}
+                      data-duplicate-key={item.key}
+                      onClick={() => {
+                        if (resume) remember({ ...resume, focus: item.key });
+                      }}
+                    >
                       <img
                         src={myCircuitPreviewUrl(item)}
                         alt={`Preview of ${item.name}`}

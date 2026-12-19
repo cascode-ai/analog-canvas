@@ -1699,6 +1699,14 @@ test("the account opens on its own profile, which manages its submissions there 
   await signIn(page, sessionUser());
   await mockPreviews(page);
   const handle = "maker-1a2b3c4d";
+  const sessions: (string | undefined)[] = [];
+  let providers = 0;
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/auth/me")
+      sessions.push(request.headers()["x-canvas-account"]);
+    if (path === "/api/auth/providers") providers++;
+  });
   await page.route("**/api/auth/portfolio", (route) =>
     route.fulfill({ json: { username: handle, visible: true, version: 0 } }),
   );
@@ -1721,6 +1729,8 @@ test("the account opens on its own profile, which manages its submissions there 
   await page.goto("/account?tab=circuits");
   const panel = page.getByTestId("account-panel-profile");
   await expect(panel.getByRole("heading", { name: "Ada" })).toBeVisible();
+  expect(sessions).toEqual(["refresh"]);
+  expect(providers).toBe(1);
   // No contributions: no such section, and no zero counts.
   await expect(
     panel
