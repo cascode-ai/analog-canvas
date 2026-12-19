@@ -2,6 +2,7 @@ import { useId, type MouseEventHandler } from "react";
 import { BugReportLink } from "./bug-report-link";
 import { latestChangeLabel, useWhatsNewUnread } from "./whats-new";
 import {
+  SITE_BOARDS_PATH,
   SITE_CHANGE_LOG_PATH,
   SITE_PLUGINS_PATH,
   SITE_REPOSITORY_URL,
@@ -64,7 +65,7 @@ export function ProductNavigation({
         {[
           ["/new", "Quick tour"],
           [SITE_PLUGINS_PATH, "Plugins"],
-          ["/film", "Watch the film"],
+          [SITE_BOARDS_PATH, "Boards"],
         ].map(([href, label]) => (
           <a key={href} href={href} target={target} rel="noreferrer">
             {label}

@@ -10,6 +10,9 @@ export const SITE_CHANGE_LOG_PATH = "/changelog";
 /** The plugins that run outside Canvas (features/plugins). */
 export const SITE_PLUGINS_PATH = "/plugins";
 
+/** The curated selection board (/boards). */
+export const SITE_BOARDS_PATH = "/boards";
+
 /** The privacy and cookie notice. */
 export const SITE_PRIVACY_PATH = "/privacy";
 
