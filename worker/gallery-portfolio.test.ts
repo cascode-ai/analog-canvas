@@ -397,6 +397,18 @@ it("ranks visible contributors across pages with handle ties and a separate seat
   expect(await read("offset=1&limit=1")).toMatchObject({
     rows: [{ rank: 2, username: "zeta" }],
   });
+  // Pagination is a partition of one deterministic eligible set. Repeating
+  // a page or crossing its boundary must not duplicate a credited account.
+  const pageOne = (await read("limit=25")).rows as { username: string }[];
+  const pageTwo = (await read("offset=25&limit=25")).rows as {
+    username: string;
+  }[];
+  expect(pageOne).toHaveLength(25);
+  expect(pageTwo).toHaveLength(5);
+  expect(new Set([...pageOne, ...pageTwo].map((row) => row.username)).size).toBe(
+    30,
+  );
+  expect((await read("limit=25")).rows).toEqual(pageOne);
   expect((await read("sort=reviews")).rows[0]).toMatchObject({
     rank: 1,
     username: "reviewer00",
