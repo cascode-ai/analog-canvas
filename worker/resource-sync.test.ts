@@ -20,6 +20,7 @@ import {
 import { routeComponentLibraryRequest } from "./component-library";
 import canvas, { ComponentLibraryDO, GalleryDO } from "./index";
 import { routeGalleryRequest } from "./gallery";
+import { AI_SEATS } from "./auth";
 import {
   galleryCardEvidenceDigest,
   galleryCardModel,
@@ -3325,4 +3326,113 @@ it("rejects late replays and rollback after editing an inherited repair", async 
   expect((await send("apply", proposal.revision)).status).toBe(409);
   expect((await send("rollback", record.revision)).status).toBe(409);
   expect((await send("rollback", (await plan()).revision)).status).toBe(409);
+});
+
+it("credits a reviewed AI seat's legacy work and refuses possible take-overs", async () => {
+  const site = await region("overseas");
+  const [seat, other] = AI_SEATS;
+  const id = await publish(site, "Seat work");
+  const sql = site.sql();
+  const path = "/api/gallery/maintenance/creator-credit";
+  const plan = async () =>
+    (
+      await (await site.call(path, "GET", undefined, undefined, true)).json()
+    ).rows.find((item: { id: string }) => item.id === id);
+  const send = (action: string, revision: number) =>
+    site.call(path, "POST", { action, id, revision }, undefined, true);
+  const byline = async () =>
+    (await (await site.call("/api/gallery/bylines?ids=" + id)).json()).cards[0];
+  const aiDirectory = async () =>
+    (await (await site.call("/api/gallery/contributors?group=ai")).json()).rows;
+  sql.exec(
+    "UPDATE gallery_entries SET open_circuit=NULL,owner_user_id=?,author=?,ai_generated=1 WHERE id=?",
+    seat!.userId,
+    seat!.displayName,
+    id,
+  );
+  expect((await plan()).evidence).toBe("seat");
+  expect((await byline()).username).toBeUndefined();
+  expect(await aiDirectory()).toEqual([]);
+
+  // Each sign of another seat leaves the work unresolved.
+  const unresolvedAfter = async (
+    change: string,
+    undo: string,
+    ...args: unknown[]
+  ) => {
+    sql.exec(change, ...args);
+    expect((await plan()).evidence).toBe("unresolved");
+    sql.exec(undo, id);
+    expect((await plan()).evidence).toBe("seat");
+  };
+  await unresolvedAfter(
+    "UPDATE gallery_entries SET ai_generated=0 WHERE id=?",
+    "UPDATE gallery_entries SET ai_generated=1 WHERE id=?",
+    id,
+  );
+  await unresolvedAfter(
+    "UPDATE gallery_entries SET author='Someone else' WHERE id=?",
+    `UPDATE gallery_entries SET author='${seat!.displayName}' WHERE id=?`,
+    id,
+  );
+  await unresolvedAfter(
+    `INSERT INTO gallery_entry_versions(id,entry_id,version_no,name,author,description,tags,schema_version,project_text,svg_text,created_at)
+     VALUES('v-other',?,1,'Seat work',?,'','',1,'','','2026-10-01T00:00:00Z')`,
+    "DELETE FROM gallery_entry_versions WHERE entry_id=?",
+    id,
+    other!.displayName,
+  );
+  await unresolvedAfter(
+    `INSERT INTO entry_fixes(id,entry_id,from_revision,to_revision,editor_id,editor_name,devices,wires,labels,created_at)
+     VALUES('f-other',?,'a','b',?,?,0,0,0,'2026-10-01T00:00:00Z')`,
+    "DELETE FROM entry_fixes WHERE entry_id=?",
+    id,
+    other!.userId,
+    other!.displayName,
+  );
+  await unresolvedAfter(
+    "UPDATE gallery_entries SET open_circuit=? WHERE id=?",
+    "UPDATE gallery_entries SET open_circuit=NULL WHERE id=?",
+    JSON.stringify({
+      original: seat!.displayName,
+      current: null,
+      history: [{ target: "update", publisher: other!.userId }],
+    }),
+    id,
+  );
+
+  const applied = await send("apply", (await plan()).revision);
+  expect(applied.status).toBe(200);
+  const record = await applied.json();
+  expect(await plan()).toEqual({
+    id,
+    evidence: "recorded",
+    revision: record.revision,
+  });
+  const link = (await byline()).username;
+  expect(link).toBeTruthy();
+  expect(await aiDirectory()).toMatchObject([
+    { username: link, displayName: seat!.displayName, circuits: 1 },
+  ]);
+  expect(
+    (
+      await (await site.call("/api/gallery/contributors?group=people")).json()
+    ).rows.some((row: { username: string }) => row.username === link),
+  ).toBe(false);
+
+  expect((await send("rollback", record.revision)).status).toBe(200);
+  expect((await byline()).username).toBeUndefined();
+  const again = await send("apply", (await plan()).revision);
+  expect(again.status).toBe(200);
+  expect((await byline()).username).toBe(link);
+
+  // A later take-over moves ownership away from the recorded seat.
+  sql.exec(
+    "UPDATE gallery_entries SET owner_user_id=?,author=? WHERE id=?",
+    other!.userId,
+    other!.displayName,
+    id,
+  );
+  expect((await byline()).username).toBeUndefined();
+  expect(await aiDirectory()).toEqual([]);
 });

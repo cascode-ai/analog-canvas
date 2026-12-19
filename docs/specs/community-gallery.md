@@ -823,9 +823,11 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   author account privately at creation, independently of the signer. Before
   the first update of an older creation grant, retain its original owner.
   On AI transfers use this account or an unambiguous original seat grant.
-  For older human submissions, preserve the origin's evidenced account in
-  private `legacyCredit` on the publication ledger. Until reviewed, only the
-  region with the recorded human provider and owner can resolve these works.
+  For older human and seat submissions, preserve the origin's evidenced
+  account in private `legacyCredit` on the publication ledger. Until reviewed,
+  only the region with the recorded human provider and owner can resolve human
+  works, and no region resolves seat works. A recorded credit lapses when
+  ownership moves.
   Leave unresolved bylines as text. Never join by name. **Reuses** counts public direct pairs
   from these works to works attributed to other contributors. Exclude private
   copies, imports without confirmation, views, downloads, indirect descendants
@@ -843,8 +845,11 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 - Owner session or Owner token `GET /api/gallery/maintenance/creator-credit`
   pages this origin's public Community entries by ID (30 per page, pass
   `next` as `after`). Review IDs, evidence and local revisions privately.
-  Only a human provider with a non-seat owner and no conflicting evidence
-  qualifies. For an inherited work also require the same public parent owner.
+  Qualify a human provider with a non-seat owner (`human`), or a seat owner
+  whose AI-marked work, byline and kept versions all carry that seat's current
+  or former name, with no other seat's fix or grant (`seat`). Anything else,
+  or conflicting evidence, is `unresolved`. For an inherited work also require
+  the same public parent owner.
   Creation grants and recorded credits are excluded.
 - After both readers deploy, verified backups and coordinator review, an Owner
   session may POST same-origin `{id,revision,action:"apply"|"rollback"}` to
