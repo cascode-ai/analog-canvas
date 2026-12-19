@@ -818,6 +818,10 @@ describe("an ended session's downloads", () => {
     let failDeletes = false;
     const storage = {
       ...f.storage,
+      list: async ({ limit }: { limit: number }) =>
+        new Map([...f.values].slice(0, limit)),
+      delete: async (keys: string[]) =>
+        keys.filter((key) => f.values.delete(key)).length,
       setAlarm: async (time: number) => {
         alarm = time;
       },
@@ -866,6 +870,39 @@ describe("an ended session's downloads", () => {
       },
     };
   }
+
+  it("resumes interrupted cleanup even after an alarm without a bucket", async () => {
+    const s = await session();
+    const state = s.values.get(SESSION_STATE_KEY) as { expiresAt: number };
+    s.values.set(SESSION_STATE_KEY, { ...state, expiresAt: Date.now() - 1 });
+    const other = "agent-transfers/other/a";
+    s.objects.set(other, {
+      bytes: new Uint8Array(),
+      contentType: "text/plain",
+    });
+    const started = Promise.withResolvers<void>();
+    const interrupted = new AgentSessionDO(
+      { storage: s.storage },
+      {
+        SIMULATION_ARTIFACTS: {
+          ...s.bucket,
+          delete: async (keys) => {
+            s.objects.delete(Array.isArray(keys) ? keys[0]! : keys);
+            started.resolve();
+            await new Promise(() => {});
+          },
+        },
+      },
+    );
+    void interrupted.alarm();
+    await started.promise;
+    expect(s.objects.size).toBe(2);
+    await new AgentSessionDO({ storage: s.storage }, {}).alarm();
+    await s.open().alarm();
+    await s.open().alarm();
+    expect([...s.objects.keys()]).toEqual([other]);
+    expect(s.deletes).toHaveLength(1);
+  });
 
   it("deletes them from R2 in one bulk call", async () => {
     const s = await session();

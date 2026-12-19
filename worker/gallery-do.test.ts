@@ -11,6 +11,67 @@ import {
 } from "./gallery.test-support";
 
 describe("gallery data migrations", () => {
+  it("restores the Store likes exactly in empty and previously populated stores", async () => {
+    const state = sqliteState();
+    const store = new GalleryDO(state);
+    const sql = state.storage.sql;
+    sql.exec(
+      `INSERT INTO gallery_entries
+      (id,name,author,description,created_at,schema_version,status,project_text,svg_text)
+      VALUES ('entry','Circuit','A','','2026-01-01',?,'public',?,'<svg/>')`,
+      CURRENT_PROJECT_FILE_VERSION,
+      projectText("Circuit"),
+    );
+    sql.exec(
+      "INSERT INTO gallery_likes VALUES ('entry','reader','2026-01-02',3)",
+    );
+    const call = async (action: string, body: unknown) =>
+      (
+        await store.fetch(
+          new Request(`https://gallery/${action}`, {
+            method: "POST",
+            body: JSON.stringify(body),
+          }),
+        )
+      ).json();
+    const backup = await pagedStoreBackup((query) =>
+      call("schema-backup", query),
+    );
+    const likes = () =>
+      call("schema-backup", { scope: "store", table: "galleryLikes" });
+    sql.exec("DELETE FROM gallery_likes");
+    sql.exec("DELETE FROM gallery_entries");
+    await call("schema-restore", { backup });
+    expect((await likes()).rows).toEqual(backup.tables.galleryLikes);
+    sql.exec("UPDATE gallery_likes SET hearts=1");
+    sql.exec(
+      "INSERT INTO gallery_likes VALUES ('entry','stale','2026-01-03',1)",
+    );
+    expect(await call("schema-restore", { backup })).toMatchObject({
+      restored: true,
+      records: 2,
+      tables: { galleryLikes: 1 },
+    });
+    expect(
+      (await pagedStoreBackup((query) => call("schema-backup", query))).tables
+        .galleryLikes,
+    ).toEqual(backup.tables.galleryLikes);
+    for (const galleryLikes of [
+      undefined,
+      [{ entry_id: "missing", user_id: "u", liked_at: "1" }],
+    ]) {
+      expect(
+        await call("schema-restore", {
+          backup: { ...backup, tables: { ...backup.tables, galleryLikes } },
+        }),
+      ).toMatchObject({ restored: false });
+      expect((await likes()).rows).toEqual(backup.tables.galleryLikes);
+    }
+    backup.tables.galleryLikes = [];
+    await call("schema-restore", { backup });
+    expect((await likes()).rows).toEqual([]);
+  });
+
   it("backfills intrinsic preview dimensions for existing entries once", () => {
     const state = sqliteState();
     new GalleryDO(state);

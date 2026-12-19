@@ -369,6 +369,31 @@ async function region(
     },
   };
 }
+it("refuses a Store restore when only publication replication is active", async () => {
+  const site = await region("cn");
+  const response = await site.env.GALLERY.getByName("gallery").fetch(
+    "https://gallery/schema-restore",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        backup: {
+          format: "analog-canvas-gallery-schema-backup-v1",
+          tables: {
+            galleryEntries: [],
+            galleryEntryVersions: [],
+            galleryLikes: [],
+            cloudProjects: [],
+          },
+        },
+      }),
+    },
+  );
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({
+    error: "regional-coordination-required",
+  });
+});
+
 it("copies a publication with its identity; only its publishing region can change it", async () => {
   const auth = environment();
   const source = await region("overseas", auth),

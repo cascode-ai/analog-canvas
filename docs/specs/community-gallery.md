@@ -1561,8 +1561,12 @@ ruleVersion, remaining}`) re-answers marks behind `NETLIST_MARK_RULE_VERSION`
   (`clearanceKept`); `legacyLooks` applies only to content saved before
   2026-09-24. Non-public rows are `not-public`.
 - `POST …/testbench-privacy`: see [Testbench privacy](#testbench-privacy).
-- `POST …/schema-restore` (same-origin, emergency): atomically restores the
-  Project-bearing tables from `{backup}` and applies
+- `POST …/schema-restore` (same-origin, emergency) rejects regional Project
+  or publication stores with 409. It atomically replaces the Store tables
+  from `{backup}`, including likes and their heart counts. An explicit empty
+  `galleryLikes` clears likes. A legacy omission requires an empty likes table.
+  Reviews and activity require [separate recovery](../gallery-backup.md).
+  Restore applies
   [Gallery version retention](#version-history) and
   [private save retention](persistence-and-recovery.md#private-save-history).
   The request limit is 100 MB. Use point-in-time recovery for whole-store rollback.
