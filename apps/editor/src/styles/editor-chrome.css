@@ -1428,32 +1428,40 @@
   background: var(--icm-accent);
 }
 
-/* One line, even if long: "Presented by [Z] TokenZhang" never wraps. It
-   takes the room between the menus and the actions and centres in it. */
+/* "Presented by [Z] TokenZhang" takes the room between the menus and the
+   actions, centres in it, and shows what fits on one line: everything, then
+   the mark and name, then the mark (the name is its tooltip). */
 .app-chrome-main > .tokenzhang-credit {
+  container: editor-credit / inline-size;
   flex: 1 1 0;
   justify-content: center;
-  min-width: max-content;
+  min-width: var(--icm-icon);
   max-height: var(--icm-menubar-h);
   line-height: 1.1;
 }
 
+@container editor-credit (max-width: 154px) {
+  .tokenzhang-credit-kicker {
+    display: none;
+  }
+}
+
+@container editor-credit (max-width: 85px) {
+  .tokenzhang-link-label {
+    display: none;
+  }
+}
+
 /* A one-row Editor header carries the current page's bar on its edge. */
-@media (min-width: 886px) {
+@media (min-width: 816px) {
   .app-chrome-main .product-routes > [aria-current]::after {
     bottom: calc((var(--icm-control-h) - var(--icm-menubar-h)) / 2);
   }
 }
 
-/* The one-row header gives up words in this order: the brand's,
-   "Presented by", then Simulate's and Agent's (their icons stay). Report bug
-   keeps its words. Narrower, the header takes two rows (end of this file). */
-@media (min-width: 886px) and (max-width: 1160px) {
-  .app-chrome-main .tokenzhang-credit-kicker {
-    display: none;
-  }
-}
-
+/* Simulate and Agent keep their icons where the credit has shortened;
+   Report bug keeps its words. Narrower, the header takes two rows (end of
+   this file). */
 @media (max-width: 1080px) {
   .app-chrome-actions .app-action:not(.app-action-primary) {
     width: 2.25rem;
@@ -1466,16 +1474,22 @@
   }
 }
 
-/* On a phone's second row, the credit keeps its mark and Report bug its
-   "!". */
-@media (max-width: 600px) {
-  .app-chrome-main .tokenzhang-credit-kicker,
-  .app-chrome-main .tokenzhang-link-label {
+/* A Sign in or switch-back button is wider than the account's initial; in
+   the one-row header's last 35px Report bug keeps only its "!" so the row
+   holds. On a phone it does so for everyone. */
+@media (min-width: 816px) and (max-width: 850px) {
+  .app-chrome-main:has(.account-signin, .account-switch-back)
+    .bug-report-label {
     display: none;
+  }
+
+  .app-chrome-main:has(.account-signin, .account-switch-back) .bug-report-link {
+    width: var(--icm-control-h);
+    padding: 0;
   }
 }
 
-@media (max-width: 470px) {
+@media (max-width: 480px) {
   .app-chrome-main .bug-report-label {
     display: none;
   }
@@ -1894,25 +1908,13 @@
   }
 }
 
-/* Narrower than one row, as in the Gallery: the controls keep the first row
-   and the whole credit takes a centred second one. */
-@media (max-width: 885px) {
-  .app-chrome-main:has(.product-routes) {
-    row-gap: 3px;
-    padding-block: 4px;
-  }
-
-  .app-chrome-main:has(.product-routes) > .tokenzhang-credit {
-    order: 1;
-    flex-basis: 100%;
-  }
-}
-
-/* Narrower still, the menus keep the first row, and the credit (left) and
-   the actions (right) share the second, so nothing stands alone. */
-@media (max-width: 799px) {
+/* Narrower than one row, the menus keep the first row, and the credit
+   (left, as much as fits) and the actions (right) share the second, so
+   nothing stands alone. */
+@media (max-width: 815px) {
   .app-chrome-main:has(.product-routes) {
     row-gap: 4px;
+    padding-block: 4px;
   }
 
   .app-chrome-main:has(.product-routes) > .app-brand {
@@ -1920,11 +1922,27 @@
   }
 
   .app-chrome-main:has(.product-routes) > .tokenzhang-credit {
-    order: 0;
+    justify-content: flex-start;
+  }
+
+  .app-chrome-main:has(.product-routes) .app-chrome-actions {
+    flex: none;
+  }
+}
+
+/* On a phone the credit keeps its mark, and the actions fold under
+   themselves, never under the credit. */
+@media (max-width: 560px) {
+  .app-chrome-main:has(.product-routes) > .tokenzhang-credit {
+    container-type: normal;
     flex: none;
   }
 
-  /* On a phone the actions fold under themselves, never under the credit. */
+  .app-chrome-main .tokenzhang-credit-kicker,
+  .app-chrome-main .tokenzhang-link-label {
+    display: none;
+  }
+
   .app-chrome-main:has(.product-routes) .app-chrome-actions {
     flex: 1 1 0;
     flex-wrap: wrap;

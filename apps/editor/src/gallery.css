@@ -2779,7 +2779,7 @@ div.gallery-contributor-status {
   }
 }
 /* A one-row Gallery header carries the current page's bar on its edge. */
-@media (min-width: 1041px) {
+@media (min-width: 692px) {
   .gallery-chrome .product-routes > [aria-current]::after {
     bottom: calc((var(--icm-control-h) - var(--icm-menubar-h)) / 2);
   }
@@ -2790,11 +2790,18 @@ div.gallery-contributor-status {
     min-height: 32px;
   }
 }
+/* The credit takes the room between the controls and shows what fits
+   there: everything, then the Z mark with short visitor and view counts,
+   then the mark with a chart. The words stay the links' names and
+   tooltips. */
 .gallery-credit-group {
+  container: gallery-credit / inline-size;
   display: flex;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-width: 52px;
   white-space: nowrap;
   flex-wrap: wrap;
 }
@@ -2804,10 +2811,83 @@ div.gallery-contributor-status {
   color: var(--icm-text-muted);
   font-size: var(--icm-font-xs);
 }
-/* Narrower than one row, the controls keep the first row and the credit
-   takes a centred second one. The controls give up words as the window
-   narrows: Agent's, then Report bug's. */
-@media (max-width: 1040px) {
+.analytics-link :is(.analytics-counts, .analytics-mark) {
+  display: none;
+}
+.analytics-link svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.analytics-counts {
+  align-items: center;
+  gap: 3px;
+}
+.analytics-counts svg:last-of-type {
+  margin-left: 5px;
+}
+@container gallery-credit (max-width: 313px) {
+  .tokenzhang-credit-kicker,
+  .tokenzhang-link-label,
+  .analytics-words {
+    display: none;
+  }
+  .gallery-credit-group > .tokenzhang-credit:has(+ .analytics-link)::after {
+    content: none;
+  }
+  .gallery-analytics-link {
+    margin-left: 2px;
+  }
+  .analytics-link .analytics-counts {
+    display: inline-flex;
+  }
+  .gallery-analytics-link:not(:has(.analytics-counts)) .analytics-mark {
+    display: block;
+  }
+}
+@container gallery-credit (max-width: 121px) {
+  .analytics-link .analytics-counts {
+    display: none;
+  }
+  .analytics-link .analytics-mark {
+    display: block;
+    width: 16px;
+    height: 16px;
+  }
+  .gallery-analytics-link {
+    justify-content: center;
+    width: var(--icm-control-h);
+    height: var(--icm-control-h);
+    border-radius: var(--icm-radius-sm);
+  }
+  .gallery-analytics-link:hover {
+    background: var(--icm-surface-hover);
+    text-decoration: none;
+  }
+}
+/* From half a screen the header's gaps tighten and the Agent keeps its
+   mark; Report bug keeps its words. */
+@media (max-width: 1100px) {
+  .gallery-chrome:has(.product-brand) {
+    gap: var(--icm-space-2);
+    padding-inline: var(--icm-space-2);
+  }
+  .gallery-agent-label {
+    display: none;
+  }
+  .gallery-actions .gallery-agent {
+    width: 2.25rem;
+    padding: 0;
+    justify-content: center;
+  }
+}
+/* Narrower still, the controls keep the first row and the whole credit
+   takes a centred second one. */
+@media (max-width: 691px) {
   .gallery-chrome:has(.product-brand) {
     height: auto;
     flex-wrap: wrap;
@@ -2823,12 +2903,7 @@ div.gallery-contributor-status {
     row-gap: 0;
   }
 }
-@media (max-width: 690px) {
-  .gallery-agent-label {
-    display: none;
-  }
-}
-@media (max-width: 630px) {
+@media (max-width: 650px) {
   .gallery-chrome .bug-report-label {
     display: none;
   }
