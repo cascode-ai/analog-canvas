@@ -17,15 +17,26 @@ function tex(value: string) {
   );
 }
 
+export function drawingAuthors(
+  rights: ReturnType<typeof galleryRights> | undefined,
+) {
+  if (!rights || !("revision" in rights) || !rights.scope.includes("drawing"))
+    return [];
+  const drawing = rights.drawing ?? rights;
+  const authors = [drawing.author, ...(drawing.contributors ?? [])];
+  if (rights.scope.includes("drawing-fix"))
+    authors.push(rights.fix?.author ?? rights.author);
+  return [...new Set(authors.filter(Boolean))];
+}
+
 function formatCitation(
   title: string,
-  credit: string[],
+  authors: string[],
   date: string,
   revisionId: string,
   url: string,
 ) {
   const year = date?.match(/^\d{4}/u)?.[0];
-  const authors = [...new Set(credit.filter(Boolean))];
   const name = title.trim() || "Untitled circuit";
   const note = "Analog Canvas circuit revision " + revisionId;
   return {
@@ -87,16 +98,18 @@ export function readRevision(
       !rights.scope.includes("drawing")
     )
       return;
-    const drawing = rights.drawing ?? rights;
-    const credit = [drawing.author, ...(drawing.contributors ?? [])];
-    if (rights.scope.includes("drawing-fix"))
-      credit.push(rights.fix?.author ?? rights.author);
     const url = origin + "/g/" + entryId + "/r/" + revisionId;
     return Response.json({
       ...key,
       status,
       rights,
-      citation: formatCitation(row.name, credit, rights.date, revisionId, url),
+      citation: formatCitation(
+        row.name,
+        drawingAuthors(rights),
+        rights.date,
+        revisionId,
+        url,
+      ),
       projectText:
         status === "current" && row.public_simulation === 1
           ? withTestbench(row.project_text, row.testbench_text)

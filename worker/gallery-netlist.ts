@@ -1,4 +1,5 @@
 import { createDesignNetlistExport } from "@icm/netlist";
+import type { CircuitProject } from "@icm/model";
 import { parseProject } from "@icm/project-protocol";
 
 /**
@@ -8,7 +9,7 @@ import { parseProject } from "@icm/project-protocol";
  * `diagnostics` carries the export's findings except its info notes, as the
  * netlist read pages report them, so one circuit's read misses nothing.
  */
-export function spiceNetlistOf(projectText: string):
+export function spiceNetlistOf(input: string | CircuitProject):
   | {
       format: "spice";
       text: string;
@@ -17,7 +18,7 @@ export function spiceNetlistOf(projectText: string):
     }
   | { format: "spice"; blocked: string[] } {
   try {
-    const project = parseProject(projectText);
+    const project = typeof input === "string" ? parseProject(input) : input;
     const result = createDesignNetlistExport(project, {
       format: "spice",
       includeLocations: true,

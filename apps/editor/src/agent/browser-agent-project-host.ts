@@ -892,12 +892,16 @@ export class BrowserAgentProjectHost {
         );
       }
     }
-    const readableCode = formatProjectFile(payload.projectText);
-    // Large Gallery entries may need compact layout to fit the Agent wire limit.
-    const fitsResponse =
-      AgentGalleryEntryReadSchema.shape.projectCode.safeParse(
-        readableCode,
-      ).success;
+    // Public cards already carry the exact Project Code used for the test binding.
+    let projectCode = payload.projectText;
+    if (!publicCard) {
+      const readable = formatProjectFile(projectCode);
+      if (
+        AgentGalleryEntryReadSchema.shape.projectCode.safeParse(readable)
+          .success
+      )
+        projectCode = readable;
+    }
     return {
       apiVersion: AGENT_API_VERSION,
       requestId: request.requestId,
@@ -920,7 +924,7 @@ export class BrowserAgentProjectHost {
       ...(!request.includeSimulation || payload.simulationCheck === undefined
         ? {}
         : { simulationCheck: payload.simulationCheck }),
-      projectCode: fitsResponse ? readableCode : payload.projectText,
+      projectCode,
       netlist:
         request.netlistFormat === null
           ? null
