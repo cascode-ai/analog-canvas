@@ -70,3 +70,12 @@ export function isAppPagePath(pathname: string): boolean {
     !!galleryRevisionOfPath(pathname)
   );
 }
+
+/**
+ * The app's own pages, `/`, `/editor` and the named pages, with and without
+ * the trailing slash: a fixed few, unlike one path per circuit or person.
+ */
+export const FIXED_PAGE_PATHS: readonly string[] = [
+  "/",
+  ...["editor", ...NAMED_PAGES].flatMap((name) => [`/${name}`, `/${name}/`]),
+];

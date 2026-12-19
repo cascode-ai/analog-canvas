@@ -6,6 +6,7 @@ import {
 } from "./replication";
 import { seedLegacyAnalytics } from "./legacy-baseline";
 import { analyticsBackupSchema, AnalyticsBackups } from "./backup";
+import { FIXED_PAGE_PATHS } from "../src/page-routes";
 
 /**
  * These values locate the already-deployed analytics namespace and identify
@@ -787,9 +788,18 @@ export class AnalyticsDO {
   }
 
   private trimBreakdown(table: string): void {
+    // The app's own pages keep their rows past the cap: Gallery entries
+    // alone fill it, and would fold every named page into "__other__".
+    const kept = table === BREAKDOWN_TABLES.pages ? FIXED_PAGE_PATHS : [];
+    const capped = kept.length
+      ? `dimension_key NOT IN (${kept.map(() => "?").join(", ")})`
+      : "1";
     const count = Number(
       this.sql
-        .exec<{ count: number }>(`SELECT COUNT(*) AS count FROM ${table}`)
+        .exec<{ count: number }>(
+          `SELECT COUNT(*) AS count FROM ${table} WHERE ${capped}`,
+          ...kept,
+        )
         .one().count,
     );
     const excess = count - MAX_BREAKDOWN_ROWS;
@@ -797,8 +807,10 @@ export class AnalyticsDO {
     const rows = this.sql
       .exec<BreakdownRow>(
         `SELECT dimension_key, pv, uv FROM ${table}
-         WHERE dimension_key != ? ORDER BY pv ASC, uv ASC LIMIT ?`,
+         WHERE dimension_key != ? AND ${capped}
+         ORDER BY pv ASC, uv ASC LIMIT ?`,
         OTHER_KEY,
+        ...kept,
         excess,
       )
       .toArray();
