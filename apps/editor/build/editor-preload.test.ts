@@ -63,6 +63,12 @@ const bundle = {
       importedAssets: new Set(),
     },
   },
+  "assets/portfolio-route-12345678.js": {
+    type: "chunk",
+    fileName: "assets/portfolio-route-12345678.js",
+    facadeModuleId: "E:\\repo\\src\\components\\portfolio-route.tsx",
+    imports: ["assets/gallery-shared-12345678.js"],
+  },
   "assets/gallery-shared-12345678.js": { type: "chunk", imports: [] },
   "assets/agent-runtime-12345678.js": {
     type: "chunk",
@@ -167,6 +173,15 @@ describe("route resource preload", () => {
       expect(preload("/editor", hostname)).toEqual(preload("/editor"));
     },
   );
+  it("starts the profile route with the document on desktop and phone", () => {
+    for (const phone of [false, true]) {
+      const links = preload("/@kai_1", "canvas.test", false, { phone });
+      expect(links.map((link) => link.href)).toEqual([
+        "/assets/portfolio-route-12345678.js",
+        "/assets/gallery-shared-12345678.js",
+      ]);
+    }
+  });
   it("downloads only eager Gallery resources on the landing route", () => {
     expect(preload("/")).toEqual([
       {

@@ -21,6 +21,7 @@ import {
   GalleryCountPanel,
 } from "./gallery-feed-count-panel";
 import { GalleryWallTile } from "./gallery-feed-tile";
+import { GalleryReadingCard } from "./gallery-reading-card";
 import {
   galleryEmptySentence,
   GalleryWallEmpty,
@@ -827,27 +828,38 @@ describe("The Sim mark", () => {
     netlistable: true,
     aiGenerated: true,
   };
-  const tile = (shown: GalleryFeedEntry, closeReading?: () => void) =>
-    renderToStaticMarkup(
-      createElement(GalleryWallTile, {
-        ...(closeReading ? { closeReading } : {}),
-        entry: shown,
-        linkedId: null,
-        duplicates: new Map(),
-        datasetWall: null,
-        isOwner: false,
-        viewerId: null,
-        ownerBusy: null,
-        selectedTags: [],
-        selectAuthor: () => {},
-        toggleLike: async () => {},
-        toggleTag: () => {},
-        setRejecting: () => {},
-        setReviewing: () => {},
-        setPresentation: async () => {},
-        withdrawEntry: async () => {},
-      }),
+  const tile = (shown: GalleryFeedEntry, opened = false) => {
+    const props = {
+      entry: shown,
+      linkedId: null,
+      duplicates: new Map(),
+      datasetWall: null,
+      isOwner: false,
+      viewerId: null,
+      ownerBusy: null,
+      selectedTags: [],
+      selectAuthor: () => {},
+      toggleLike: async () => {},
+      toggleTag: () => {},
+      setRejecting: () => {},
+      setReviewing: () => {},
+      setPresentation: async () => {},
+      withdrawEntry: async () => {},
+    };
+    return renderToStaticMarkup(
+      opened
+        ? createElement(GalleryReadingCard, {
+            entryId: shown.id,
+            entry: shown,
+            from: { current: null },
+            onClosed: () => {},
+            tree: undefined,
+            children: (reading) =>
+              createElement(GalleryWallTile, { ...props, reading }),
+          })
+        : createElement(GalleryWallTile, props),
     );
+  };
 
   it("rounds a simulated reading to three figures and leaves a design target as set (#2758)", () => {
     const card = (source: "measured" | "target") =>
@@ -872,10 +884,10 @@ describe("The Sim mark", () => {
     const wall = tile(shown);
     expect(wall).toContain('<a class="gallery-tile" href="/g/divider01"');
     expect(wall).not.toContain("Halves its input.");
-    expect(tile({ ...shown, publicSimulation: true }, () => {})).toContain(
+    expect(tile({ ...shown, publicSimulation: true }, true)).toContain(
       "Branch with Testbenches",
     );
-    const opened = tile(shown, () => {});
+    const opened = tile(shown, true);
     expect(opened).not.toContain("Branch with Testbenches");
     expect(opened).toContain('href="/editor?branchTests=divider01"');
     expect(opened).toContain("Branch a copy");
@@ -977,7 +989,7 @@ describe("The Sim mark", () => {
     );
     expect(verifiedWall.match(/gallery-verified-badge/gu)).toHaveLength(1);
 
-    const verifiedReading = tile({ ...entry, verified: true }, () => {});
+    const verifiedReading = tile({ ...entry, verified: true }, true);
     expect(verifiedReading).toContain('class="gallery-verified-ribbon"');
     expect(verifiedReading).toContain('data-testid="gallery-verified-badge"');
 

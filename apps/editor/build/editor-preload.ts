@@ -43,6 +43,15 @@ export function editorPreload(): Plugin {
         if (!galleryEntry || galleryEntry.type !== "chunk") {
           throw new Error("Gallery preload could not locate the feed entry");
         }
+        const portfolioEntry = Object.values(bundle).find(
+          (item) =>
+            item.type === "chunk" &&
+            item.facadeModuleId
+              ?.replaceAll("\\", "/")
+              .endsWith("/components/portfolio-route.tsx"),
+        );
+        if (!portfolioEntry || portfolioEntry.type !== "chunk")
+          throw new Error("Gallery preload could not locate the profile route");
         const agentRuntime = Object.values(bundle).find(
           (item) =>
             item.type === "chunk" &&
@@ -98,8 +107,11 @@ export function editorPreload(): Plugin {
           resources.filter(([, href]) => !inPage.has(href));
         const editorResources = notInPage(resourcesFor(editorEntry.fileName));
         const galleryResources = notInPage(resourcesFor(galleryEntry.fileName));
+        const portfolioResources = notInPage(
+          resourcesFor(portfolioEntry.fileName),
+        );
         const agentResources = notInPage(resourcesFor(agentRuntime.fileName));
-        const script = `<script>const galleryResources = ${JSON.stringify(galleryResources).replaceAll("<", "\\u003c")}; const editorResources = ${JSON.stringify(editorResources).replaceAll("<", "\\u003c")}; const agentResources = ${JSON.stringify(agentResources).replaceAll("<", "\\u003c")}; let phone = false; try { phone = sessionStorage.getItem(${JSON.stringify(PHONE_EDITOR_KEY)}) !== "1" && matchMedia(${JSON.stringify(PHONE_QUERY)}).matches; } catch {} const localExamples = ${JSON.stringify(EXAMPLE_HOSTS)}.includes(location.hostname) && window.${LOCAL_GALLERY_REPLICA} !== true; const routeResources = /^\\/?$/.test(location.pathname) ? (localExamples ? [] : galleryResources) : (/^\\/editor\\/?$/.test(location.pathname) || /^\\/g\\/[A-Za-z0-9-]{1,64}\\/?$/.test(location.pathname)) ? (phone ? [] : editorResources) : []; let agentNeeded = false; try { agentNeeded = new URLSearchParams(location.search).get("agent") === "pair" || sessionStorage.getItem(${JSON.stringify(AGENT_SESSION_RECOVERY_STORAGE_KEY)}) !== null; } catch {} const resources = agentNeeded ? routeResources.concat(agentResources.filter(([, href]) => !routeResources.some((resource) => resource[1] === href))) : routeResources; for (const [rel, href] of resources) { const link = document.createElement("link"); link.rel = rel; link.href = href; link.crossOrigin = "anonymous"; if (rel === "preload") link.as = href.endsWith(".css") ? "style" : "font"; document.head.appendChild(link); }</script>`;
+        const script = `<script>const galleryResources = ${JSON.stringify(galleryResources).replaceAll("<", "\\u003c")}; const editorResources = ${JSON.stringify(editorResources).replaceAll("<", "\\u003c")}; const portfolioResources = ${JSON.stringify(portfolioResources).replaceAll("<", "\\u003c")}; const agentResources = ${JSON.stringify(agentResources).replaceAll("<", "\\u003c")}; let phone = false; try { phone = sessionStorage.getItem(${JSON.stringify(PHONE_EDITOR_KEY)}) !== "1" && matchMedia(${JSON.stringify(PHONE_QUERY)}).matches; } catch {} const localExamples = ${JSON.stringify(EXAMPLE_HOSTS)}.includes(location.hostname) && window.${LOCAL_GALLERY_REPLICA} !== true; const routeResources = /^\\/?$/.test(location.pathname) ? (localExamples ? [] : galleryResources) : (/^\\/editor\\/?$/.test(location.pathname) || /^\\/g\\/[A-Za-z0-9-]{1,64}\\/?$/.test(location.pathname)) ? (phone ? [] : editorResources) : location.pathname.startsWith("/@") ? portfolioResources : []; let agentNeeded = false; try { agentNeeded = new URLSearchParams(location.search).get("agent") === "pair" || sessionStorage.getItem(${JSON.stringify(AGENT_SESSION_RECOVERY_STORAGE_KEY)}) !== null; } catch {} const resources = agentNeeded ? routeResources.concat(agentResources.filter(([, href]) => !routeResources.some((resource) => resource[1] === href))) : routeResources; for (const [rel, href] of resources) { const link = document.createElement("link"); link.rel = rel; link.href = href; link.crossOrigin = "anonymous"; if (rel === "preload") link.as = href.endsWith(".css") ? "style" : "font"; document.head.appendChild(link); }</script>`;
         const first = html.search(
           /<(?:link\b[^>]*\brel="stylesheet"|script\b[^>]*\btype="module")/u,
         );

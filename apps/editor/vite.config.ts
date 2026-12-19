@@ -74,7 +74,7 @@ export default defineConfig({
                 groups: [
                   {
                     name: "gallery-interactions",
-                    test: /[/\\]components[/\\](?:dismiss-details|gallery-reading-entry|portfolio-visibility)\.ts$/u,
+                    test: /[/\\](?:gallery-contributors|components[/\\](?:dismiss-details|gallery-reading-entry|portfolio-visibility))\.ts$/u,
                     includeDependenciesRecursively: false,
                   },
                 ],

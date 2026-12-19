@@ -1,11 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import "../styles/gallery-entry.css";
 import "./portfolio.css";
-import { useProfileEpoch } from "./portfolio-visibility";
 import { GalleryChrome } from "./gallery-chrome";
 import { Masonry } from "./masonry";
 import { GalleryWallTile } from "./gallery-feed-tile";
-import { readSessionUser } from "./account";
 import { requestSignIn } from "./sign-in-request";
 import { galleryLikeRequest } from "../gallery-like-request";
 import {
@@ -42,7 +40,7 @@ function Pin() {
 }
 type Work = { id: string; name: string; author: string; at: string };
 type Change = Work & { recordId: string };
-type Portfolio = {
+export type Portfolio = {
   displayName: string;
   username: string;
   bio?: string;
@@ -69,16 +67,9 @@ type Portfolio = {
   })[];
   reviews?: (Change & { kind: string; revision: string; note: string })[];
 };
-type Category = CreditMetric | "insights";
-function category(): Category {
-  if (location.hash === "#insights") return "insights";
-  return categories.find((key) => "#" + key === location.hash) ?? "circuits";
-}
+export type Category = CreditMetric | "insights";
 function count(profile: Portfolio, key: CreditMetric) {
   return profile.counts?.[key] ?? profile[key]?.length ?? 0;
-}
-function needsRecords(key: Category) {
-  return key === "fixes" || key === "reviews" || key === "reuses";
 }
 function Credits({ profile, view }: { profile: Portfolio; view: Category }) {
   return (
@@ -136,73 +127,28 @@ function Credits({ profile, view }: { profile: Portfolio; view: Category }) {
 }
 
 export default function PortfolioPage({
-  username,
   visitStats,
+  profile,
+  viewer,
+  page,
+  go,
+  selected,
+  show,
+  reload,
 }: {
-  username: string;
-  visitStats?: { pv: number; uv: number } | null | undefined;
+  visitStats: { pv: number; uv: number } | null | undefined;
+  profile: Portfolio | null | undefined;
+  viewer: string | null;
+  page: number;
+  go: (page: number) => void;
+  selected: Category;
+  show: (key: Category) => void;
+  reload: () => void;
 }) {
-  const epoch = useProfileEpoch();
-  const [profile, set] = useState<Portfolio | null>();
-  const [selected, select] = useState<Category>(category);
-  const [records, requestRecords] = useState(() => needsRecords(category()));
   const view =
     selected === "insights" && !profile?.insights ? "circuits" : selected;
   const [notice, report] = useState("");
-  const [page, go] = useState(0);
-  const [refresh, reload] = useState(0);
-  const [viewer, identify] = useState<string | null>(null);
   usePageTitle(profile?.displayName ?? "Portfolio");
-  useEffect(() => {
-    const changed = () => {
-      const key = category();
-      select(key);
-      if (needsRecords(key)) requestRecords(true);
-    };
-    window.addEventListener("hashchange", changed);
-    return () => window.removeEventListener("hashchange", changed);
-  }, []);
-  useEffect(() => {
-    set(undefined);
-  }, [epoch, username]);
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    void readSessionUser(fetch).then((user) => {
-      if (!signal.aborted && user.available) identify(user.user?.id ?? null);
-    });
-    void fetch(
-      "/api/gallery/portfolio/" +
-        username +
-        "?offset=" +
-        page * 30 +
-        (records ? "" : "&overview=1"),
-      {
-        signal,
-      },
-    )
-      .then(async (response) => {
-        if (!response.ok) throw Error("unavailable");
-        const data = (await response.json()) as Portfolio;
-        if (signal.aborted) return;
-        if (location.pathname !== "/@" + data.username)
-          history.replaceState(
-            history.state,
-            "",
-            "/@" + data.username + location.search + location.hash,
-          );
-        set(data);
-      })
-      .catch(() => {
-        if (!signal.aborted) set(null);
-      });
-    return () => controller.abort();
-  }, [page, refresh, username, epoch, records]);
-  function show(key: Category) {
-    location.hash = key;
-    select(key);
-    if (needsRecords(key)) requestRecords(true);
-  }
   async function pin(id: string, pinned: boolean) {
     report("");
     try {
@@ -217,7 +163,7 @@ export default function PortfolioPage({
       }
       if (!result.ok) throw Error();
       go(0);
-      reload((n) => n + 1);
+      reload();
     } catch {
       report("Could not update pins. Check ownership and try again.");
     }
@@ -241,7 +187,7 @@ export default function PortfolioPage({
       if (result.status === 401) return requestSignIn();
       if (!result.ok) throw Error();
       announceGalleryChange({ entryId: id });
-      reload((n) => n + 1);
+      reload();
     } catch {
       report("Could not confirm the like. Try again.");
     }

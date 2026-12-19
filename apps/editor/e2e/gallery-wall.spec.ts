@@ -42,6 +42,97 @@ const tile = (id: string, extra: object = {}) => ({
   ...extra,
 });
 
+async function holdScript(page: Page, url: string | RegExp) {
+  const release = Promise.withResolvers<void>();
+  let waiting = false;
+  await page.route(url, async (route) => {
+    waiting = true;
+    await release.promise;
+    await route.continue();
+  });
+  return {
+    downloading: () => expect.poll(() => waiting).toBe(true),
+    resume: release.resolve,
+  };
+}
+
+test("a profile reads one overview before its page code arrives and rechecks visibility", async ({
+  page,
+}) => {
+  const script = await holdScript(
+    page,
+    /\/portfolio-(?!(?:visibility|route)-)[\w-]+\.js$/,
+  );
+  await mockPreviews(page);
+  let reads = 0;
+  await page.route("**/api/gallery/portfolio/kai_1?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get("overview")).toBe("1");
+    expect(query.get("offset")).toBe("0");
+    if (++reads > 1) return route.fulfill({ status: 404 });
+    return route.fulfill({
+      json: {
+        username: "kai_1",
+        displayName: "Kai",
+        pins: [],
+        entries: [ENTRY],
+        counts: { circuits: 1, reuses: 2, reviews: 3, fixes: 4 },
+      },
+    });
+  });
+  try {
+    await page.goto("/@kai_1", { waitUntil: "commit" });
+    await script.downloading();
+    await expect.poll(() => reads).toBe(1);
+  } finally {
+    script.resume();
+  }
+  await expect(page.locator(".portfolio-counts button")).toHaveCount(4);
+  await expect(page.locator(".portfolio-work")).toContainText(ENTRY.name);
+  expect(reads).toBe(1);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("Portfolio unavailable.")).toBeVisible();
+  await expect(page.locator(".portfolio-work")).toHaveCount(0);
+});
+
+test("opening Contributors reads the first page while the dialog downloads", async ({
+  page,
+}) => {
+  await mockPreviews(page);
+  await page.route(galleryListUrl, (route) =>
+    route.fulfill({
+      json: {
+        entries: [ENTRY],
+        total: 1,
+        authors: [{ author: ENTRY.author, count: 1 }],
+        nextCursor: null,
+      },
+    }),
+  );
+  const script = await holdScript(page, "**/contributor-directory-*.js");
+  let reads = 0;
+  await page.route("**/api/gallery/contributors?*", (route) => {
+    reads++;
+    return route.fulfill({ json: { total: 0, rows: [] } });
+  });
+  await page.goto("/");
+  await page.getByTestId("gallery-count-panel").press("Enter");
+  try {
+    expect(reads).toBe(0);
+    await page
+      .getByRole("button", { name: "View all contributors" })
+      .press("Enter");
+    await script.downloading();
+    await expect.poll(() => reads).toBe(1);
+  } finally {
+    script.resume();
+  }
+  await expect(
+    page.getByRole("dialog", { name: "Contributors" }),
+  ).toContainText("No matches");
+  expect(reads).toBe(1);
+});
+
 test("the contributor directory links sorted counts to evidence and keeps the search on return", async ({
   page,
 }) => {
@@ -3876,6 +3967,38 @@ test("brand discovery keeps the wall open and Share only offers routes", async (
   for (const href of ["/editor", "/?view=shelf", "/review"])
     await expect(guide.locator(`a[href="${href}"]`)).toBeVisible();
   await expect(page).toHaveURL("/");
+});
+
+test("a reuse click reads the tree while the opened card is still downloading", async ({
+  page,
+}) => {
+  await mockGallery(page, [{ ...ENTRY, reuseCount: 1 }]);
+  await mockPreviews(page);
+  const card = await holdScript(page, "**/gallery-reading-card-*.js");
+  let reads = 0;
+  await page.route("**/api/gallery/*/tree", (route) => {
+    reads++;
+    return route.fulfill({
+      json: { current: ENTRY, upstream: [], downstream: [], unavailable: true },
+    });
+  });
+  await page.goto("/");
+  const reuse = page.getByRole("button", {
+    name: "1 public reuse of Ring Oscillator",
+  });
+  try {
+    await reuse.hover();
+    await card.downloading();
+    expect(reads).toBe(0);
+    await reuse.click();
+    await expect.poll(() => reads).toBe(1);
+  } finally {
+    card.resume();
+  }
+  await expect(
+    page.getByRole("region", { name: "Circuit tree" }),
+  ).toContainText("Source unavailable");
+  expect(reads).toBe(1);
 });
 
 test.describe("Contributor portfolio", () => {

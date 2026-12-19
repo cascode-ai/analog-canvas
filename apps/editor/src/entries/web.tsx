@@ -247,7 +247,7 @@ export function mountWebEditor() {
     ),
   );
 
-  const PortfolioPage = lazy(() => import("../components/portfolio"));
+  const PortfolioPage = lazy(() => import("../components/portfolio-route"));
   const GalleryFeed = lazy(
     guardedRouteChunk(() =>
       import("../components/gallery-feed").then((module) => ({
