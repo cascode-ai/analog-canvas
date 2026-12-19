@@ -541,7 +541,7 @@ export function AccountDashboard({
             ) : id === "moderation" ? (
               <ModerationContent isAdmin={user.isAdmin} />
             ) : id === "data" ? (
-              <OwnerDataContent />
+              <OwnerDataContent isAdmin={user.isAdmin} />
             ) : id === "ai" ? (
               <AiAccountsContent />
             ) : (
