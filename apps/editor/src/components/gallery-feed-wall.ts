@@ -24,7 +24,6 @@ import {
   announceGalleryChange,
   GALLERY_ENTRY_MISSING,
   GALLERY_READER_CHANGED,
-  removeGalleryAuthorEntry,
   galleryFeedQueryKey,
   loadGalleryFeed,
   loadGalleryEntry,
@@ -42,6 +41,7 @@ import {
   type GalleryQuickFilterCounts,
   type GalleryTagSummary,
 } from "../gallery-client";
+import { removeGalleryAuthorEntry } from "../gallery-contributor-order";
 import { isRequestFailure, requestFailureOf } from "../request-failure";
 import { requestSignIn } from "./sign-in-request";
 

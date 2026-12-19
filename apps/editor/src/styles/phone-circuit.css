@@ -1,3 +1,5 @@
+@import "../components/gallery-circuit-tree.css";
+
 /* A phone's circuit page and editor notice (2026-10-14). */
 .phone-circuit {
   display: grid;
