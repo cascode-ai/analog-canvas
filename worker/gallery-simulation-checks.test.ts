@@ -215,6 +215,7 @@ describe("simulation checks", () => {
       functions: [],
       implementations: [],
       attributes: [],
+      attributed: 0,
     });
   });
 

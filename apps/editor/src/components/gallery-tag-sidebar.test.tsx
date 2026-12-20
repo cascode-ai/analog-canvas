@@ -1,106 +1,134 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
+import type { GalleryConceptSelection } from "../gallery-concept-selection";
+import { galleryConceptTree } from "../gallery-concept-tree";
+import {
+  GalleryConceptTreePlaceholder,
+  type GalleryConceptCounts,
+} from "./gallery-concept-tree";
+import GalleryConceptTreeView from "./gallery-concept-tree-view";
 import {
   GalleryTagSidebar,
   stickySidebarMaxHeight,
 } from "./gallery-tag-sidebar";
 
-it("keeps every original tag and a removed tag from a saved filter reachable", () => {
-  const markup = renderToStaticMarkup(
-    createElement(GalleryTagSidebar, {
-      tags: [
-        { tag: "amplifier", count: 6 },
-        { tag: "buffer", count: 3 },
-        { tag: "adc", count: 2 },
-        { tag: "new custom tag", count: 1 },
-      ],
-      groupCounts: { Amplifiers: 5, Buffers: 23 },
-      selected: ["legacy tag", "bandgap"],
+const NONE: GalleryConceptSelection = {
+  functions: [],
+  implementations: [],
+  attributes: [],
+  tags: [],
+};
+const COUNTS: GalleryConceptCounts = {
+  functions: { dac: 4, adc: 2 },
+  implementations: { "r-2r": 1, "current-steering": 3 },
+  attributes: { "single-ended": 2 },
+  attributed: 2,
+  tags: [
+    { tag: "dac", count: 4 },
+    { tag: "op amp", count: 3 },
+    { tag: "new custom tag", count: 1 },
+    { tag: "virtuoso-exported", count: 2 },
+  ],
+};
+const render = (
+  selection: Partial<GalleryConceptSelection>,
+  counts: GalleryConceptCounts = COUNTS,
+  countsLoading = false,
+) =>
+  renderToStaticMarkup(
+    createElement(GalleryConceptTreeView, {
+      counts,
+      countsLoading,
+      selection: { ...NONE, ...selection },
       onChange: () => {},
-      search: "",
-      onSearchChange: () => {},
-      filterRows: null,
+      tree: galleryConceptTree(),
     }),
   );
-  for (const tag of ["new-custom-tag", "legacy-tag", "bandgap"])
+
+it("lists groups with their functions' counts, the attributes, and only tags that name no concept as custom (#2751)", () => {
+  const markup = render({ tags: ["legacy tag"] });
+  expect(markup).toContain(
+    'Conversion</span><span class="gallery-sidebar-count" aria-hidden="true">6</span>',
+  );
+  expect(markup).toContain(
+    'Design Attributes</span><span class="gallery-sidebar-count" aria-hidden="true">2</span>',
+  );
+  expect(markup).toContain(
+    'role="checkbox" aria-label="Conversion" aria-checked="false"',
+  );
+  expect(markup).toContain("Custom &amp; legacy");
+  for (const tag of ["new-custom-tag", "legacy-tag"])
     expect(
       markup.split(`data-testid="gallery-tag-option-${tag}"`),
     ).toHaveLength(2);
-  expect(markup).toContain("Amplifiers");
-  expect(markup).toContain("Buffers");
-  expect(markup).toContain(
-    'Buffers</span><span class="gallery-sidebar-count" aria-hidden="true">23</span>',
-  );
-  expect(markup).toContain(
-    'Amplifiers</span><span class="gallery-sidebar-count" aria-hidden="true">5</span>',
-  );
-  expect(markup).toContain(
-    'role="checkbox" aria-label="Bias &amp; references" aria-checked="mixed"',
-  );
-  expect(markup).toContain(
-    'role="checkbox" aria-label="Amplifiers" aria-checked="false"',
-  );
-  expect(markup).toContain(
-    'aria-label="Collapse Bias &amp; references" aria-expanded="true"',
-  );
-  expect(markup).toContain("Conversion");
-  expect(markup).toContain("Custom &amp; legacy");
-  for (const tag of ["amplifier", "buffer", "adc"])
+  // A tag any concept names is that concept's; an origin is the Source row's.
+  for (const tag of ["dac", "op-amp", "virtuoso-exported"])
     expect(markup).not.toContain(`data-testid="gallery-tag-option-${tag}"`);
-  expect(markup).not.toContain("Browse");
-  expect(markup).not.toContain("Tagged circuits");
-  expect(markup).toContain('data-testid="gallery-search"');
-  expect(markup).not.toContain('data-testid="gallery-tag-search"');
+  // Nothing chosen: groups stay closed, no implementation is offered.
+  expect(markup).not.toContain('data-testid="gallery-concept-dac"');
+  expect(markup).not.toContain("gallery-implementations-");
 });
 
-it("leaves an origin out of the Tags list and says what is chosen only under the search (#2758)", () => {
+it("opens a chosen function's implementations in place, beneath it (#2751)", () => {
+  const markup = render({ functions: ["dac"], implementations: ["r-2r"] });
+  expect(markup).toContain(
+    'role="checkbox" aria-label="Conversion" aria-checked="mixed"',
+  );
+  const fn = markup.indexOf('data-testid="gallery-concept-dac"');
+  const list = markup.indexOf('data-testid="gallery-implementations-dac"');
+  expect(fn).toBeGreaterThan(-1);
+  expect(list).toBeGreaterThan(fn);
+  expect(markup).toContain('role="group" aria-label="DAC implementations"');
+  expect(markup).toMatch(
+    /data-testid="gallery-concept-r-2r" aria-pressed="true"[^]*?R-2R[^]*?>1</u,
+  );
+  expect(markup).toMatch(
+    /data-testid="gallery-concept-current-steering" aria-pressed="false"[^]*?>3</u,
+  );
+  expect(markup).toContain("gallery-sidebar-implementation");
+  // Another function in the group stays closed.
+  expect(markup).not.toContain('data-testid="gallery-implementations-adc"');
+});
+
+it("holds the groups' names while the tree or the first counts load", () => {
+  const waiting = renderToStaticMarkup(
+    createElement(GalleryConceptTreePlaceholder),
+  );
+  expect(waiting).toContain('class="gallery-tag-groups" aria-busy="true"');
+  expect(waiting).toContain(
+    'Conversion</span><span class="gallery-sidebar-count" aria-hidden="true">…</span>',
+  );
+  const first = render({}, { ...COUNTS, tags: [] }, true);
+  expect(first).toContain(
+    'Conversion</span><span class="gallery-sidebar-count" aria-hidden="true">…</span>',
+  );
+  // Later loads keep the last counts (#2160).
+  const held = render({}, COUNTS, true);
+  expect(held).toContain('class="gallery-tag-groups" aria-busy="true"');
+  expect(held).toContain(
+    'Conversion</span><span class="gallery-sidebar-count" aria-hidden="true">6</span>',
+  );
+});
+
+it("puts what is chosen only under the search, above the filters and the tree (#2758)", () => {
   const markup = renderToStaticMarkup(
     createElement(GalleryTagSidebar, {
-      tags: [
-        { tag: "ota", count: 4 },
-        { tag: "virtuoso-exported", count: 2 },
-      ],
-      selected: ["virtuoso-exported", "ota"],
-      onChange: () => {},
+      tags: createElement("div", { "data-testid": "tree" }),
       search: "",
       onSearchChange: () => {},
       chosenFilters: createElement("div", { "data-testid": "chosen" }),
       filterRows: null,
     }),
   );
-  expect(markup).not.toContain("gallery-tag-option-virtuoso-exported");
   const search = markup.indexOf('data-testid="gallery-search"');
   const chosen = markup.indexOf('data-testid="chosen"');
   expect(search).toBeGreaterThan(-1);
   expect(chosen).toBeGreaterThan(search);
   expect(chosen).toBeLessThan(markup.indexOf("Search &amp; filters"));
-  expect(markup).not.toContain("Clear");
-  expect(markup).not.toContain(" selected");
-});
-
-it("holds the last tag counts while new ones load; only the first load shows none (#2160)", () => {
-  const render = (tags: { tag: string; count: number }[]) =>
-    renderToStaticMarkup(
-      createElement(GalleryTagSidebar, {
-        tags,
-        groupCounts: tags.length ? { Amplifiers: 5 } : {},
-        countsLoading: true,
-        selected: [],
-        onChange: () => {},
-        search: "bandgap",
-        onSearchChange: () => {},
-        filterRows: null,
-      }),
-    );
-  const held = render([{ tag: "amplifier", count: 5 }]);
-  expect(held).toContain('class="gallery-tag-groups" aria-busy="true"');
-  expect(held).toContain(
-    'Amplifiers</span><span class="gallery-sidebar-count" aria-hidden="true">5</span>',
-  );
-  expect(render([])).toContain(
-    'Amplifiers</span><span class="gallery-sidebar-count" aria-hidden="true">…</span>',
-  );
+  expect(markup.indexOf('data-testid="tree"')).toBeGreaterThan(chosen);
+  expect(markup).not.toContain('data-testid="gallery-tag-search"');
+  expect(markup).not.toContain("Browse");
 });
 
 it("fits the sticky sidebar height to the visible viewport before and after page scroll (#2654)", () => {

@@ -209,12 +209,15 @@ restrictive CSP.
   as the size holding its lower bound, `41-` as `31-`; one no size holds
   narrows nothing), `q`, authorized
   `attention`/`reason`.
-- `order`: `newest` (default), `oldest`, `parts`/`fewest` (unknown counts
-  last), `likes` (most first, then newest), or `random` with
+- `order`: `newest` (default without `q`), `oldest`, `parts`/`fewest`
+  (unknown counts last), `likes` (most first, then newest), or `random` with
   `seed=[a-z0-9]{1,16}`, applied across stores before pagination; a pin
-  changes no order. A page's ids are sorted off the covering metadata index
-  and its tiles read off the card index, never the rows behind their Projects
-  and previews.
+  changes no order. With `q` and no other order (a `seed` included) the list
+  ranks by [relevance](#search-tags-and-authors): tier first, then newest,
+  its cursor `t<tier>|<created_at>|<id>`. The Gallery sends the reader's
+  chosen order, Newest included, with every search. A page's ids are sorted
+  off the covering metadata index and its tiles read off the card index,
+  never the rows behind their Projects and previews.
 - `pinned=1` answers only the pinned entries the same search and filters
   keep, the latest pin first, at most 6, unpaged and without statistics. The
   wall asks for them beside its first page. It shows that head, the linked
@@ -248,9 +251,12 @@ restrictive CSP.
   pinned it), `highlighted: true`, `verified: true` (human maintainer-verified
   clean schematic) and `hiddenReadings` (`"all"` or the
   names of the card readings a maintainer hid), each omitted when cleared,
-  and `classification` (the [effective classification](#classification-and-attention);
-  details carry it too), and `tagGroups` (each tag spelled as an alias, with
-  its concept group; omitted when none). Wall tiles
+  `classification` (the [effective classification](#classification-and-attention);
+  details carry it too), `tagGroups` (each tag spelled as an alias, with its
+  concept group), `tagConcepts` (each tag naming a concept the
+  classification holds, with that concept's `{id, tag}`), each omitted when
+  none, and under `q`, on a tier 2 row, `matchReason`
+  (`{field: "tag", tag}` or `{field: "description" | "author" | "details"}`). Wall tiles
   show `Subcomponent` beside the other marks
   and link bidirectionally with their parent and
   subcomponents (and in Project Info and the phone view, keeping the dataset
@@ -309,7 +315,13 @@ restrictive CSP.
   conditions go too and a stated feature stays.
 - Up to two whole clickable tags fit on one line; a first tag wider than the
   line shows alone, cut short. Prefer the circuit family and named
-  implementation.
+  implementation. A tag naming a concept its classification holds shows
+  that concept's canonical tag, once, and chooses the concept; any other
+  tag shows as written and filters by that exact text.
+  During a search a `matchReason` comes first in that line (`Tag · op amp`,
+  `In the description`, `By the author`, `In the technical details`); the card keeps
+  its size. An opened card whose function came from the platform says so
+  (`Classified by the platform: DAC · Current Steering`, `…, reviewed:`).
   Search and filters use all published tags.
 - A dataset tile titled `<Dataset> #<n> · <name>` shows `<name>`; its byline
   carries the number (`Image2Net #746 (redrawn) · Nov 11`). A like count of 0
@@ -365,12 +377,20 @@ restrictive CSP.
 - Under search, one row of chips says what is chosen, in the sidebar's order,
   each removable with ×, then **Clear all**, which keeps the search; it hides
   when nothing is chosen and is the only place that says what is. Below, every
-  filter is a row of uncounted chips, all above the counted **Tags** list:
+  filter is a row of uncounted chips, all above the counted **Tags** tree:
   **Source** (AI, Human, Datasets, origin marks), **Level** (Top level,
   Subcomponents), **Size** (the taxonomy's sizes), **With** (Netlist, Sim),
   **Without** (Netlist, Reference) and **You** (Liked, Needs attention, then
   its reason), each under its access rules. On narrow screens **Search &
   filters** opens the filters; the chosen row stays beside the search.
+- The **Tags** tree is group → function → implementation, then **Design
+  Attributes**, then **Custom & legacy**: only tags that name no concept,
+  each an exact `tags` filter. A group counts its functions' circuits and
+  opens by itself while one of them is chosen; its checkbox chooses or lets
+  go all of them. Choosing a function opens its implementations beneath it;
+  letting it go lets go the implementations no chosen function still
+  offers. Choosing a concept's tag on a card chooses the concept. Gallery
+  Review's Filter shows the same tree over its queue, with the same rule.
 - When `totalVerified > 0` (or a non-`auto` `tier` is selected) and no
   explicit `With`/`Without -> Netlist` filter overrides it, the wall opens on
   `tier=auto` (`Verified`) with a top 3-tier bar (**Verified**,
@@ -387,7 +407,16 @@ diagrams`.
   (`Remove Liked for 12 circuits or the 2 tags for 4.`). Several tags or
   sizes go as one, since a circuit with any of them matches.
 - Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed.
-  Every word must match across `name,author,description,tags,process,devices,analyses,measurements`.
+  Without `fields`, the [concept rule](#classification-and-attention) reads
+  the longest runs of words naming a concept as that concept, so `运放`,
+  `op-amp`, `OPA` and `Operational Amplifier` answer the same. Each concept
+  and each leftover word must match; the row's tier is its worst term's:
+  **0** the effective function or an implementation is the concept, **1**
+  the name mentions it (or holds the word), **2** a tag, the description, the
+  author or, for a word, any other field (the `matchReason`). A concept
+  matches text as a whole word through its tag, label or aliases.
+  With `fields`, or without a concept,
+  every word must match across `name,author,description,tags,process,devices,analyses,measurements`.
   Restrict both list and tag searches with comma-separated `fields` (unknown or empty fields return 400).
   Human text keeps case-insensitive containment and one Latin-letter edit for
   words of at least four letters. Technical names match case-insensitively at
@@ -407,9 +436,11 @@ diagrams`.
   `tagGroups` maps each listed tag spelled as an alias to its concept group.
   `functions`, `implementations` and `attributes` (`[{id, count}]`, most
   first) count effective classifications from each store's index under every
-  filter, tags included, each leaving out its own selection.
+  filter, tags included, each leaving out its own selection; `attributed`
+  counts circuits with any attribute.
   `GET /api/gallery/authors`: the unfiltered ranking.
-- Filter preference (`view`, `tier`, `author`, `tags`, `liked`) lives in the URL (`tier` omitted when `auto`; `?verified=1` maps to `tier=verified`) and
+- Filter preference (`view`, `tier`, `author`, `tags`, `functions`,
+  `implementations`, `attributes`, `liked`) lives in the URL (`tier` omitted when `auto`; `?verified=1` maps to `tier=verified`) and
   `icm.gallery-filters.v1`; a link naming any narrowing replaces it. `q` and
   `netlist` live only in the URL and any reload clears them, returning to the
   stored `tier`. Returning from another page or My
@@ -417,8 +448,8 @@ diagrams`.
   confirming the reader, while fresh ordinary and pinned pages load. The list
   supplies its opaque reader scope in `X-Gallery-Reader`; a response without
   it can be displayed but cannot supply a saved wall. A
-  changed reader or query starts a fresh wall. Collapsed tag groups show
-  their selection and counts; expanding a group mounts its options.
+  changed reader or query starts a fresh wall. Collapsed groups show their
+  selection and counts; expanding a group mounts its options.
 
 ### Entry and preview
 
@@ -1421,7 +1452,7 @@ original|redraw, x, y, w, h, imageRevision?}` in fractions inside that
   dataset with comparisons, or `community`) → `{entries: [{id, name,
 author, createdAt, netlistable, previewRevision, components, tags, reviews, issues, comments,
 passes, likes, likedByViewer, mine, own?, outcome?, comparison?,
-reference?, fixedBy?}]}`: every entry, unreviewed by the reader first, then
+reference?, fixedBy?, classification?}]}`: every entry, unreviewed by the reader first, then
   those with a reference, then fewest counting reviews. `issues`,
   `comments`, `passes` are the current revision's public open issues,
   comments and passes; `reviews` how many count; `mine` the reader's latest

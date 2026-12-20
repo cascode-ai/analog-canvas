@@ -3,12 +3,16 @@ import { galleryTagGroup } from "../gallery-taxonomy";
 // Review groups raw author tags itself, through every alias (its own chunk).
 import aliases from "../gallery-taxonomy-aliases.json";
 import {
+  GALLERY_CONCEPT_FILTERS,
+  type GalleryConceptFilter,
+} from "../gallery-concept-selection";
+import { conceptsOf, matchesGalleryConcepts } from "../review-concepts";
+import {
   hasReference,
   matchesMine,
   matchesReviewSearch,
   MINE_FILTERS,
   reviewAuthors,
-  tagged,
   type MineFilter,
   type ReviewCard,
 } from "../review-queue";
@@ -22,6 +26,7 @@ export function useReviewList(
     author,
     mine,
     tags,
+    concepts,
     search,
     referencesFor,
     referencesOnly,
@@ -47,16 +52,19 @@ export function useReviewList(
       netlist === "any" || card.netlistable === (netlist === "with"),
     [netlist],
   );
-  // The author, one's own drawings, the tags and the search narrow every
-  // list alike; the reference filter is each list's own: the one chosen
-  // has it as set, any other as choosing it would set it.
+  // The author, one's own drawings, the concept tree and the search narrow
+  // every list alike; the reference filter is each list's own: the one
+  // chosen has it as set, any other as choosing it would set it. The tree
+  // keeps the Gallery's rule (#2751): any of a kind, every kind together;
+  // `leaveOut` drops one kind, for that kind's own counts.
+  const selection = useMemo(() => ({ ...concepts, tags }), [concepts, tags]);
   const narrowed = useCallback(
     (
       list: readonly ReviewCard[],
       references: boolean,
       own: MineFilter | null = mine,
       byAuthor = author,
-      selectedTags = tags,
+      leaveOut?: GalleryConceptFilter | "tags",
     ) =>
       list.filter(
         (each) =>
@@ -64,10 +72,15 @@ export function useReviewList(
           (!references || hasReference(each)) &&
           (!byAuthor || each.author === byAuthor) &&
           (!own || matchesMine(each, own)) &&
-          tagged(each, selectedTags) &&
+          matchesGalleryConcepts(
+            each.classification,
+            each.tags ?? [],
+            selection,
+            leaveOut,
+          ) &&
           matchesReviewSearch(each, search),
       ),
-    [author, search, mine, tags, matchesNetlist],
+    [author, search, mine, selection, matchesNetlist],
   );
   // Each row's count: what choosing it would show.
   const counts = useMemo(
@@ -96,12 +109,13 @@ export function useReviewList(
         : 0,
     [all, narrowed, referencesOnly],
   );
-  // The Gallery's tags over this list as the other filters leave it: each
-  // tag counts its drawings, each group the drawings with any of its tags.
+  // The Gallery's tree over this list as the other filters leave it: each
+  // concept counts its drawings with its own kind's choice left out, each
+  // custom tag with the tags' left out, as the Gallery's counts do.
   const tagCounts = useMemo(() => {
     const byTag = new Map<string, number>();
     const byGroup = new Map<string, number>();
-    for (const each of narrowed(all, referencesOnly, mine, author, [])) {
+    for (const each of narrowed(all, referencesOnly, mine, author, "tags")) {
       const own = new Set((each.tags ?? []).map((tag) => tag.toLowerCase()));
       for (const tag of own) byTag.set(tag, (byTag.get(tag) ?? 0) + 1);
       for (const group of new Set(
@@ -109,13 +123,31 @@ export function useReviewList(
       ))
         byGroup.set(group, (byGroup.get(group) ?? 0) + 1);
     }
+    let attributed = 0;
+    const concepts = Object.fromEntries(
+      GALLERY_CONCEPT_FILTERS.map((filter) => {
+        const counts: Record<string, number> = {};
+        for (const each of narrowed(
+          all,
+          referencesOnly,
+          mine,
+          author,
+          filter,
+        )) {
+          const ids = conceptsOf(each.classification, filter);
+          for (const id of ids) counts[id] = (counts[id] ?? 0) + 1;
+          if (filter === "attributes" && ids.length) attributed++;
+        }
+        return [filter, counts];
+      }),
+    ) as Record<GalleryConceptFilter, Record<string, number>>;
     return {
-      tags: [...byTag].map(([tag, count]) => ({
-        tag,
-        count,
-        group: galleryTagGroup(tag, aliases),
-      })),
-      groups: Object.fromEntries(byGroup),
+      tags: [...byTag].map(([tag, count]) => ({ tag, count })),
+      ...concepts,
+      attributed,
+      ...(byGroup.has("Custom & legacy")
+        ? { custom: byGroup.get("Custom & legacy")! }
+        : {}),
     };
   }, [all, referencesOnly, author, mine, narrowed]);
   // The authors of this list as the other filters leave it.

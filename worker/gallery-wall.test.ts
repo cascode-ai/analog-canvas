@@ -1708,6 +1708,7 @@ describe("gallery circuit tags", () => {
       implementations: [],
       attributes: [],
       tagGroups: {},
+      attributed: 0,
     });
     expect(await summary("?netlistable=1")).toEqual({
       tags: [

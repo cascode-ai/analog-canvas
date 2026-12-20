@@ -381,16 +381,22 @@ const QUERY_SPAN = 6;
 /** Names that are also ordinary words (`dc op point`): a concept only as the whole query. */
 const WHOLE_QUERY_ONLY = new Set(["and", "or", "nor", "not", "op"]);
 
+/** A name that is also an ordinary word: a concept only when it is all of a text. */
+export function galleryNameIsWholeOnly(name: string): boolean {
+  return WHOLE_QUERY_ONLY.has(galleryTagKey(name));
+}
+
+/** One part of a search query: a concept it names, or a word that names none. */
+export type GalleryQueryTerm = { concept: string } | { word: string };
+
 /**
- * The concepts a search query names, in the order it names them: every run
- * of its words that is a concept's tag, label or alias, longest first, so
- * `运放`, `op-amp`, `OPA` and `Operational Amplifier` expand alike.
- * @internal The Gallery search ranking (#2756, the finding line) consumes it;
- * its test pins the Spec's "equivalent queries" contract until then.
+ * A search query in the order it was written: every run of its words that
+ * is a concept's tag, label or alias, longest first, so `运放`, `op-amp`,
+ * `OPA` and `Operational Amplifier` read alike, and each other word as it is.
  */
-export function expandGalleryQuery(query: string): string[] {
+export function galleryQueryTerms(query: string): GalleryQueryTerm[] {
   const words = query.normalize("NFKC").trim().split(/\s+/u).filter(Boolean);
-  const found: string[] = [];
+  const terms: GalleryQueryTerm[] = [];
   for (let start = 0; start < words.length;) {
     let advanced = false;
     for (
@@ -403,14 +409,31 @@ export function expandGalleryQuery(query: string): string[] {
         continue;
       const concept = BY_KEY.get(key);
       if (!concept) continue;
-      if (!found.includes(concept.id)) found.push(concept.id);
+      if (
+        !terms.some((term) => "concept" in term && term.concept === concept.id)
+      )
+        terms.push({ concept: concept.id });
       start = end;
       advanced = true;
       break;
     }
-    if (!advanced) start++;
+    if (!advanced) terms.push({ word: words[start++]! });
   }
-  return found;
+  return terms;
+}
+
+/**
+ * The concepts a search query names, in the order it names them: every run
+ * of its words that is a concept's tag, label or alias, longest first, so
+ * `运放`, `op-amp`, `OPA` and `Operational Amplifier` expand alike.
+ * @internal The Gallery search ranking reads galleryQueryTerms, which keeps
+ * the leftover words too; this test pins the Spec's "equivalent queries"
+ * contract.
+ */
+export function expandGalleryQuery(query: string): string[] {
+  return galleryQueryTerms(query).flatMap((term) =>
+    "concept" in term ? [term.concept] : [],
+  );
 }
 
 /** Keys in a script written without spaces, found inside running text. */

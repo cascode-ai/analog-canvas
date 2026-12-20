@@ -172,6 +172,44 @@ function cardTags(
   return family ? [family, ...ordered] : ordered.slice(0, 1);
 }
 
+/** A card tag's concept: which filter holds it and its id. */
+export interface GalleryCardConcept {
+  filter: "functions" | "implementations" | "attributes";
+  id: string;
+}
+
+/** The filter a concept the classification holds sits in. */
+function cardConcept(
+  id: string,
+  classification: GalleryFeedEntry["classification"],
+): GalleryCardConcept | undefined {
+  if (classification?.function === id) return { filter: "functions", id };
+  if (classification?.implementations?.includes(id))
+    return { filter: "implementations", id };
+  if (classification?.attributes?.includes(id))
+    return { filter: "attributes", id };
+  return undefined;
+}
+
+/** Why a circuit answers a search when only a tag, text or byline does. */
+function matchReasonText(
+  reason: NonNullable<GalleryFeedEntry["matchReason"]>,
+  canonical: (tag: string) => string,
+): string {
+  return reason.field === "tag"
+    ? `Tag · ${galleryTagLabel(canonical(reason.tag))}`
+    : reason.field === "description"
+      ? "In the description"
+      : reason.field === "author"
+        ? "By the author"
+        : "In the technical details";
+}
+
+// The platform line shows only on an opened card, so it loads with it.
+const PlatformClassification = lazy(
+  () => import("./gallery-platform-classification"),
+);
+
 const sourceLabels = {
   target: "Design target",
   measured: "Simulated",
@@ -191,12 +229,16 @@ interface GalleryWallTileProps {
   ownerBusy: string | null;
   pendingPresentation?: PendingGalleryFlags | undefined;
   selectedTags: readonly string[];
+  /** The wall answers a search: an incidental match says why (#2751). */
+  searched?: boolean;
   selectAuthor: (
     nextAuthor: string | null,
     nextOwnerUserId?: string | null,
   ) => void;
   toggleLike: (entryId: string, take?: boolean) => Promise<void>;
   toggleTag: (tag: string) => void;
+  /** Adds a card tag's concept to the wall's concept filters (#2751). */
+  chooseConcept: (concept: GalleryCardConcept) => void;
   setRejecting?: (entry: GalleryFeedEntry) => void;
   setReviewing?: (entry: GalleryFeedEntry) => void;
   withdrawEntry?: (entry: GalleryFeedEntry) => Promise<void>;
@@ -246,6 +288,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
     selectAuthor,
     toggleLike,
     toggleTag,
+    chooseConcept,
     setRejecting,
     setReviewing,
     withdrawEntry,
@@ -303,22 +346,38 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
   // Where a circuit came from is a mark beside the others; only what it is
   // stays among its tags, every one of them on the opened card.
   const tags = entry.tags ?? [];
+  // A tag naming a concept the circuit's classification holds shows as that
+  // concept's one name and chooses it (#2751); any other, as written.
+  const tagConcepts = entry.tagConcepts ?? {};
+  const shown = new Map<string, GalleryCardConcept | undefined>();
+  for (const tag of tags) {
+    if (galleryOriginTagMark(tag)) continue;
+    const concept = tagConcepts[tag];
+    const chosen = concept && cardConcept(concept.id, entry.classification);
+    const name = chosen ? concept.tag : tag;
+    if (!shown.has(name)) shown.set(name, chosen);
+  }
+  const named = [...shown.keys()];
   const circuitTags = enlarged
-    ? tags.filter((tag) => !galleryOriginTagMark(tag))
-    : cardTags(
-        entry.name,
-        tags.filter((tag) => !galleryOriginTagMark(tag)),
-        entry.tagGroups,
-      );
+    ? named
+    : cardTags(entry.name, named, entry.tagGroups);
+  const canonical = (tag: string) =>
+    tagConcepts[tag] && cardConcept(tagConcepts[tag].id, entry.classification)
+      ? tagConcepts[tag].tag
+      : tag;
+  const matchReason =
+    props.searched && !enlarged ? entry.matchReason : undefined;
   const tagRow = useRef<HTMLSpanElement>(null);
   const { title, byline } = galleryCardTitle(entry);
   const separateCredit =
     credit && (credit.username || credit.author !== entry.author);
   // The wall filters current ownership. Credit links follow the original author.
   const filterName = entry.author;
+  // Refit when the row's tags change, a canonical name included.
+  const shownTags = circuitTags.join("\n");
   useLayoutEffect(() => {
     if (tagRow.current) return fitTileTags(tagRow.current);
-  }, [entry.tags, entry.name]);
+  }, [shownTags, matchReason]);
   const origins = [
     ...new Set(tags.map(galleryOriginTagMark).filter((mark) => mark !== null)),
   ];
@@ -781,11 +840,19 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             {entry.description}
           </span>
         ) : null}
-        {circuitTags.length > 0 ? (
+        {circuitTags.length > 0 || matchReason ? (
           <span
             className={enlarged ? "gallery-reading-tags" : "gallery-tile-tags"}
             ref={enlarged ? undefined : tagRow}
           >
+            {matchReason ? (
+              <span
+                className="gallery-tile-tag gallery-tile-match"
+                data-testid={`gallery-tile-match-${entry.id}`}
+              >
+                {matchReasonText(matchReason, canonical)}
+              </span>
+            ) : null}
             {circuitTags.map((tag) => (
               <button
                 key={tag}
@@ -796,8 +863,10 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
+                  const concept = shown.get(tag);
                   afterClosing(() => {
-                    if (!selectedTags.includes(tag)) toggleTag(tag);
+                    if (concept) chooseConcept(concept);
+                    else if (!selectedTags.includes(tag)) toggleTag(tag);
                   });
                 }}
               >
@@ -807,6 +876,11 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           </span>
         ) : null}
         {enlarged && <GalleryShare entry={entry} credit={credit} />}
+        {enlarged ? (
+          <Suspense fallback={null}>
+            <PlatformClassification entry={entry} />
+          </Suspense>
+        ) : null}
         {enlarged ? (
           <span className="gallery-reading-actions">
             {!feedbackShown && !said ? (

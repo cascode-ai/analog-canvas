@@ -1,10 +1,12 @@
 import { type ReactNode, useState } from "react";
 
-import type { GalleryTagOption } from "../gallery-client";
 import { COMPARISON_SOURCES } from "../gallery-sources";
 import { galleryTagLabel } from "../gallery-tag-label";
-import { galleryTagGroup, galleryTagGroups } from "../gallery-taxonomy";
-import aliases from "../gallery-taxonomy-aliases.json";
+import {
+  GALLERY_CONCEPT_FILTERS,
+  toggleGalleryFunction,
+  type GalleryConceptSelection,
+} from "../gallery-concept-selection";
 import {
   MINE_FILTERS,
   REVIEW_SORTS,
@@ -12,7 +14,11 @@ import {
   type NetlistFilter,
   type MineFilter,
 } from "../review-queue";
-import { GalleryTagGroups } from "./gallery-tag-groups";
+import {
+  GalleryConceptTreeView,
+  useGalleryConceptTree,
+  type GalleryConceptCounts,
+} from "./gallery-concept-tree";
 import { SidebarFoldButton } from "./gallery-tag-sidebar";
 
 const num = (value: number) => value.toLocaleString("en-US");
@@ -25,22 +31,12 @@ const MINE_CHIPS: Record<MineFilter, string> = {
   "no-reference": "Mine, no reference",
 };
 
-/** The chosen tags as chips: a whole group by its name, else each tag. */
-function tagChips(selected: readonly string[]) {
-  const chips: { key: string; label: string; tags: string[] }[] = [];
-  const left = new Set(selected);
-  for (const [name, group] of galleryTagGroups) {
-    if (!group.length || !group.every((tag) => left.has(tag))) continue;
-    const tags = selected.filter(
-      (tag) => galleryTagGroup(tag, aliases) === name,
-    );
-    chips.push({ key: `group:${name}`, label: name, tags });
-    for (const tag of tags) left.delete(tag);
-  }
-  for (const tag of left)
-    chips.push({ key: tag, label: galleryTagLabel(tag), tags: [tag] });
-  return chips;
-}
+const NOTHING_CHOSEN: GalleryConceptSelection = {
+  functions: [],
+  implementations: [],
+  attributes: [],
+  tags: [],
+};
 
 export function ScopeSidebar({
   scope,
@@ -54,11 +50,10 @@ export function ScopeSidebar({
   choose,
   counts,
   stores,
-  tags,
-  tagGroupCounts,
+  conceptCounts,
   tagsLoading,
-  selectedTags,
-  onTags,
+  selection,
+  onSelection,
   referencesOnly,
   hiddenCommunityWorks,
   referencesDefault,
@@ -88,11 +83,11 @@ export function ScopeSidebar({
   counts: Record<string, number>;
   /** Each list still loading or failed, by its key; absent once it came. */
   stores: Readonly<Record<string, "loading" | "failed">>;
-  tags: GalleryTagOption[];
-  tagGroupCounts: Readonly<Record<string, number>>;
+  /** The Gallery's concept tree over this list (#2751). */
+  conceptCounts: GalleryConceptCounts;
   tagsLoading: boolean;
-  selectedTags: string[];
-  onTags: (tags: string[]) => void;
+  selection: GalleryConceptSelection;
+  onSelection: (patch: Partial<GalleryConceptSelection>) => void;
   referencesOnly: boolean;
   hiddenCommunityWorks: number;
   /** The reference filter this list starts with, so only a change shows. */
@@ -117,6 +112,10 @@ export function ScopeSidebar({
 }) {
   const [allAuthors, setAllAuthors] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const tree = useGalleryConceptTree();
+  const chosenAny =
+    selection.tags.length > 0 ||
+    GALLERY_CONCEPT_FILTERS.some((filter) => selection[filter].length > 0);
   const include =
     "Include " +
     num(hiddenCommunityWorks) +
@@ -155,11 +154,25 @@ export function ScopeSidebar({
     ...(mine
       ? [{ key: "mine", label: MINE_CHIPS[mine], remove: () => onMine(null) }]
       : []),
-    ...tagChips(selectedTags).map((chip) => ({
-      key: `tag:${chip.key}`,
-      label: chip.label,
+    // Each concept by its label, in the tree's order, then each custom tag.
+    ...GALLERY_CONCEPT_FILTERS.flatMap((filter) =>
+      selection[filter].map((id) => ({
+        key: `${filter}:${id}`,
+        label:
+          tree?.conceptOf(id)?.label ?? galleryTagLabel(id.replace(/-/gu, " ")),
+        remove: () =>
+          onSelection(
+            filter === "functions"
+              ? toggleGalleryFunction(selection, id, tree)
+              : { [filter]: selection[filter].filter((each) => each !== id) },
+          ),
+      })),
+    ),
+    ...selection.tags.map((tag) => ({
+      key: `tag:${tag}`,
+      label: galleryTagLabel(tag),
       remove: () =>
-        onTags(selectedTags.filter((tag) => !chip.tags.includes(tag))),
+        onSelection({ tags: selection.tags.filter((each) => each !== tag) }),
     })),
     ...(author
       ? [{ key: "author", label: author, remove: () => onAuthor(null) }]
@@ -173,7 +186,7 @@ export function ScopeSidebar({
     if (referencesOnly !== referencesDefault) onReferencesOnly();
     if (mine) onMine(null);
     onNetlist("any");
-    if (selectedTags.length) onTags([]);
+    if (chosenAny) onSelection(NOTHING_CHOSEN);
     if (author) onAuthor(null);
   };
   return (
@@ -383,24 +396,23 @@ export function ScopeSidebar({
           <>
             <div className="gallery-sidebar-heading">
               <h2>Tags</h2>
-              {selectedTags.length ? (
+              {chosenAny ? (
                 <button
                   type="button"
                   className="gallery-sidebar-clear"
                   data-testid="review-tags-clear"
-                  onClick={() => onTags([])}
+                  onClick={() => onSelection(NOTHING_CHOSEN)}
                 >
                   Clear
                 </button>
               ) : null}
             </div>
             <div className="review-sidebar-tags" data-testid="review-tags">
-              <GalleryTagGroups
-                tags={tags}
-                groupCounts={tagGroupCounts}
+              <GalleryConceptTreeView
+                counts={conceptCounts}
                 countsLoading={tagsLoading}
-                selected={selectedTags}
-                onChange={onTags}
+                selection={selection}
+                onChange={onSelection}
               />
             </div>
           </>

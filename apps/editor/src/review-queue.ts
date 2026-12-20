@@ -2,6 +2,8 @@
 // said about it. This module is the page's data and rules; the page draws
 // them.
 
+import { type GalleryEntryConcepts } from "./gallery-concept-selection";
+import { readGalleryConceptIds } from "./gallery-filters";
 import { COMPARISON_SOURCES, gallerySourceOfEntryId } from "./gallery-sources";
 
 /** An issue's reasons; "simple" and "duplicate" are community's. */
@@ -198,6 +200,8 @@ export interface ReviewCard extends FeedbackCounts {
   reviews: number | null;
   /** Its Gallery tags, which the sidebar's Tags narrow the list by. */
   tags: string[];
+  /** Its concepts (#2751), which the same tree as the Gallery's narrows by. */
+  classification?: GalleryEntryConcepts;
   likes: number;
   likedByViewer: boolean;
   mine: ShownReview | null;
@@ -333,12 +337,20 @@ export function matchesMine(card: ReviewCard, filter: MineFilter): boolean {
 }
 
 /** The tags an address narrows the list to (`&tags=a,b`), lowercased. */
+/** The concepts the address chooses (`functions=`, …), as the Gallery's link spells them. */
+export function conceptsFromSearch(search: string) {
+  const params = new URLSearchParams(search);
+  const read = (kind: string) =>
+    readGalleryConceptIds((params.get(kind) ?? "").split(","));
+  return {
+    functions: read("functions"),
+    implementations: read("implementations"),
+    attributes: read("attributes"),
+  };
+}
+
 export const tagsFromSearch = (search: string) =>
   (new URLSearchParams(search).get("tags") ?? "")
     .split(",")
     .map((tag) => tag.trim().toLowerCase())
     .filter(Boolean);
-/** Whether a drawing carries any of the tags, or no tag is chosen. */
-export const tagged = (card: ReviewCard, tags: readonly string[]) =>
-  !tags.length ||
-  (card.tags ?? []).some((tag) => tags.includes(tag.toLowerCase()));

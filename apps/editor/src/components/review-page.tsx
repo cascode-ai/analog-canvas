@@ -159,6 +159,8 @@ export function ReviewPage({
     setMine,
     tags,
     setTags,
+    concepts,
+    setConcepts,
     search,
     setSearch,
     netlist,
@@ -675,7 +677,10 @@ export function ReviewPage({
           passed: "None of your drawings here has passed yet.",
           "no-reference": "Every drawing of yours here has a reference figure.",
         }[mine]
-      : tags.length
+      : tags.length ||
+          concepts.functions.length ||
+          concepts.implementations.length ||
+          concepts.attributes.length
         ? "No drawing here has these tags."
         : author
           ? `No drawing by ${author} here.`
@@ -722,12 +727,13 @@ export function ReviewPage({
           choose={choose}
           counts={counts}
           stores={storesShown}
-          tags={tagCounts.tags}
-          tagGroupCounts={tagCounts.groups}
+          conceptCounts={tagCounts}
           tagsLoading={listStatus === "loading" && empty}
-          selectedTags={tags}
-          onTags={(next) => {
-            setTags(next.map((tag) => tag.toLowerCase()));
+          selection={{ ...concepts, tags }}
+          onSelection={({ tags: nextTags, ...nextConcepts }) => {
+            if (nextTags) setTags(nextTags.map((tag) => tag.toLowerCase()));
+            if (Object.keys(nextConcepts).length)
+              setConcepts((current) => ({ ...current, ...nextConcepts }));
             keepOpen();
           }}
           referencesOnly={referencesOnly}

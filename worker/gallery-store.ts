@@ -21,6 +21,10 @@ import {
   type GalleryClassification,
   type GalleryPlatformClassification,
 } from "../apps/editor/src/gallery-concepts";
+import {
+  galleryTagConcepts,
+  type GalleryTagConcept,
+} from "./gallery-tag-concepts";
 
 /**
  * A circuit's id is its address, so it is short enough to read out loud and
@@ -246,6 +250,12 @@ export interface GalleryEntrySummary extends GalleryCardFields {
    */
   tagGroups?: Record<string, string>;
   /**
+   * Each tag that names a concept its classification holds, with that
+   * concept's id and canonical tag (#2751): the card shows the canonical name
+   * and filters by the concept, so the wall still holds the card.
+   */
+  tagConcepts?: Record<string, GalleryTagConcept>;
+  /**
    * Whether this circuit currently extracts to a design netlist. A schematic
    * is allowed to be abbreviated, so this is a mark of extra completeness and
    * never a gate: circuits without it are published and browsed alike.
@@ -465,6 +475,8 @@ export function summaryOf(
   );
   const tags = unwrapTags(row.tags);
   const tagGroups = galleryAliasTagGroups(tags);
+  const classification = classificationOf(row);
+  const tagConcepts = galleryTagConcepts(tags, classification);
   return {
     ...presentationOf(row),
     rights,
@@ -500,7 +512,8 @@ export function summaryOf(
     schemaVersion: row.schema_version,
     tags,
     ...(tagGroups ? { tagGroups } : {}),
-    classification: classificationOf(row),
+    ...(tagConcepts ? { tagConcepts } : {}),
+    classification,
     ...(details && platformClassification ? { platformClassification } : {}),
     netlistable: row.netlistable === 1,
     ...(row.ai_generated === 1 ? { aiGenerated: true } : {}),

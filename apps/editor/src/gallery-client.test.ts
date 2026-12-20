@@ -33,7 +33,7 @@ it("loads the linked wall's complete query, including source, text and both nega
     seed: "fixed",
   });
   expect(galleryFeedQueryKey(query)).toBe(
-    "source=analoggenie&q=mirror&attention=1&reason=unrouted&owner=alice&tags=bias&netlistable=0&ai=dataset&liked=1&parts=6-10&order=random&seed=fixed",
+    "source=analoggenie&q=mirror&attention=1&reason=unrouted&owner=alice&tags=bias&netlistable=0&ai=dataset&liked=1&parts=6-10",
   );
   const asked: string[] = [];
   await loadGalleryFeed(async (url) => {
@@ -41,6 +41,29 @@ it("loads the linked wall's complete query, including source, text and both nega
     return Response.json({ entries: [], nextCursor: null });
   }, query);
   expect(asked).toEqual([`/api/gallery?${galleryFeedQueryKey(query)}`]);
+});
+
+it("ranks a search by relevance unless the reader chose an order, Newest too (#2751)", () => {
+  const searched = resolveGalleryFilters(
+    "?q=op-amp&functions=dac&implementations=r-2r,current-steering&attributes=single-ended",
+    null,
+  );
+  // A shuffle is the unsearched wall's; a search asks for no order at all.
+  expect(
+    galleryFeedQueryKey(
+      galleryQueryFromFilters(searched, { order: "random", seed: "fixed" }),
+    ),
+  ).toBe(
+    "q=op-amp&functions=dac&implementations=r-2r%2Ccurrent-steering&attributes=single-ended&tier=auto",
+  );
+  expect(
+    galleryFeedQueryKey(galleryQueryFromFilters(searched, { order: "newest" })),
+  ).toMatch(/&order=newest$/u);
+  expect(
+    galleryFeedQueryKey(
+      galleryQueryFromFilters({ ...searched, search: "" }, { order: "newest" }),
+    ),
+  ).not.toContain("order=");
 });
 
 it("asks for the community's circuits alone while the datasets are hidden", () => {
@@ -101,6 +124,10 @@ it("requests tag counts for the wall's filters, leaving out its tag choice", asy
   const payload = {
     tags: [{ tag: "ota", count: 2 }],
     groups: [{ group: "Amplifiers", count: 2 }],
+    functions: [{ id: "op-amp", count: 2 }],
+    implementations: [],
+    attributes: [{ id: "single-ended", count: 1 }],
+    attributed: 1,
   };
   const fetchLike = vi
     .fn<typeof fetch>()
@@ -125,16 +152,19 @@ it("requests tag counts for the wall's filters, leaving out its tag choice", asy
   expect(fetchLike).toHaveBeenLastCalledWith("/api/gallery/tags", {
     credentials: "same-origin",
   });
-  // A wall narrowed to one contributor counts only their tags; the tag
-  // choice itself never narrows its own counts.
+  // A wall narrowed to one contributor counts only their tags. The tag and
+  // concept choices go along: the server leaves each one out of its own
+  // counts, and narrows the others' by it (#2751).
   await loadGalleryTagSummary(fetchLike, {
     author: "Singh",
     ownerUserId: "user-1",
     tags: ["ota"],
+    functions: ["op-amp"],
     netlistable: true,
+    order: "likes",
   });
   expect(fetchLike).toHaveBeenLastCalledWith(
-    "/api/gallery/tags?owner=user-1&netlistable=1",
+    "/api/gallery/tags?owner=user-1&tags=ota&functions=op-amp&netlistable=1",
     { credentials: "same-origin" },
   );
   await loadGalleryTagSummary(fetchLike, { author: "Singh" });

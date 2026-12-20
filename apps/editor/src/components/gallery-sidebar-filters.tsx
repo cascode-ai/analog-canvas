@@ -15,6 +15,9 @@ import {
   GALLERY_ISSUE_KINDS,
   galleryIssueKindLabel,
 } from "../gallery-issue-kinds";
+import { toggleGalleryFunction } from "../gallery-concept-selection";
+import type { GalleryConceptTree } from "../gallery-concept-tree";
+import { useGalleryConceptTree } from "./gallery-concept-tree";
 
 type UpdateFilters = (patch: Partial<GalleryFilterState>) => void;
 
@@ -30,10 +33,25 @@ export interface ChosenGalleryFilter {
 /** Every chosen filter, in the order the sidebar offers them. */
 export function chosenGalleryFilters(
   filters: GalleryFilterState,
+  tree: GalleryConceptTree | null = null,
 ): ChosenGalleryFilter[] {
   const { ai, subcomponents, parts, tags, attentionKind } = filters;
   const without = <T,>(list: readonly T[], item: T) =>
     list.filter((each) => each !== item);
+  // A concept by its label once the tree has loaded (#2751).
+  const conceptLabel = (id: string) =>
+    tree?.conceptOf(id)?.label ?? galleryTagLabel(id.replace(/-/gu, " "));
+  const conceptChips = (
+    kind: "functions" | "implementations" | "attributes",
+  ): ChosenGalleryFilter[] =>
+    filters[kind].map((id) => ({
+      key: `${kind}-${id}`,
+      label: conceptLabel(id),
+      remove:
+        kind === "functions"
+          ? toggleGalleryFunction(filters, id, tree)
+          : { [kind]: without(filters[kind], id) },
+    }));
   const tagChip = (tag: string): ChosenGalleryFilter => ({
     key: `tag-${tag}`,
     label: galleryTagLabel(tag),
@@ -84,6 +102,9 @@ export function chosenGalleryFilters(
         label: `Reason: ${galleryIssueKindLabel(attentionKind)}`,
         remove: { attentionKind: null },
       },
+    ...conceptChips("functions"),
+    ...conceptChips("implementations"),
+    ...conceptChips("attributes"),
     ...tags.filter((tag) => !galleryOriginTagMark(tag)).map(tagChip),
   ];
   return chosen.filter((chip): chip is ChosenGalleryFilter => chip !== false);
@@ -104,14 +125,24 @@ function clearedFilters(): Partial<GalleryFilterState> {
 }
 
 /** What is chosen, under the search: one chip each, then Clear all. */
-export function GalleryChosenFilters({
-  filters,
-  updateFilters,
-}: {
+export function GalleryChosenFilters(props: {
   filters: GalleryFilterState;
   updateFilters: UpdateFilters;
 }) {
-  const chosen = chosenGalleryFilters(filters);
+  return <GalleryChosenFilterChips {...props} tree={useGalleryConceptTree()} />;
+}
+
+/** The chosen filters' chips, concepts named by the tree once it loads. */
+export function GalleryChosenFilterChips({
+  filters,
+  updateFilters,
+  tree,
+}: {
+  filters: GalleryFilterState;
+  updateFilters: UpdateFilters;
+  tree: GalleryConceptTree | null;
+}) {
+  const chosen = chosenGalleryFilters(filters, tree);
   if (chosen.length === 0) return null;
   return (
     <div

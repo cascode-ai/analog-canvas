@@ -8,6 +8,8 @@ import { expect, test } from "./gallery-test.js";
 import { test as localTest } from "@playwright/test";
 import type { Locator, Page, Route } from "@playwright/test";
 import { publicMeasurement } from "../../../worker/gallery-measurement";
+import { galleryTagConcepts } from "../../../worker/gallery-tag-concepts";
+import { classifyGalleryEntry } from "../src/gallery-concepts";
 import { serializeProject } from "@icm/project-protocol";
 import {
   awaitEditorReady,
@@ -1349,14 +1351,18 @@ test("the wall count ranks contributors over every page, opens each author's wal
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get("author") === "Alice" &&
-      url.searchParams.get("tags") === "amplifier",
+      // A link's concept tag is chosen as its concept (#2751).
+      url.searchParams.get("functions") === "amplifier",
   );
   await expect(page.getByTestId("gallery-filter")).toContainText(
     "Circuits by Alice",
   );
   await expect(page.getByTestId("gallery-tile-alice-1")).toBeVisible();
-  // The tags beside the wall are counted for the same contributor.
-  await expect.poll(() => tagQueries.at(-1)).toBe("?author=Alice&tier=auto");
+  // The tags beside the wall are counted for the same contributor; the
+  // server leaves the tag choice out of the tags' own counts (#2751).
+  await expect
+    .poll(() => tagQueries.at(-1))
+    .toBe("?author=Alice&functions=amplifier&tier=auto");
   await page.getByTestId("gallery-count-panel").click();
   await expect(popover).toContainText("1 author");
   await expect(names).toHaveText(["Alice"]);
@@ -1366,7 +1372,7 @@ test("the wall count ranks contributors over every page, opens each author's wal
   await expect(page).toHaveURL(
     (url) =>
       !url.searchParams.has("author") &&
-      url.searchParams.get("tags") === "amplifier",
+      url.searchParams.get("functions") === "amplifier",
   );
   await expect(page.getByTestId("gallery-filter")).toHaveCount(0);
 
@@ -1515,10 +1521,20 @@ test("a tab older than the deploy opens a tile's circuit when its opened card is
 });
 
 /** A circuit with more to read than its wall card shows. */
+/** A row's tags with the classification and tag concepts the Worker adds. */
+function classified(tags: string[]) {
+  const classification = classifyGalleryEntry(tags, null);
+  return {
+    tags,
+    classification,
+    tagConcepts: galleryTagConcepts(tags, classification),
+  };
+}
+
 const READ = tile("r1", {
   name: "Folded Cascode",
   description: "A folded cascode with a wide-swing mirror.",
-  tags: ["op amp", "folded cascode", "wide swing", "low noise"],
+  ...classified(["op amp", "folded cascode", "wide swing", "low noise"]),
   hasReference: true,
 });
 
@@ -1556,7 +1572,13 @@ test("an opened card closes with Esc, a click beside it or Back, and the wall st
   await expect(card).toBeHidden();
   expect(await foil(card.locator("xpath=.."))).toBe("none");
   expect(await foil(reading.locator(".gallery-tile-wrap"))).toMatch(foiled);
-  for (const tag of ["op-amp", "folded-cascode", "wide-swing", "low-noise"])
+  // Every tag by its concept's canonical name (#2751).
+  for (const tag of [
+    "operational-amplifier",
+    "folded-cascode",
+    "wide-swing",
+    "low-noise",
+  ])
     await expect(
       reading.getByTestId(`gallery-tile-tag-r1-${tag}`),
     ).toBeVisible();
@@ -1590,11 +1612,14 @@ test("an opened card closes with Esc, a click beside it or Back, and the wall st
     0,
   );
 
-  // A tag closes it and narrows the wall, without an entry left for Back.
+  // A tag closes it and narrows the wall, without an entry left for Back;
+  // one naming a concept the card holds chooses the concept (#2751).
   await reading.getByTestId("gallery-tile-tag-r1-low-noise").click();
   await expect(reading).toHaveCount(0);
-  await expect(page).toHaveURL(/tags=low(?:\+|%20)noise/u);
-  await expect(page.getByTestId("gallery-chosen-tag-low-noise")).toBeVisible();
+  await expect(page).toHaveURL(/attributes=low-noise/u);
+  await expect(
+    page.getByTestId("gallery-chosen-attributes-low-noise"),
+  ).toBeVisible();
 
   // A new tab still opens the editor at the circuit's address.
   const [tab] = await Promise.all([
@@ -2213,7 +2238,7 @@ test("the Ahuja card shows two whole tags on one line and still matches a hidden
       conditions: ["5 pF", "tt", "27 °C"],
       feature: "No RHP zero or nulling resistor.",
     },
-    tags: [
+    ...classified([
       "op amp",
       "two-stage",
       "ahuja compensation",
@@ -2222,7 +2247,7 @@ test("the Ahuja card shows two whole tags on one line and still matches a hidden
       "telescopic cascode",
       "low-voltage cascode mirror",
       "amplifier",
-    ],
+    ]),
   });
   await serveWall(page, () => ({
     entries: [ahuja, tile("untagged")],
@@ -2236,7 +2261,10 @@ test("the Ahuja card shows two whole tags on one line and still matches a hidden
   ).toHaveCount(0);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 850 });
-    await expect(chips).toHaveText(["Op Amp", "Ahuja Compensation"]);
+    await expect(chips).toHaveText([
+      "Operational Amplifier",
+      "Ahuja Compensation",
+    ]);
     await expect(card.getByText("Gain 75.3 dB")).toBeVisible();
     await expect(card.getByText("From description")).toBeVisible();
     await expect(card.getByText("5 pF · tt · 27 °C")).toBeVisible();
@@ -2267,8 +2295,9 @@ test("the Ahuja card shows two whole tags on one line and still matches a hidden
     .getByRole("searchbox", { name: "Search circuits" })
     .fill("telescopic cascode");
   await expect(page.getByTestId("gallery-tile-untagged")).toHaveCount(0);
+  // A tag naming a concept chooses the concept (#2751).
   await chips.first().click();
-  await expect(page).toHaveURL(/tags=op(?:\+|%20)amp/);
+  await expect(page).toHaveURL(/functions=operational-amplifier/);
 });
 
 test("opens the exact saved OTA test from the inline measurement by keyboard", async ({
@@ -2700,7 +2729,7 @@ for (const width of [1280, 390]) {
     await page
       .getByRole("button", { name: "Expand Power", exact: true })
       .click();
-    await page.getByTestId("gallery-tag-option-ldo").click();
+    await page.getByTestId("gallery-concept-ldo").click();
     await row("Source")
       .getByRole("button", { name: "Datasets", exact: true })
       .click();
@@ -2728,7 +2757,7 @@ for (const width of [1280, 390]) {
       (url) =>
         !url.searchParams.has("ai") &&
         url.searchParams.get("netlist") === "1" &&
-        url.searchParams.get("tags") === "ldo",
+        url.searchParams.get("functions") === "ldo",
     );
     await chosen.getByRole("button", { name: "Clear all" }).click();
     await expect(chosen).toHaveCount(0);
@@ -2736,7 +2765,9 @@ for (const width of [1280, 390]) {
     await expect(page).toHaveURL(
       (url) =>
         url.searchParams.get("q") === "LDO" &&
-        ["tags", "ai", "netlist"].every((key) => !url.searchParams.has(key)),
+        ["functions", "ai", "netlist"].every(
+          (key) => !url.searchParams.has(key),
+        ),
     );
     await expect(page.getByTestId("gallery-tile-community-ldo")).toBeVisible();
   });
@@ -2847,7 +2878,8 @@ test("a linked wall names every choice under the search, and removing one keeps 
   await chosen.getByRole("button", { name: "Remove From Virtuoso" }).click();
   await expect(page).toHaveURL(
     (url) =>
-      url.searchParams.get("tags") === "ota" &&
+      // A link's concept tag is chosen as its concept (#2751).
+      url.searchParams.get("functions") === "ota" &&
       url.searchParams.get("parts") === "0-10,31-" &&
       ["ai", "subcomponents", "netlist", "reference"].every(
         (key) => url.searchParams.get(key) === "0",
@@ -2860,8 +2892,8 @@ test("a linked wall names every choice under the search, and removing one keeps 
   await expect(chosen).toHaveCount(0);
   await expect(page).toHaveURL((url) =>
     [
-      ...["tags", "parts", "ai", "subcomponents", "netlist", "reference"],
-      ...["attention", "liked", "sim"],
+      ...["tags", "functions", "parts", "ai", "subcomponents", "netlist"],
+      ...["reference", "attention", "liked", "sim"],
     ].every((key) => !url.searchParams.has(key)),
   );
 });
@@ -2878,6 +2910,16 @@ test("netlist filter scopes the category and tag counts from a link on, and igno
     groups: [
       { group: "Amplifiers", count: filtered ? 1 : 3 },
       ...(!filtered ? [{ group: "Conversion", count: 1 }] : []),
+    ],
+    // A group counts its functions' circuits (#2751).
+    functions: [
+      { id: "amplifier", count: filtered ? 1 : 2 },
+      ...(!filtered
+        ? [
+            { id: "ota", count: 1 },
+            { id: "comparator", count: 1 },
+          ]
+        : []),
     ],
   });
   const scopes: boolean[] = [];
@@ -2909,7 +2951,7 @@ test("netlist filter scopes the category and tag counts from a link on, and igno
       .getByRole("checkbox", { name, exact: true })
       .locator(".gallery-sidebar-count");
   const amplifierCount = page
-    .getByTestId("gallery-tag-option-amplifier")
+    .getByTestId("gallery-concept-amplifier")
     .locator(".gallery-sidebar-count");
   const toggle = page.getByTestId("gallery-filter-netlistable");
   await expect(categoryCount("Amplifiers")).toHaveText("1");
@@ -3099,27 +3141,26 @@ test("a search keeps what it found when the window comes back into focus", async
 });
 // Tags.
 
-test("tag categories select all children, retain other groups and expose mixed selection", async ({
+test("a group chooses all its functions, keeps other groups and shows a mixed choice", async ({
   page,
 }) => {
   const queries: string[][] = [];
-  const tags = [
-    { tag: "amplifier", count: 3 },
-    { tag: "op", count: 1 },
-    { tag: "buffer", count: 2 },
-  ];
-  // The server groups alias spellings; the first paint carries no aliases.
-  const tagGroups = { op: "Amplifiers" };
-  await mockGalleryApi(page, { tags, tagGroups }, async (url, route) => {
+  await mockGalleryApi(page, { tags: [] }, async (url, route) => {
     // The emptied wall's way-out totals (`limit=1`) are not the wall's query.
     if (url.searchParams.get("limit") !== "1")
       queries.push(
-        (url.searchParams.get("tags") ?? "").split(",").filter(Boolean),
+        (url.searchParams.get("functions") ?? "").split(",").filter(Boolean),
       );
     return route.fulfill({ json: { entries: [], nextCursor: null } });
   });
-  // Buffers holds more tags than `buffer`, so that group stays partly selected.
+  // A link from before the concept tree names a concept by its tag: it is
+  // chosen as that concept (#2751).
   await page.goto("/?tags=buffer");
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("functions") === "buffer" &&
+      !url.searchParams.has("tags"),
+  );
   const sidebar = page.getByTestId("gallery-tag-sidebar");
   const category = sidebar.getByRole("checkbox", {
     name: "Amplifiers",
@@ -3133,26 +3174,20 @@ test("tag categories select all children, retain other groups and expose mixed s
     has: page.getByRole("checkbox", { name: "Amplifiers", exact: true }),
   });
   await expect(category).toHaveAttribute("aria-checked", "false");
-  await expect(buffer).toHaveAttribute("aria-checked", "mixed");
+  await expect(buffer).toHaveAttribute("aria-checked", "true");
   await category.click();
   await expect(category).toHaveAttribute("aria-checked", "true");
-  const children = group.locator(".gallery-sidebar-tag");
-  expect(await children.count()).toBeGreaterThan(20);
+  const functions = group.locator(
+    ".gallery-concept-function > .gallery-sidebar-tag",
+  );
+  expect(await functions.count()).toBeGreaterThan(3);
   await expect(
-    group.locator('.gallery-sidebar-tag[aria-pressed="true"]'),
-  ).toHaveCount(await children.count());
+    group.locator('.gallery-concept-function > [aria-pressed="true"]'),
+  ).toHaveCount(await functions.count());
   await expect
     .poll(() => queries.at(-1))
-    .toEqual(
-      expect.arrayContaining([
-        "buffer",
-        "op",
-        "ota",
-        "amplifier",
-        "source degeneration",
-      ]),
-    );
-  await page.getByTestId("gallery-tag-option-ota").click();
+    .toEqual(expect.arrayContaining(["buffer", "amplifier", "ota"]));
+  await page.getByTestId("gallery-concept-ota").click();
   await expect(category).toHaveAttribute("aria-checked", "mixed");
   await category.press("Space");
   await expect(category).toHaveAttribute("aria-checked", "true");
@@ -3160,13 +3195,13 @@ test("tag categories select all children, retain other groups and expose mixed s
   await sidebar
     .getByRole("button", { name: "Collapse Amplifiers", exact: true })
     .click();
-  await expect(page.getByTestId("gallery-tag-option-ota")).toBeHidden();
+  await expect(page.getByTestId("gallery-concept-ota")).toBeHidden();
   await expect(category).toHaveAttribute("aria-checked", "true");
   await page.reload();
   await expect(category).toHaveAttribute("aria-checked", "true");
   await category.press("Enter");
   await expect(category).toHaveAttribute("aria-checked", "false");
-  await expect(buffer).toHaveAttribute("aria-checked", "mixed");
+  await expect(buffer).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => queries.at(-1)).toEqual(["buffer"]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: /^Search & filters/ }).click();
@@ -3174,7 +3209,7 @@ test("tag categories select all children, retain other groups and expose mixed s
   await expect(category).toHaveAttribute("aria-checked", "true");
   await category.click();
   await expect(category).toHaveAttribute("aria-checked", "false");
-  await expect(buffer).toHaveAttribute("aria-checked", "mixed");
+  await expect(buffer).toHaveAttribute("aria-checked", "true");
 });
 
 test("the tag sidebar resizes by dragging and keyboard, remembers width and adapts to narrow windows", async ({
@@ -3445,10 +3480,11 @@ test("the tag menu multi-selects and a tile's tag joins the selection", async ({
     { tag: "adc", count: 2 },
     { tag: "pll", count: 1 },
   ];
-  await mockGalleryApi(page, { tags }, async (url, route) => {
-    listQueries.push(url.searchParams.get("tags") ?? "");
+  const functions = tags.map(({ tag, count }) => ({ id: tag, count }));
+  await mockGalleryApi(page, { tags, functions }, async (url, route) => {
+    listQueries.push(url.searchParams.get("functions") ?? "");
     return route.fulfill({
-      json: { entries: [tile("t-pll", { tags: ["pll"] })], nextCursor: null },
+      json: { entries: [tile("t-pll", classified(["pll"]))], nextCursor: null },
     });
   });
 
@@ -3461,7 +3497,7 @@ test("the tag menu multi-selects and a tile's tag joins the selection", async ({
       .click();
   // A group's name and its tags share one type and rhythm; a tag row stays
   // a compact line, its box starting where its group's name does.
-  const amplifier = page.getByTestId("gallery-tag-option-amplifier");
+  const amplifier = page.getByTestId("gallery-concept-amplifier");
   expect((await amplifier.boundingBox())!.height).toBeLessThanOrEqual(28);
   const rhythm = await sidebar
     .getByRole("checkbox", { name: "Amplifiers", exact: true })
@@ -3494,16 +3530,19 @@ test("the tag menu multi-selects and a tile's tag joins the selection", async ({
     itemGap: 1,
     tagIndent: 0,
   });
-  await page.getByTestId("gallery-tag-option-amplifier").click();
-  await page.getByTestId("gallery-tag-option-adc").click();
-  await expect(page).toHaveURL(/tags=amplifier%2Cadc|tags=amplifier,adc/);
+  await page.getByTestId("gallery-concept-amplifier").click();
+  await page.getByTestId("gallery-concept-adc").click();
+  await expect(page).toHaveURL(
+    /functions=amplifier%2Cadc|functions=amplifier,adc/,
+  );
   await expect.poll(() => listQueries.at(-1)).toBe("amplifier,adc");
 
   // Clearing asks for the full wall; a tile's tag chip re-enters selection.
   await page.getByTestId("gallery-filters-clear").click();
   await expect.poll(() => listQueries.at(-1)).toBe("");
+  // Its group opens by itself to show the choice.
   await page.getByTestId("gallery-tile-tag-t-pll-pll").click();
-  await expect(page.getByTestId("gallery-tag-option-pll")).toHaveAttribute(
+  await expect(page.getByTestId("gallery-concept-pll")).toHaveAttribute(
     "aria-pressed",
     "true",
   );

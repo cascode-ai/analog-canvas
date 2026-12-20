@@ -35,6 +35,10 @@ import { ACCOUNT_CHANGED_EVENT, readSessionUser } from "./account";
 import { GalleryChrome } from "./gallery-chrome";
 import { useGalleryDiscord } from "./gallery-discord";
 import { GalleryTagSidebar } from "./gallery-tag-sidebar";
+import {
+  GalleryConceptTreeView,
+  useGalleryConceptTree,
+} from "./gallery-concept-tree";
 import { Masonry } from "./masonry";
 import { GallerySourceNote, useGalleryDatasets } from "./gallery-datasets";
 import { GalleryOrderMenu } from "./gallery-order-menu";
@@ -62,7 +66,7 @@ import {
   GalleryFilterRows,
 } from "./gallery-sidebar-filters";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
-import { GalleryWallTile } from "./gallery-feed-tile";
+import { GalleryWallTile, type GalleryCardConcept } from "./gallery-feed-tile";
 
 const GalleryWallEmptyStatus = lazy(() =>
   import("./gallery-feed-empty").then((module) => ({
@@ -180,6 +184,9 @@ function GalleryWallView({
     author,
     ownerUserId,
     tags: selectedTags,
+    functions: selectedFunctions,
+    implementations: selectedImplementations,
+    attributes: selectedAttributes,
     search: searchQuery,
     netlistable: netlistableOnly,
     withoutNetlist: withoutNetlistOnly,
@@ -222,6 +229,9 @@ function GalleryWallView({
       queriedAuthor,
       ownerUserId,
       selectedTags,
+      selectedFunctions,
+      selectedImplementations,
+      selectedAttributes,
       netlistableOnly,
       withoutNetlistOnly,
       withoutReferenceOnly,
@@ -250,6 +260,7 @@ function GalleryWallView({
 
   const {
     tagOptions,
+    conceptCounts,
     rememberWall,
     tagGroupCounts,
     tagCountsScope,
@@ -374,6 +385,8 @@ function GalleryWallView({
     });
   }
 
+  // A card's tag filters by its exact text; one naming a concept the card's
+  // classification holds chooses that concept instead (#2751).
   function toggleTag(tag: string): void {
     setFilters((previous) => ({
       ...previous,
@@ -382,6 +395,25 @@ function GalleryWallView({
         : [...previous.tags, tag],
     }));
   }
+
+  function chooseConcept({ filter, id }: GalleryCardConcept): void {
+    setFilters((previous) =>
+      previous[filter].includes(id)
+        ? previous
+        : { ...previous, [filter]: [...previous[filter], id] },
+    );
+  }
+
+  // A link or kept choice from before the concept tree names a concept by
+  // its tag; it is chosen as the concept, which the tree shows (#2751).
+  const conceptTree = useGalleryConceptTree();
+  useEffect(() => {
+    if (!conceptTree || selectedTags.length === 0) return;
+    setFilters((previous) => {
+      const patch = conceptTree.tagsAsConcepts(previous);
+      return patch ? { ...previous, ...patch } : previous;
+    });
+  }, [conceptTree, selectedTags, setFilters]);
 
   const entries = useMemo(
     () => (answersQuery ? galleryWallEntries(state) : []),
@@ -394,7 +426,10 @@ function GalleryWallView({
   const searchAnswered =
     Boolean(normalizedSearchQuery) && state.search === normalizedSearchQuery;
   const searchingLoaded = Boolean(normalizedSearchQuery) && !searchAnswered;
-  const visibleEntries = normalizedSearchQuery
+  // The server's answer stands as it came: a concept's other names match
+  // circuits whose own words do not (#2751). Only while it is on its way
+  // does the wall narrow what it holds by the plain text rule.
+  const visibleEntries = searchingLoaded
     ? entries.filter((entry) =>
         galleryEntryMatchesQuery(entry, normalizedSearchQuery),
       )
@@ -645,7 +680,11 @@ function GalleryWallView({
         </div>
         {discord}
         {view === "gallery" ? (
-          <GalleryOrderMenu order={order} onChoose={chooseOrder} />
+          <GalleryOrderMenu
+            order={order}
+            onChoose={chooseOrder}
+            searching={Boolean(serverSearch)}
+          />
         ) : null}
         {/* The shelf states its own count ("N of 20 saved"); this one
             describes the community wall and leaves with it. */}
@@ -685,11 +724,25 @@ function GalleryWallView({
       {view === "gallery" ? (
         <div className="gallery-browser">
           <GalleryTagSidebar
-            tags={tagOptions}
-            groupCounts={tagGroupCounts}
-            countsLoading={tagCountsScope !== tagScope}
-            selected={selectedTags}
-            onChange={(tags) => updateFilters({ tags })}
+            tags={
+              <GalleryConceptTreeView
+                counts={{
+                  ...conceptCounts,
+                  tags: tagOptions,
+                  ...(tagGroupCounts["Custom & legacy"] !== undefined
+                    ? { custom: tagGroupCounts["Custom & legacy"] }
+                    : {}),
+                }}
+                countsLoading={tagCountsScope !== tagScope}
+                selection={{
+                  functions: selectedFunctions,
+                  implementations: selectedImplementations,
+                  attributes: selectedAttributes,
+                  tags: selectedTags,
+                }}
+                onChange={updateFilters}
+              />
+            }
             search={searchQuery}
             onSearchChange={(search) => updateFilters({ search })}
             chosenFilters={
@@ -830,9 +883,11 @@ function GalleryWallView({
                             pendingPresentation.get(entry.id)?.flags
                           }
                           selectedTags={selectedTags}
+                          searched={searchAnswered}
                           selectAuthor={selectAuthor}
                           toggleLike={toggleLike}
                           toggleTag={toggleTag}
+                          chooseConcept={chooseConcept}
                           setRejecting={setRejecting}
                           setReviewing={setReviewing}
                           withdrawEntry={withdrawEntry}

@@ -30,6 +30,7 @@ const editingSpecs = [
 // and duplicates (#1646).
 const gallerySpecs = [
   "account",
+  "concepts",
   "duplicates",
   "history",
   "moderation",

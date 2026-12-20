@@ -6,8 +6,6 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import type { GalleryTagOption } from "../gallery-client";
-import { GalleryTagGroups } from "./gallery-tag-groups";
 
 const WIDTH_KEY = "icm.gallery.sidebarWidth";
 const COLLAPSED_KEY = "icm.gallery.sidebarCollapsed";
@@ -226,21 +224,14 @@ function readSidebarWidth(): number | null {
 
 export function GalleryTagSidebar({
   tags,
-  groupCounts,
-  countsLoading = false,
-  selected,
-  onChange,
   search,
   onSearchChange,
   chosenFilters,
   filterRows,
   adminTools,
 }: {
-  tags: GalleryTagOption[];
-  groupCounts?: Readonly<Record<string, number>>;
-  countsLoading?: boolean;
-  selected: string[];
-  onChange: (tags: string[]) => void;
+  /** The concept tree (#2751), under the filter rows. */
+  tags: ReactNode;
   search: string;
   onSearchChange: (search: string) => void;
   /** What is chosen, under the search: the one place that says so (#2758). */
@@ -377,13 +368,7 @@ export function GalleryTagSidebar({
         <div className="gallery-sidebar-heading">
           <h2>Tags</h2>
         </div>
-        <GalleryTagGroups
-          tags={tags}
-          {...(groupCounts ? { groupCounts } : {})}
-          countsLoading={countsLoading}
-          selected={selected}
-          onChange={onChange}
-        />
+        {tags}
         {adminTools ? (
           <div className="gallery-sidebar-admin">{adminTools}</div>
         ) : null}

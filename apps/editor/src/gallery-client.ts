@@ -2,6 +2,7 @@ import { GALLERY_READER_HEADER } from "./gallery-reader-scope";
 import { gallerySearchQuery, type GalleryDiscovery } from "./gallery-search";
 import { GALLERY_PINNED_LIMIT } from "./gallery-presentation-order";
 import type { GalleryOrder } from "./gallery-order";
+import type { GalleryEntryConcepts } from "./gallery-concept-selection";
 import type { GalleryCardFields } from "../../../worker/gallery-card";
 import type { GalleryAttention } from "../../../worker/gallery-curation";
 import {
@@ -267,6 +268,24 @@ export interface GalleryFeedEntry
    */
   tagGroups?: Record<string, string>;
   /**
+   * Each tag naming a concept its classification holds, with the concept's
+   * id and canonical tag (#2751): the card shows that name and filters by
+   * the concept.
+   */
+  tagConcepts?: Record<string, { id: string; tag: string }>;
+  /**
+   * Its effective classification (#2756): concept ids, and whether its
+   * function came from its tags or the platform.
+   */
+  classification?: GalleryEntryConcepts & {
+    group?: string | null;
+    provenance?: "tags" | "platform" | "platform-reviewed";
+  };
+  /** Why it answers a search when only a tag, its description or byline does (#2751). */
+  matchReason?:
+    | { field: "tag"; tag: string }
+    | { field: "description" | "author" | "details" };
+  /**
    * Whether the circuit extracts to a design netlist. A mark of extra
    * completeness, never a gate — a schematic is allowed to be abbreviated,
    * and one without this is listed exactly like one with it.
@@ -420,9 +439,20 @@ export interface GalleryTagGroupOption {
   count: number;
 }
 
+/** Circuits under one concept of the taxonomy (#2756). */
+export interface GalleryConceptOption {
+  id: string;
+  count: number;
+}
+
 export interface GalleryTagSummary {
   tags: GalleryTagOption[];
   groups: GalleryTagGroupOption[];
+  functions?: GalleryConceptOption[];
+  implementations?: GalleryConceptOption[];
+  attributes?: GalleryConceptOption[];
+  /** Circuits with any design attribute. */
+  attributed?: number;
 }
 
 export interface GalleryLandingPreload {
@@ -443,8 +473,11 @@ export interface GalleryLandingPreload {
  * added to the wall narrows its tag counts too.
  */
 export function galleryTagScope(query: GalleryFeedQuery): string {
-  // Counts do not depend on the order the wall is shown in.
-  return galleryFeedParams({ ...query, tags: [], order: "newest" }).toString();
+  // Counts do not depend on the order the wall is shown in. The server
+  // leaves each facet's own choice out of its counts, so the custom tags
+  // go along: the concept counts beside them follow them (#2751).
+  const { order: _order, seed: _seed, ...counted } = query;
+  return galleryFeedParams(counted).toString();
 }
 
 /** One public byline and its contribution to the current Gallery results. */
@@ -469,6 +502,10 @@ export interface GalleryFeedQuery {
   author?: string | null;
   ownerUserId?: string | null;
   tags?: readonly string[];
+  /** Concept ids (#2751): any of a kind, every kind. */
+  functions?: readonly string[];
+  implementations?: readonly string[];
+  attributes?: readonly string[];
   /** Only circuits whose drawing extracts to a netlist. */
   netlistable?: boolean;
   /** Only circuits whose drawing does not. */
@@ -530,6 +567,10 @@ function galleryFeedParams(query: GalleryFeedQuery): URLSearchParams {
   if (query.tags && query.tags.length > 0) {
     params.set("tags", query.tags.join(","));
   }
+  for (const kind of ["functions", "implementations", "attributes"] as const) {
+    const ids = query[kind];
+    if (ids && ids.length > 0) params.set(kind, ids.join(","));
+  }
   if (query.netlistable) params.set("netlistable", "1");
   else if (query.withoutNetlist) params.set("netlistable", "0");
   if (query.withoutReference) params.set("reference", "0");
@@ -558,9 +599,17 @@ function galleryFeedParams(query: GalleryFeedQuery): URLSearchParams {
     params.set("tier", "auto");
   }
   // The order last, so an unfiltered wall's first page reads as index.html's
-  // early request asks for it (galleryEarlyUrls).
-  if (query.order && query.order !== "newest") params.set("order", query.order);
-  if (query.order === "random" && query.seed) params.set("seed", query.seed);
+  // early request asks for it (galleryEarlyUrls). A search ranks by
+  // relevance unless the reader chose an order (#2751): then that order is
+  // sent, newest too, and a shuffle is not.
+  if (search) {
+    if (query.order && query.order !== "random")
+      params.set("order", query.order);
+  } else {
+    if (query.order && query.order !== "newest")
+      params.set("order", query.order);
+    if (query.order === "random" && query.seed) params.set("seed", query.seed);
+  }
   return params;
 }
 
@@ -816,6 +865,12 @@ export async function loadGalleryTagSummary(
         return group ? { ...option, group } : option;
       }),
       groups: payload.groups ?? [],
+      functions: payload.functions ?? [],
+      implementations: payload.implementations ?? [],
+      attributes: payload.attributes ?? [],
+      ...(typeof payload.attributed === "number"
+        ? { attributed: payload.attributed }
+        : {}),
     };
   } catch {
     return { tags: [], groups: [] };

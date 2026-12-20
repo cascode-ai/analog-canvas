@@ -15,6 +15,19 @@ import { gallerySearchQuery } from "./gallery-search";
 import { gallerySourceByKey, gallerySourceOfEntryId } from "./gallery-sources";
 import { galleryFocusEntryId } from "./gallery-focus";
 
+/** Concept ids as a link or storage spells them; the Worker keeps 64 a kind. */
+export function readGalleryConceptIds(values: readonly unknown[]): string[] {
+  const ids: string[] = [];
+  for (const value of values) {
+    if (typeof value !== "string") continue;
+    const id = value.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/u.test(id) || ids.includes(id)) continue;
+    ids.push(id);
+    if (ids.length === 64) break;
+  }
+  return ids;
+}
+
 export type GalleryView = "gallery" | "shelf";
 export type GalleryTierFilter = "auto" | "verified" | "netlist" | "all";
 export type ActiveGalleryTier = "verified" | "netlist" | "all";
@@ -56,7 +69,12 @@ export interface GalleryFilterState {
   author: string | null;
   /** Stable identity for the selected author; null for legacy links/entries. */
   ownerUserId: string | null;
+  /** Custom tags, matched exactly: those that name no concept (#2751). */
   tags: string[];
+  /** Concept ids of the taxonomy (#2751): any of a kind, every kind. */
+  functions: string[];
+  implementations: string[];
+  attributes: string[];
   /** Free text over name, author, description and tags. */
   search: string;
   /** Only circuits whose drawing extracts to a netlist. */
@@ -111,6 +129,9 @@ const NARROWING_PARAMS = [
   "author",
   "owner",
   "tags",
+  "functions",
+  "implementations",
+  "attributes",
   "q",
   "netlist",
   "reference",
@@ -135,6 +156,9 @@ export function createDefaultGalleryFilters(): GalleryFilterState {
     author: null,
     ownerUserId: null,
     tags: [],
+    functions: [],
+    implementations: [],
+    attributes: [],
     search: "",
     netlistable: false,
     withoutNetlist: false,
@@ -160,6 +184,9 @@ export function galleryFiltersNarrowQuery(
     filters.author !== null ||
     filters.ownerUserId !== null ||
     filters.tags.length > 0 ||
+    filters.functions.length > 0 ||
+    filters.implementations.length > 0 ||
+    filters.attributes.length > 0 ||
     filters.netlistable ||
     filters.withoutNetlist ||
     filters.withoutReference ||
@@ -243,6 +270,15 @@ export function parseGalleryFilterQuery(search: string): {
       ownerUserId:
         ownerUserId.length > 0 ? ownerUserId.slice(0, MAX_FILTER_LENGTH) : null,
       tags: boundedTags((params.get("tags") ?? "").split(",")),
+      functions: readGalleryConceptIds(
+        (params.get("functions") ?? "").split(","),
+      ),
+      implementations: readGalleryConceptIds(
+        (params.get("implementations") ?? "").split(","),
+      ),
+      attributes: readGalleryConceptIds(
+        (params.get("attributes") ?? "").split(","),
+      ),
       search: gallerySearchQuery(params.get("q") ?? ""),
       netlistable: params.get("netlist") === "1",
       withoutNetlist: params.get("netlist") === "0",
@@ -282,6 +318,8 @@ export function galleryFilterSearch(
   set("author", filters.author);
   set("owner", filters.ownerUserId);
   set("tags", filters.tags.length > 0 ? filters.tags.join(",") : null);
+  for (const kind of ["functions", "implementations", "attributes"] as const)
+    set(kind, filters[kind].length > 0 ? filters[kind].join(",") : null);
   set("q", gallerySearchQuery(filters.search) || null);
   set(
     "netlist",
@@ -372,6 +410,15 @@ export function parseStoredGalleryFilters(
     ownerUserId:
       ownerUserId.length > 0 ? ownerUserId.slice(0, MAX_FILTER_LENGTH) : null,
     tags: boundedTags(Array.isArray(record.tags) ? record.tags : []),
+    functions: readGalleryConceptIds(
+      Array.isArray(record.functions) ? record.functions : [],
+    ),
+    implementations: readGalleryConceptIds(
+      Array.isArray(record.implementations) ? record.implementations : [],
+    ),
+    attributes: readGalleryConceptIds(
+      Array.isArray(record.attributes) ? record.attributes : [],
+    ),
     // An older store kept the search and the netlist side; neither is
     // restored (#1675).
     search: "",

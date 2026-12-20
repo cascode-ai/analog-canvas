@@ -144,6 +144,25 @@ it("groups alias spellings on the server, so the first paint needs no aliases", 
   expect(tagGroups["Custom F"]).toBeUndefined();
 });
 
+it("names each tag's held concept on a row, so a card can show and choose it (#2751)", async () => {
+  const { env } = await wall();
+  const rows = (await list(env)).entries as unknown as {
+    name: string;
+    tagConcepts?: Record<string, { id: string; tag: string }>;
+  }[];
+  const of = Object.fromEntries(
+    rows.map(({ name, tagConcepts }) => [name, tagConcepts]),
+  );
+  expect(of["Op amp B"]).toEqual({
+    "op-amp": { id: "operational-amplifier", tag: "operational amplifier" },
+    "two stage": { id: "two-stage", tag: "two stage" },
+    "low-power": { id: "low-power", tag: "low power" },
+  });
+  expect(of["SAR E"]).toEqual({ sar: { id: "sar", tag: "sar" } });
+  // A tag naming no concept is the author's own: no entry, and none at all.
+  expect(of["Custom F"]).toBeUndefined();
+});
+
 it("leaves each facet's own selection out of its counts", async () => {
   const { env } = await wall();
   const all = await counts(env);

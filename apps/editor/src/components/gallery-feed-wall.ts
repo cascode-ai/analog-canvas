@@ -275,6 +275,13 @@ export function withoutManagedGalleryEntry(
 
 const EMPTY_TAG_OPTIONS: GalleryTagSummary["tags"] = [];
 const EMPTY_GROUP_COUNTS: Record<string, number> = {};
+/** Circuits under each concept (#2751), by kind; the attribute group's own count. */
+const EMPTY_CONCEPT_COUNTS: {
+  functions: Record<string, number>;
+  implementations: Record<string, number>;
+  attributes: Record<string, number>;
+  attributed?: number;
+} = { functions: {}, implementations: {}, attributes: {} };
 
 const EMPTY_WALL: GalleryFeedState = {
   status: "loading",
@@ -373,6 +380,7 @@ export function useGalleryWall({
 }) {
   const [tagOptions, setTagOptions] = useState(EMPTY_TAG_OPTIONS);
   const [tagGroupCounts, setTagGroupCounts] = useState(EMPTY_GROUP_COUNTS);
+  const [conceptCounts, setConceptCounts] = useState(EMPTY_CONCEPT_COUNTS);
   // Which wall filters the shown tag counts answer; counts for any other
   // combination show as loading rather than as stale numbers.
   const [tagCountsScope, setTagCountsScope] = useState<string | null>(null);
@@ -390,6 +398,7 @@ export function useGalleryWall({
       tagLandingAvailable.current = false;
       setTagOptions(EMPTY_TAG_OPTIONS);
       setTagGroupCounts(EMPTY_GROUP_COUNTS);
+      setConceptCounts(EMPTY_CONCEPT_COUNTS);
       setTagCountsScope(null);
       return;
     }
@@ -401,6 +410,16 @@ export function useGalleryWall({
           payload.groups.map(({ group, count }) => [group, count]),
         ),
       );
+      const byId = (list: GalleryTagSummary["functions"]) =>
+        Object.fromEntries((list ?? []).map(({ id, count }) => [id, count]));
+      setConceptCounts({
+        functions: byId(payload.functions),
+        implementations: byId(payload.implementations),
+        attributes: byId(payload.attributes),
+        ...(payload.attributed !== undefined
+          ? { attributed: payload.attributed }
+          : {}),
+      });
       setTagCountsScope(tagScope);
     };
     const request =
@@ -936,6 +955,7 @@ export function useGalleryWall({
 
   return {
     tagOptions,
+    conceptCounts,
     rememberWall,
     refreshWall,
     tagGroupCounts,
