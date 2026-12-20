@@ -6,6 +6,7 @@ import { Icon } from "./icon";
 import { Scene } from "./scene";
 import { chapters, cues } from "./timeline";
 import { Resources, Dialog, Discord, type Panel } from "./resources";
+import { referenceLink } from "./reference-projects";
 
 const end = 50;
 function stamp(time: number) {
@@ -372,20 +373,19 @@ export default function QuickTour() {
                           >
                             Open editor ↗
                           </a>
-                          <button
+                          <a
                             className="link"
-                            onClick={() => open("files")}
+                            href={referenceLink("5t-ota")}
+                            target="_blank"
+                            rel="noreferrer"
                           >
-                            Get project
-                          </button>
+                            Open 5T OTA ↗
+                          </a>
                         </>
                       ) : index === 1 ? (
                         <>
                           <button className="btn" onClick={() => open("agent")}>
                             Set up Agent
-                          </button>
-                          <button className="link" onClick={() => open("runs")}>
-                            View runs
                           </button>
                         </>
                       ) : (

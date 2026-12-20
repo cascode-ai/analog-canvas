@@ -1516,7 +1516,8 @@ function WorkspaceEditor({
         return (
           search.has("example") ||
           search.has("project") ||
-          search.has("history")
+          search.has("history") ||
+          search.has("reference")
         );
       })());
   useEffect(() => {

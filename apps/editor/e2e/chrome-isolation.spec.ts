@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { readFile } from "node:fs/promises";
 
-import { chooseComponent, openProjectFile } from "./editor-fixtures.js";
+import { chooseComponent } from "./editor-fixtures.js";
 import { sessionUser, signIn } from "./gallery-fixtures.js";
 
 test("opens the quick tour from the Analog Canvas menu, navigates actions and resumes after skipping", async ({
@@ -96,46 +95,32 @@ test("a returning visitor sees one What's new dot a page until reading it", asyn
   await expect(dots).toHaveCount(1);
 });
 
-test("reopens the quick tour Projects and compares the same loads in the table and SVG", async ({
+test("opens the quick tour reference designs in the editor without a download", async ({
   page,
-  context,
 }) => {
-  await page.goto("/new?chapter=2&paused=1");
-  await page.getByRole("button", { name: "View runs" }).click();
+  await page.goto("/new?paused=1");
+  await page.getByRole("button", { name: "Reference designs" }).last().click();
   const dialog = page.getByRole("dialog");
-  const readings = [
-    "41.5925 dB",
-    "36.4209 MHz",
-    "41.5924 dB",
-    "20.2812 MHz",
-    "70.1984 dB",
-    "30.9188 MHz",
-  ];
-  for (const reading of readings)
-    await expect(dialog.getByRole("cell", { name: reading })).toBeVisible();
-  const chart = page.waitForEvent("download");
-  await dialog.getByRole("link", { name: /Download AC plot/ }).click();
-  const svg = await readFile(await (await chart).path(), "utf8");
-  for (const reading of readings.slice(0, 4)) expect(svg).toContain(reading);
-  await dialog.getByRole("button", { name: "Get projects" }).click();
-  const editor = await context.newPage();
-  await editor.goto("/editor");
-  for (const name of ["5T OTA · 1 pF", "5T OTA · 2 pF", "Miller OTA · 1 pF"]) {
-    const download = page.waitForEvent("download");
-    await dialog.getByRole("link", { name: new RegExp(name) }).click();
-    const file = await download;
-    await openProjectFile(
-      editor,
-      await readFile(await file.path()),
-      file.suggestedFilename(),
-    );
+  await expect(dialog.getByRole("link")).toHaveCount(3);
+  for (const [link, tab] of [
+    ["5T OTA", "5T OTA · 1 pF"],
+    ["Miller OTA", "Miller OTA · 1 pF"],
+  ] as const) {
+    const opened = page.waitForEvent("popup");
+    await dialog.getByRole("link", { name: new RegExp("^" + link) }).click();
+    const editor = await opened;
+    await expect(editor).toHaveURL(/\/editor\?reference=/);
     await expect(
-      editor
-        .getByRole("tab", { selected: true })
-        .filter({ hasText: name })
-        .first(),
+      editor.getByRole("tab", { selected: true }).filter({ hasText: tab }),
     ).toBeVisible();
+    // It replaces the blank boot circuit instead of opening beside it.
+    await expect(editor.getByRole("tab", { name: /New Circuit/ })).toHaveCount(
+      0,
+    );
+    await editor.close();
   }
+  await page.goto("/editor?reference=elsewhere");
+  await expect(page.getByText("Unknown reference design link")).toBeVisible();
 });
 
 /** Each element's left, right and top edge in the viewport. */

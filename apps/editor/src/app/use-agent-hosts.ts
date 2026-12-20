@@ -95,6 +95,7 @@ export function useAgentStartupRecovery({
       search.has("example") ||
       search.has("project") ||
       search.has("history") ||
+      search.has("reference") ||
       search.get("new") === "1"
     )
       return null;
