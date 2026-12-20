@@ -121,6 +121,20 @@ disclosure, licensing and safety.
 Keep GitHub author and co-author credit for those who wrote the code.
 Link reports, proposals, reproductions and reviews or thank their contributors by name.
 
+## Contributors
+
+### Circuit & Community Contributors
+
+Thank you to everyone who shares circuits, fixes drawings or reviews public work.
+
+[![This week’s Gallery contributors. Open the full directory.](https://analog-canvas.tokenzhang.com/contributors.svg)](https://analog-canvas.tokenzhang.com/contributors)
+
+[Browse all Gallery contributors](https://analog-canvas.tokenzhang.com/contributors)
+
+Software contributors · [Canvas](https://github.com/cascode-ai/analog-canvas/graphs/contributors) ·
+[PDKs](https://github.com/cascode-ai/analog-canvas-pdks/graphs/contributors) ·
+[Plugins](https://github.com/cascode-ai/analog-canvas-plugins/graphs/contributors)
+
 ## License
 
 See [licensing and reuse](docs/licensing.md) for the design exception, scheduled CC BY-SA 4.0 component data and MIT exchange material.

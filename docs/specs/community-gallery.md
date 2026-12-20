@@ -895,6 +895,16 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   breaking ties by canonical handle. Use the [portfolio rules](#contributor-portfolios).
   AI seats rank separately. Datasets retain registry terms and link to their
   actual public circuits, with only that count and the registry key for ties.
+- `/contributors` opens that directory at `/?contributors=people`.
+  `/contributors.svg` shows up to 24 public display credits. Each Monday
+  at 00:00 UTC, advance 24 places in stable identity order among contributors
+  with public circuits, fixes or reviews. Recheck one directory batch per
+  request. Exclude hidden, deleted and AI accounts before rotation when the
+  pool fits one batch. Otherwise rotate over credited actors and fill gaps
+  from reserves spread across the remaining actors. Dataset works alone confer no
+  personal credit. Serve uncached, with a neutral fallback for
+  empty or unavailable results. GitHub's image proxy may retain older
+  credits or failures. The README always links directly to the directory.
 - Every human profile its reader can see includes `insights: true`; views
   are public. `/api/auth/portfolio` ignores the retired `traffic` field.
   Never cache identity responses.

@@ -1,4 +1,5 @@
 import { validGalleryFields } from "../apps/editor/src/gallery-search";
+import { contributorImage } from "./contributor-image";
 import { galleryRights } from "./usage-policy";
 import {
   GALLERY_READER_HEADER,
@@ -436,6 +437,12 @@ export async function routeGalleryRequest(
   const url = new URL(request.url);
   const directResource = await directGalleryResource(request, env, runtime);
   if (directResource) return directResource;
+  if (request.method === "GET" || request.method === "HEAD") {
+    if (url.pathname === "/contributors")
+      return Response.redirect(new URL("/?contributors=people", url), 302);
+    if (url.pathname === "/contributors.svg")
+      return contributorImage(env, request.method);
+  }
   if (request.method === "GET" && url.pathname === "/robots.txt") {
     return new Response(robotsTxt(), {
       headers: {

@@ -138,6 +138,83 @@ export async function visibleProfile(
 type Contributor = Pick<Identity, "actor" | "username" | "displayName"> & {
   ai: boolean;
 };
+async function directoryCounts(storesOfWall: ReturnType<typeof wallStoresOf>) {
+  const stores = await Promise.all(
+    storesOfWall.map((store) =>
+      stored<ReturnType<typeof contributorCountsByActor>>(
+        store.env,
+        "contributor-counts",
+        { includeWorks: !store.source },
+      ),
+    ),
+  );
+  const totals = new Map<string, ReturnType<typeof previewCounts>>();
+  for (const store of stores)
+    for (const { actor, ...counts } of store) {
+      const row = totals.get(actor);
+      if (!row) totals.set(actor, counts);
+      else {
+        row.fixes += counts.fixes;
+        row.reviews += counts.reviews;
+      }
+    }
+  return totals;
+}
+
+function circularSlice(items: string[], start: number, limit: number) {
+  if (!items.length) return [];
+  const offset = start % items.length;
+  const part = items.slice(offset, offset + limit);
+  return part.concat(items.slice(0, Math.min(offset, limit - part.length)));
+}
+
+function weeklyCandidates(actors: string[], start: number, size: number) {
+  if (actors.length <= portfolioBatchSize) return actors;
+  const selected = circularSlice(actors, start, size);
+  // Spread reserves across the rest of the ring. A cluster of unavailable
+  // accounts next to this week's primary slots shouldn't empty the image.
+  const slots = portfolioBatchSize - size;
+  const stride = (actors.length - size) / slots;
+  for (let i = 0; i < slots; i++) {
+    const index = (start + size + Math.floor(i * stride)) % actors.length;
+    selected.push(...actors.slice(index, index + 1));
+  }
+  return selected;
+}
+
+export async function contributorNames(env: GalleryEnv) {
+  const counts = await directoryCounts(wallStoresOf(env, null, false));
+  const actors = [...counts]
+    .filter(([, c]) => c.circuits || c.fixes || c.reviews)
+    .map(([actor]) => actor)
+    .sort();
+  if (!actors.length) return [];
+  // Walk the identity ring in equal turns, independent of credit totals.
+  // One directory batch includes reserves for hidden and nonhuman accounts.
+  const size = 24;
+  const week = Math.floor((Date.now() - Date.UTC(1970, 0, 5)) / 604800000);
+  const candidates = weeklyCandidates(actors, week * size, size);
+  const { people } = await lookup<{ people: Contributor[] }>(env, {
+    directory: true,
+    actors: candidates,
+  });
+  const visible = new Map(
+    people
+      .filter((person) => !person.ai)
+      .map((person) => [person.actor, person.displayName]),
+  );
+  const names = (ids: string[]) =>
+    ids.flatMap((actor) => visible.get(actor) ?? []);
+  if (actors.length <= portfolioBatchSize)
+    return circularSlice(names(candidates), week * size, size);
+  // Everyone gets a primary turn. Vary who fills an unused place so a
+  // hidden neighbour doesn't give the same account every extra turn.
+  const primary = names(candidates.slice(0, size));
+  if (primary.length === size) return primary;
+  const reserves = names(candidates.slice(size));
+  return primary.concat(circularSlice(reserves, week, size - primary.length));
+}
+
 export async function directoryResponse(
   env: GalleryEnv,
   params: URLSearchParams,
@@ -207,25 +284,7 @@ export async function directoryResponse(
       { metrics: ["circuits"] },
     );
   }
-  const stores = await Promise.all(
-    storesOfWall.map((store) =>
-      stored<ReturnType<typeof contributorCountsByActor>>(
-        store.env,
-        "contributor-counts",
-        { includeWorks: !store.source },
-      ),
-    ),
-  );
-  const totals = new Map<string, ReturnType<typeof previewCounts>>();
-  for (const store of stores)
-    for (const { actor, ...counts } of store) {
-      const row = totals.get(actor);
-      if (!row) totals.set(actor, counts);
-      else {
-        row.fixes += counts.fixes;
-        row.reviews += counts.reviews;
-      }
-    }
+  const totals = await directoryCounts(storesOfWall);
   const groups = new Set<boolean>();
   const metrics = new Set<string>(["circuits"]);
   function include(actor: string, ai: boolean) {
