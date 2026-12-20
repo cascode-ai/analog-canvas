@@ -866,15 +866,20 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 
 ### Directory and Insights
 
-- **View all contributors** in the count menu opens an all-time directory,
+- **View all contributors** in the count menu (whose own list, **In this
+  view**, follows the wall) opens **All contributors**, an all-time directory
   independent of wall filters. `GET /api/gallery/contributors` accepts
   `group=people|ai|datasets` (default People), `q` (up to 80 characters),
   `sort=circuits|reuses|fixes|reviews` (default Circuits),
   `direction=desc|asc` (default descending), `offset` and `limit` (up to 25).
-  Return `total`, `rows`, `metrics` (the credits anyone in the group has,
-  Circuits always) and, outside Datasets, `groups` (those with anyone). The
-  dialog shows only those columns and groups and links no zero count; a new
-  sort, search or page of a group never empties or resizes it. Counts may lag
+  Without `q`, people lacking the sorted credit are left out; a search
+  lists every match. Return `total`, `rows`, `metrics` (the credits anyone
+  in the group has, Circuits always) and, outside Datasets, `groups` (those
+  with anyone). The dialog ranks by those credits and offers those groups,
+  10 rows a page: a row's number is its sorted credit, with its other nonzero
+  credits beneath the name; allocated `maker-` handles are not shown. Only a
+  new group changes its height; a sort, search or page never empties or
+  resizes it. Counts may lag
   a new fix or review by up to ten minutes. Match current display names and
   handles ignoring
   case. Rank visible, credited accounts across the whole match before paging,

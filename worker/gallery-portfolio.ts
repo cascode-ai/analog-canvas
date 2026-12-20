@@ -258,9 +258,12 @@ export async function directoryResponse(
       ? [{ username, displayName, ...counts }]
       : [];
   });
-  const rows = members.filter(
-    ({ username, displayName }) =>
-      username.includes(query) || displayName.toLowerCase().includes(query),
+  // A rank by a credit lists only those who have it; a search finds anyone.
+  const rows = members.filter((row) =>
+    query
+      ? row.username.includes(query) ||
+        row.displayName.toLowerCase().includes(query)
+      : row[metric] > 0,
   );
   return page(
     rows,

@@ -151,8 +151,13 @@ test("opening Contributors reads the first page while the dialog downloads", asy
   } finally {
     script.resume();
   }
-  const dialog = page.getByRole("dialog", { name: "Contributors" });
+  const dialog = page.getByRole("dialog", { name: "All contributors" });
   await expect(dialog).toContainText("No matches");
+  // The menu counts this view; the dialog says it counts everything.
+  await expect(page.locator(".gallery-contributor-heading")).toContainText(
+    "In this view",
+  );
+  await expect(dialog).toContainText("Whole Gallery, all time");
   // A group with no one in it is no tab.
   await expect(
     dialog.getByRole("button", { name: "AI", exact: true }),
@@ -183,8 +188,10 @@ test("the contributor directory links sorted counts to evidence and keeps the se
     fixes: 3,
     reviews: 4,
   };
+  const limits = new Set<string | null>();
   await page.route("**/api/gallery/contributors?*", (route) => {
     const params = new URL(route.request().url()).searchParams;
+    limits.add(params.get("limit"));
     const group = params.get("group");
     const rows =
       group === "datasets"
@@ -252,23 +259,39 @@ test("the contributor directory links sorted counts to evidence and keeps the se
     .getByRole("button", { name: "View all contributors" })
     .press("Enter");
   const directory = page.getByRole("dialog", {
-    name: "Contributors",
+    name: "All contributors",
     exact: true,
   });
   const search = directory.getByRole("searchbox");
   await expect(search).toBeFocused();
+  // Ten rows a page, which the dialog shows without scrolling.
+  expect([...limits]).toEqual(["10"]);
+  await expect(
+    directory.getByRole("link", { name: "Kai Lin", exact: true }),
+  ).toBeVisible();
+  const height = async () => (await directory.boundingBox())?.height;
+  const opened = await height();
   await search.fill("none");
   await expect(directory).toContainText("No matches");
+  // A search or a new rank never resizes the dialog.
+  expect(await height()).toBe(opened);
   await search.fill("Kai");
-  await directory.getByRole("button", { name: "Reviews", exact: true }).click();
-  await expect(
-    directory.getByRole("columnheader", { name: "Reviews" }),
-  ).toHaveAttribute("aria-sort", "descending");
-  for (const key of ["circuits", "reuses", "fixes", "reviews"]) {
+  const reviews = directory
+    .getByRole("group", { name: "Rank by" })
+    .getByRole("button", { name: "Reviews", exact: true });
+  await reviews.click();
+  await expect(reviews).toHaveAttribute("aria-pressed", "true");
+  await expect(directory.locator('a[href="/@kai_1#reviews"]')).toHaveCount(1);
+  expect(await height()).toBe(opened);
+  // One number, the ranked credit; the others are words beneath the name.
+  for (const key of ["circuits", "reuses", "fixes"])
     await expect(
       directory.locator('a[href="/@kai_1#' + key + '"]'),
-    ).toHaveCount(1);
-  }
+    ).toHaveCount(0);
+  await expect(directory.locator('a[href="/@kai_1#reviews"]')).toHaveCount(1);
+  await expect(directory).toContainText(
+    "@kai_1 · 1 circuit · 2 reuses · 3 fixes",
+  );
   await directory
     .getByRole("link", { name: "4 reviews by Kai Lin" })
     .press("Enter");
@@ -287,20 +310,25 @@ test("the contributor directory links sorted counts to evidence and keeps the se
   await page.setViewportSize({ width: 375, height: 760 });
   await directory.getByRole("button", { name: "AI", exact: true }).click();
   await expect(
-    directory.getByRole("link", { name: /^AI seat @seat_1/ }),
+    directory.getByRole("link", { name: "AI seat", exact: true }),
   ).toBeVisible();
-  await expect(
-    directory.getByRole("columnheader", { name: "Reviews" }),
-  ).toHaveCount(0);
+  await expect(directory).toContainText("@seat_1");
+  // Seats have only circuits: nothing else to rank by.
+  await expect(directory.getByRole("group", { name: "Rank by" })).toHaveCount(
+    0,
+  );
   await directory
     .getByRole("button", { name: "Datasets", exact: true })
     .click();
   await expect(
-    directory.getByRole("link", { name: "AnalogGenie" }),
+    directory.getByRole("link", { name: "AnalogGenie", exact: true }),
   ).toHaveAttribute("href", "/?source=analoggenie&tier=all");
   await expect(directory).toContainText("MIT");
   await expect(directory).not.toContainText("Reviews");
-  const dataset = directory.getByRole("link", { name: "AnalogGenie" });
+  const dataset = directory.getByRole("link", {
+    name: "AnalogGenie",
+    exact: true,
+  });
   await dataset.press("Enter");
   await page.waitForURL(/source=analoggenie/);
   await page.goBack();

@@ -352,7 +352,7 @@ export function GalleryCountPanel({
         data-testid="gallery-contributor-popover"
       >
         <div className="gallery-contributor-heading">
-          <strong>Contributors</strong>
+          <strong>In this view</strong>
           <span>{heading}</span>
         </div>
         <div className="gallery-contributor-order">

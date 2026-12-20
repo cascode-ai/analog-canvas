@@ -1,5 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { creditMetrics, directoryGroups } from "../gallery-contributors";
+import {
+  creditMetrics,
+  directoryGroups,
+  directoryRowsShown,
+} from "../gallery-contributors";
 import type { DirectoryPage } from "./contributor-directory";
 import { useProfileEpoch, readCredit, settle } from "./portfolio-visibility";
 
@@ -39,6 +43,7 @@ export function GalleryDirectory({ dismiss }: { dismiss: () => void }) {
       sort,
       q,
       offset: String(offset),
+      limit: String(directoryRowsShown),
       direction: ascending ? "asc" : "desc",
     });
     return readCredit<DirectoryPage>(
