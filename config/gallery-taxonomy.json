@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "groups": [
     "Amplifiers",
     "Buffers",
@@ -90,8 +90,7 @@
       "group": "Amplifiers",
       "tag": "common source",
       "label": "Common Source",
-      "appliesTo": ["amplifier"],
-      "implies": "amplifier"
+      "appliesTo": ["amplifier", "lna", "operational-amplifier", "ota"]
     },
     {
       "id": "common-gate",
@@ -99,8 +98,7 @@
       "group": "Amplifiers",
       "tag": "common gate",
       "label": "Common Gate",
-      "appliesTo": ["amplifier", "lna"],
-      "implies": "amplifier"
+      "appliesTo": ["amplifier", "lna", "transimpedance-amplifier"]
     },
     {
       "id": "common-drain",
@@ -108,8 +106,7 @@
       "group": "Amplifiers",
       "tag": "common drain",
       "label": "Common Drain",
-      "appliesTo": ["amplifier", "buffer"],
-      "implies": "amplifier"
+      "appliesTo": ["buffer", "amplifier"]
     },
     {
       "id": "differential-pair",
@@ -117,8 +114,13 @@
       "group": "Amplifiers",
       "tag": "differential pair",
       "label": "Differential Pair",
-      "appliesTo": ["amplifier", "operational-amplifier", "ota", "comparator"],
-      "implies": "amplifier"
+      "appliesTo": [
+        "operational-amplifier",
+        "ota",
+        "comparator",
+        "lna",
+        "mixer"
+      ]
     },
     {
       "id": "cascode",
@@ -126,8 +128,14 @@
       "group": "Amplifiers",
       "tag": "cascode",
       "label": "Cascode",
-      "appliesTo": ["amplifier", "operational-amplifier", "ota", "lna"],
-      "implies": "amplifier"
+      "appliesTo": [
+        "amplifier",
+        "operational-amplifier",
+        "ota",
+        "lna",
+        "current-mirror",
+        "current-source"
+      ]
     },
     {
       "id": "folded-cascode",
@@ -153,8 +161,7 @@
       "group": "Amplifiers",
       "tag": "two stage",
       "label": "Two Stage",
-      "appliesTo": ["operational-amplifier", "ota"],
-      "implies": "operational-amplifier"
+      "appliesTo": ["operational-amplifier", "ota", "amplifier", "comparator"]
     },
     {
       "id": "gain-boosting",
@@ -172,8 +179,7 @@
       "group": "Amplifiers",
       "tag": "class a",
       "label": "Class A",
-      "appliesTo": ["power-amplifier", "amplifier", "buffer"],
-      "implies": "amplifier"
+      "appliesTo": ["power-amplifier", "amplifier", "buffer"]
     },
     {
       "id": "class-ab",
@@ -181,8 +187,12 @@
       "group": "Amplifiers",
       "tag": "class ab",
       "label": "Class AB",
-      "appliesTo": ["power-amplifier", "amplifier", "buffer"],
-      "implies": "amplifier"
+      "appliesTo": [
+        "power-amplifier",
+        "operational-amplifier",
+        "buffer",
+        "amplifier"
+      ]
     },
     {
       "id": "class-b",
@@ -190,8 +200,7 @@
       "group": "Amplifiers",
       "tag": "class b",
       "label": "Class B",
-      "appliesTo": ["power-amplifier", "amplifier", "buffer"],
-      "implies": "amplifier"
+      "appliesTo": ["power-amplifier", "amplifier"]
     },
     {
       "id": "class-d",
@@ -215,8 +224,7 @@
       "group": "Amplifiers",
       "tag": "source degeneration",
       "label": "Source Degeneration",
-      "appliesTo": ["amplifier", "lna", "current-mirror"],
-      "implies": "amplifier"
+      "appliesTo": ["amplifier", "ota", "lna", "variable-gain-amplifier"]
     },
     {
       "id": "buffer",
@@ -248,10 +256,12 @@
     },
     {
       "id": "bandgap",
-      "kind": "function",
+      "kind": "implementation",
       "group": "Bias & references",
       "tag": "bandgap",
       "label": "Bandgap",
+      "appliesTo": ["voltage-reference", "temperature-sensor"],
+      "implies": "voltage-reference",
       "aliases": ["bgr"]
     },
     {
@@ -263,10 +273,11 @@
     },
     {
       "id": "startup",
-      "kind": "function",
+      "kind": "implementation",
       "group": "Bias & references",
       "tag": "startup",
-      "label": "Startup"
+      "label": "Startup",
+      "appliesTo": ["voltage-reference", "bias", "current-source"]
     },
     {
       "id": "ptat",
@@ -274,12 +285,7 @@
       "group": "Bias & references",
       "tag": "ptat",
       "label": "PTAT",
-      "appliesTo": [
-        "bandgap",
-        "voltage-reference",
-        "current-source",
-        "temperature-sensor"
-      ]
+      "appliesTo": ["voltage-reference", "temperature-sensor", "bias"]
     },
     {
       "id": "ctat",
@@ -287,12 +293,7 @@
       "group": "Bias & references",
       "tag": "ctat",
       "label": "CTAT",
-      "appliesTo": [
-        "bandgap",
-        "voltage-reference",
-        "current-source",
-        "temperature-sensor"
-      ]
+      "appliesTo": ["voltage-reference", "temperature-sensor"]
     },
     {
       "id": "beta-multiplier",
@@ -300,8 +301,7 @@
       "group": "Bias & references",
       "tag": "beta multiplier",
       "label": "Beta Multiplier",
-      "appliesTo": ["current-source", "bias"],
-      "implies": "current-source"
+      "appliesTo": ["bias"]
     },
     {
       "id": "wilson-mirror",
@@ -318,7 +318,7 @@
       "group": "Bias & references",
       "tag": "cascode mirror",
       "label": "Cascode Mirror",
-      "appliesTo": ["current-mirror"],
+      "appliesTo": ["current-mirror", "current-source"],
       "implies": "current-mirror"
     },
     {
@@ -327,8 +327,12 @@
       "group": "Bias & references",
       "tag": "regulated cascode",
       "label": "Regulated Cascode",
-      "appliesTo": ["current-mirror", "current-source", "amplifier"],
-      "implies": "current-mirror"
+      "appliesTo": [
+        "current-mirror",
+        "current-source",
+        "transimpedance-amplifier",
+        "operational-amplifier"
+      ]
     },
     {
       "id": "filter",
@@ -386,8 +390,7 @@
         "notch",
         "all-pass",
         "integrator"
-      ],
-      "implies": "filter"
+      ]
     },
     {
       "id": "gm-c",
@@ -402,8 +405,7 @@
         "band-pass",
         "notch",
         "integrator"
-      ],
-      "implies": "filter"
+      ]
     },
     {
       "id": "switched-capacitor",
@@ -414,11 +416,15 @@
       "appliesTo": [
         "filter",
         "low-pass",
+        "band-pass",
         "integrator",
         "sample-and-hold",
-        "dc-dc",
+        "dac",
         "adc",
-        "dac"
+        "cmfb",
+        "comparator",
+        "voltage-multiplier",
+        "dc-dc"
       ],
       "aliases": ["switch capacitor"]
     },
@@ -515,7 +521,7 @@
       "group": "Conversion",
       "tag": "sigma delta",
       "label": "Sigma Delta",
-      "appliesTo": ["adc", "dac"],
+      "appliesTo": ["adc"],
       "implies": "adc"
     },
     {
@@ -542,8 +548,7 @@
       "group": "Conversion",
       "tag": "resistor string",
       "label": "Resistor String",
-      "appliesTo": ["dac"],
-      "implies": "dac"
+      "appliesTo": ["dac", "adc"]
     },
     {
       "id": "current-steering",
@@ -551,8 +556,7 @@
       "group": "Conversion",
       "tag": "current steering",
       "label": "Current Steering",
-      "appliesTo": ["dac", "charge-pump"],
-      "implies": "dac"
+      "appliesTo": ["dac", "charge-pump"]
     },
     {
       "id": "charge-redistribution",
@@ -627,10 +631,12 @@
     },
     {
       "id": "schmitt-trigger",
-      "kind": "function",
+      "kind": "implementation",
       "group": "Conversion",
       "tag": "schmitt trigger",
-      "label": "Schmitt Trigger"
+      "label": "Schmitt Trigger",
+      "appliesTo": ["comparator"],
+      "implies": "comparator"
     },
     {
       "id": "oscillator",
@@ -832,18 +838,22 @@
     },
     {
       "id": "d-latch",
-      "kind": "function",
+      "kind": "implementation",
       "group": "Logic & memory",
       "tag": "d latch",
       "label": "D Latch",
+      "appliesTo": ["latch"],
+      "implies": "latch",
       "aliases": ["d-latch"]
     },
     {
       "id": "d-flip-flop",
-      "kind": "function",
+      "kind": "implementation",
       "group": "Logic & memory",
       "tag": "d flip flop",
-      "label": "D Flip Flop"
+      "label": "D Flip Flop",
+      "appliesTo": ["flip-flop"],
+      "implies": "flip-flop"
     },
     {
       "id": "tspc",
@@ -851,7 +861,7 @@
       "group": "Logic & memory",
       "tag": "tspc",
       "label": "TSPC",
-      "appliesTo": ["d-flip-flop", "flip-flop", "frequency-divider"]
+      "appliesTo": ["flip-flop", "latch", "frequency-divider"]
     },
     {
       "id": "cml",
@@ -860,11 +870,12 @@
       "tag": "cml",
       "label": "CML",
       "appliesTo": [
+        "logic",
         "latch",
         "flip-flop",
         "frequency-divider",
         "buffer",
-        "logic"
+        "multiplexer"
       ]
     },
     {
@@ -884,17 +895,21 @@
     },
     {
       "id": "sram",
-      "kind": "function",
+      "kind": "implementation",
       "group": "Logic & memory",
       "tag": "sram",
-      "label": "SRAM"
+      "label": "SRAM",
+      "appliesTo": ["memory-cell"],
+      "implies": "memory-cell"
     },
     {
       "id": "dram",
-      "kind": "function",
+      "kind": "implementation",
       "group": "Logic & memory",
       "tag": "dram",
-      "label": "DRAM"
+      "label": "DRAM",
+      "appliesTo": ["memory-cell"],
+      "implies": "memory-cell"
     },
     {
       "id": "memory-cell",
@@ -1072,8 +1087,13 @@
       "group": "Sampling",
       "tag": "transmission gate",
       "label": "Transmission Gate",
-      "appliesTo": ["switch"],
-      "implies": "switch"
+      "appliesTo": [
+        "switch",
+        "multiplexer",
+        "latch",
+        "flip-flop",
+        "sample-and-hold"
+      ]
     },
     {
       "id": "sample-and-hold",
@@ -1081,14 +1101,7 @@
       "group": "Sampling",
       "tag": "sample and hold",
       "label": "Sample and Hold",
-      "aliases": ["sha"]
-    },
-    {
-      "id": "track-and-hold",
-      "kind": "function",
-      "group": "Sampling",
-      "tag": "track and hold",
-      "label": "Track and Hold"
+      "aliases": ["sha", "track and hold"]
     },
     {
       "id": "bootstrap",
@@ -1096,15 +1109,16 @@
       "group": "Sampling",
       "tag": "bootstrap",
       "label": "Bootstrap",
-      "appliesTo": ["switch", "sample-and-hold", "track-and-hold"],
-      "implies": "switch"
+      "appliesTo": ["sample-and-hold", "switch"],
+      "aliases": ["bootstrapped"]
     },
     {
       "id": "charge-transfer-switch",
-      "kind": "function",
+      "kind": "implementation",
       "group": "Sampling",
       "tag": "charge transfer switch",
       "label": "Charge Transfer Switch",
+      "appliesTo": ["switch", "voltage-multiplier"],
       "aliases": ["cts", "bootstrapped cts"]
     },
     {
@@ -1119,7 +1133,8 @@
       "kind": "function",
       "group": "Sensors",
       "tag": "sensor interface",
-      "label": "Sensor Interface"
+      "label": "Sensor Interface",
+      "aliases": ["readout"]
     },
     {
       "id": "image-sensor",
@@ -1130,10 +1145,12 @@
     },
     {
       "id": "pixel",
-      "kind": "function",
+      "kind": "implementation",
       "group": "Sensors",
       "tag": "pixel",
-      "label": "Pixel"
+      "label": "Pixel",
+      "appliesTo": ["image-sensor"],
+      "implies": "image-sensor"
     },
     {
       "id": "photodiode",
@@ -1141,13 +1158,6 @@
       "group": "Sensors",
       "tag": "photodiode",
       "label": "Photodiode"
-    },
-    {
-      "id": "readout",
-      "kind": "function",
-      "group": "Sensors",
-      "tag": "readout",
-      "label": "Readout"
     },
     {
       "id": "temperature-sensor",
@@ -1443,13 +1453,6 @@
       "group": "Design Attributes",
       "tag": "low power",
       "label": "Low Power"
-    },
-    {
-      "id": "bootstrapped",
-      "kind": "attribute",
-      "group": "Design Attributes",
-      "tag": "bootstrapped",
-      "label": "Bootstrapped"
     },
     {
       "id": "chopper",

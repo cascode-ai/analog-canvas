@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "tagsByGroup": {
     "Amplifiers": [
       "amplifier",
@@ -149,7 +149,6 @@
       "switch",
       "transmission gate",
       "sample and hold",
-      "track and hold",
       "bootstrap",
       "charge transfer switch",
       "peak detector"
@@ -159,7 +158,6 @@
       "image sensor",
       "pixel",
       "photodiode",
-      "readout",
       "temperature sensor",
       "touch sensor"
     ],
@@ -208,7 +206,6 @@
       "low voltage",
       "high voltage",
       "low power",
-      "bootstrapped",
       "chopper",
       "auto zero",
       "frequency compensation"
@@ -235,8 +232,11 @@
     "dropout": "ldo",
     "dc–dc": "dc-dc",
     "sha": "sample and hold",
+    "trackandhold": "sample and hold",
+    "bootstrapped": "bootstrap",
     "cts": "charge transfer switch",
-    "bootstrappedcts": "charge transfer switch"
+    "bootstrappedcts": "charge transfer switch",
+    "readout": "sensor interface"
   },
   "issueKinds": [
     "global-vdd",

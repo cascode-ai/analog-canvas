@@ -569,7 +569,7 @@ describe("selection boards", () => {
     seed(env, "ct-001", "Folded cascode", "public", {
       sql: circuitThink,
       project: partsProjectText("Folded cascode", ["nmos", "nmos", "pmos"]),
-      tags: ",two stage,",
+      tags: ",folded cascode,",
     });
     seed(env, "ct-002", "Withdrawn", "recycled", { sql: circuitThink });
     seed(env, "ag-308", "Bandgap core", "public", {
