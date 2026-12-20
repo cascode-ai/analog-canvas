@@ -861,6 +861,19 @@ describe("The Sim mark", () => {
     );
   };
 
+  it("shows an alias-spelled function tag by the server's grouping, as the author wrote it (#2756)", () => {
+    const shown = {
+      ...entry,
+      name: "Bias block",
+      tags: ["op-amp", "my bench"],
+    };
+    const id = `gallery-tile-tag-${entry.id}-op-amp`;
+    expect(tile(shown)).not.toContain(id);
+    expect(tile({ ...shown, tagGroups: { "op-amp": "Amplifiers" } })).toContain(
+      id,
+    );
+  });
+
   it("rounds a simulated reading to three figures and leaves a design target as set (#2758)", () => {
     const card = (source: "measured" | "target") =>
       tile({

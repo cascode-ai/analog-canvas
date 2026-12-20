@@ -1,5 +1,7 @@
 import { useMemo, useCallback } from "react";
 import { galleryTagGroup } from "../gallery-taxonomy";
+// Review groups raw author tags itself, through every alias (its own chunk).
+import aliases from "../gallery-taxonomy-aliases.json";
 import {
   hasReference,
   matchesMine,
@@ -102,11 +104,17 @@ export function useReviewList(
     for (const each of narrowed(all, referencesOnly, mine, author, [])) {
       const own = new Set((each.tags ?? []).map((tag) => tag.toLowerCase()));
       for (const tag of own) byTag.set(tag, (byTag.get(tag) ?? 0) + 1);
-      for (const group of new Set([...own].map(galleryTagGroup)))
+      for (const group of new Set(
+        [...own].map((tag) => galleryTagGroup(tag, aliases)),
+      ))
         byGroup.set(group, (byGroup.get(group) ?? 0) + 1);
     }
     return {
-      tags: [...byTag].map(([tag, count]) => ({ tag, count })),
+      tags: [...byTag].map(([tag, count]) => ({
+        tag,
+        count,
+        group: galleryTagGroup(tag, aliases),
+      })),
       groups: Object.fromEntries(byGroup),
     };
   }, [all, referencesOnly, author, mine, narrowed]);

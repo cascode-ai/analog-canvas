@@ -26,6 +26,9 @@ export function GalleryTagGroups({
   // Origin tags (Virtuoso) are quick filters, not circuit tags.
   const groups = useMemo(() => {
     const counts = new Map(tags.map(({ tag, count }) => [tag, count]));
+    const serverGroups = new Map(
+      tags.flatMap(({ tag, group }) => (group ? [[tag, group] as const] : [])),
+    );
     for (const tag of [
       ...galleryTagGroups.flatMap(([, group]) => group),
       ...selected,
@@ -37,7 +40,7 @@ export function GalleryTagGroups({
     >();
     for (const [tag, count] of counts) {
       if (galleryOriginTagMark(tag)) continue;
-      const name = galleryTagGroup(tag);
+      const name = serverGroups.get(tag) ?? galleryTagGroup(tag);
       const group = byGroup.get(name) ?? [];
       group.push({ tag, count, label: galleryTagLabel(tag) });
       byGroup.set(name, group);

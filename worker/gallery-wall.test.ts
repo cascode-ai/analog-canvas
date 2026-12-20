@@ -1707,6 +1707,7 @@ describe("gallery circuit tags", () => {
       functions: functions.map((id) => ({ id, count: 1 })),
       implementations: [],
       attributes: [],
+      tagGroups: {},
     });
     expect(await summary("?netlistable=1")).toEqual({
       tags: [

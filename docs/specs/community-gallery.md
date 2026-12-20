@@ -249,7 +249,8 @@ restrictive CSP.
   clean schematic) and `hiddenReadings` (`"all"` or the
   names of the card readings a maintainer hid), each omitted when cleared,
   and `classification` (the [effective classification](#classification-and-attention);
-  details carry it too). Wall tiles
+  details carry it too), and `tagGroups` (each tag spelled as an alias, with
+  its concept group; omitted when none). Wall tiles
   show `Subcomponent` beside the other marks
   and link bidirectionally with their parent and
   subcomponents (and in Project Info and the phone view, keeping the dataset
@@ -397,6 +398,7 @@ diagrams`.
   invalidate it atomically. Scheduled batches fill historical rows.
 - `GET /api/gallery/tags`: `tags` and `groups` with counts under every filter (including `tier` / `verified`) except tags.
   Family groups are presentation only; unknown tags stay under Custom & legacy.
+  `tagGroups` maps each listed tag spelled as an alias to its concept group.
   `functions`, `implementations` and `attributes` (`[{id, count}]`, most
   first) count effective classifications from each store's index under every
   filter, tags included, each leaving out its own selection.
@@ -504,7 +506,10 @@ Neither loads the editor or preloads it. "Open the editor anyway" opens it for t
 - [`gallery-concepts.ts`](../../apps/editor/src/gallery-concepts.ts) is the
   only rule set: it resolves a tag by name, label or alias (ignoring case,
   spaces, `-` and `_`), classifies an entry and expands a query. The
-  Gallery's first paint groups tags from a view generated from the same file.
+  Gallery's first paint groups canonical tags from a view generated from the
+  same file, which carries no aliases; `/tags` and rows carry `tagGroups` for
+  alias spellings, and surfaces that group raw tags themselves (Review) load
+  a generated alias chunk.
 - An entry's effective classification holds its `group`, `function`,
   `implementations`, `attributes` and `provenance`. Precedence: a reviewed
   platform classification (`platform-reviewed`); the first function its tags

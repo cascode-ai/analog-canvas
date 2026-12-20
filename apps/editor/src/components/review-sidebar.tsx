@@ -4,6 +4,7 @@ import type { GalleryTagOption } from "../gallery-client";
 import { COMPARISON_SOURCES } from "../gallery-sources";
 import { galleryTagLabel } from "../gallery-tag-label";
 import { galleryTagGroup, galleryTagGroups } from "../gallery-taxonomy";
+import aliases from "../gallery-taxonomy-aliases.json";
 import {
   MINE_FILTERS,
   REVIEW_SORTS,
@@ -30,7 +31,9 @@ function tagChips(selected: readonly string[]) {
   const left = new Set(selected);
   for (const [name, group] of galleryTagGroups) {
     if (!group.length || !group.every((tag) => left.has(tag))) continue;
-    const tags = selected.filter((tag) => galleryTagGroup(tag) === name);
+    const tags = selected.filter(
+      (tag) => galleryTagGroup(tag, aliases) === name,
+    );
     chips.push({ key: `group:${name}`, label: name, tags });
     for (const tag of tags) left.delete(tag);
   }

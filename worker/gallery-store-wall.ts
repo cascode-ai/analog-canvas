@@ -17,7 +17,6 @@ import {
 import { GALLERY_ISSUE_KINDS } from "./gallery-curation";
 import { publicCard } from "./gallery-store-card";
 import { HAS_TESTBENCH } from "./gallery-testbench";
-import { galleryTagGroup } from "../apps/editor/src/gallery-taxonomy";
 import { GALLERY_PINNED_LIMIT } from "../apps/editor/src/gallery-presentation-order";
 import { CARD_VIEWS } from "./gallery-store-views";
 import {
@@ -48,7 +47,10 @@ import {
   type GalleryConceptFilter,
   CLASSIFICATION_COLUMNS,
 } from "./gallery-store-classification";
-import { requestedGalleryConcepts } from "../apps/editor/src/gallery-concepts";
+import {
+  galleryTagGroupOf,
+  requestedGalleryConcepts,
+} from "../apps/editor/src/gallery-concepts";
 
 const GALLERY_DEFAULT_LIST_LIMIT = 30;
 const GALLERY_MAX_LIST_LIMIT = 60;
@@ -1203,7 +1205,7 @@ export function catalog(sql: SqlStorage): Response {
     for (const tag of entry.tags) {
       tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
     }
-    for (const group of new Set(entry.tags.map(galleryTagGroup))) {
+    for (const group of new Set(entry.tags.map(galleryTagGroupOf))) {
       groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1);
     }
   }
@@ -1213,7 +1215,7 @@ export function catalog(sql: SqlStorage): Response {
     netlistable: entries.filter((entry) => entry.netlistable).length,
     tags: [...tagCounts.entries()]
       .sort((left, right) => left[0].localeCompare(right[0], "en"))
-      .map(([tag, count]) => ({ tag, count, group: galleryTagGroup(tag) })),
+      .map(([tag, count]) => ({ tag, count, group: galleryTagGroupOf(tag) })),
     groups: [...groupCounts.entries()]
       .sort((left, right) => left[0].localeCompare(right[0], "en"))
       .map(([group, count]) => ({ group, count })),
@@ -1400,7 +1402,7 @@ export function tagCounts(
     for (const tag of rowTags) {
       counts.set(tag, (counts.get(tag) ?? 0) + 1);
     }
-    for (const group of new Set(rowTags.map(galleryTagGroup))) {
+    for (const group of new Set(rowTags.map(galleryTagGroupOf))) {
       groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1);
     }
   }

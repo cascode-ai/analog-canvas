@@ -125,14 +125,21 @@ export function HeartIcon({ filled }: { filled: boolean }) {
   );
 }
 
-/** Prefer the published function and one implementation. The full tag set stays searchable. */
-function cardTags(name: string, tags: string[]): string[] {
+/**
+ * Prefer the published function and one implementation. The full tag set
+ * stays searchable. `aliasGroups` is the server's grouping of alias spellings.
+ */
+function cardTags(
+  name: string,
+  tags: string[],
+  aliasGroups: Record<string, string> = {},
+): string[] {
   const title = name.toLowerCase().replace(/[_-]/gu, " ");
   const topology =
     /compensation|architecture|topology|cascode|feedback|feedforward|fully differential|pseudo differential|single ended|two.stage|current steering|switched capacitor|charge redistribution|^(?:sar|pipeline|flash|sigma delta|class [a-z]+|bootstrapped|chopper|auto zero)$/iu;
   const implementations = tags.filter((tag) => topology.test(tag));
   const families = tags.filter((tag) => {
-    const group = galleryTagGroup(tag);
+    const group = aliasGroups[tag] ?? galleryTagGroup(tag);
     return (
       tag === "op amp" ||
       (group !== "Custom & legacy" &&
@@ -300,6 +307,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
     : cardTags(
         entry.name,
         tags.filter((tag) => !galleryOriginTagMark(tag)),
+        entry.tagGroups,
       );
   const tagRow = useRef<HTMLSpanElement>(null);
   const { title, byline } = galleryCardTitle(entry);
