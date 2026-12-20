@@ -19,11 +19,11 @@
     },
     "gallery": {
       "budget": {
-        "files": 31,
-        "rawKib": 453,
-        "gzipKib": 147,
-        "brotliKib": 129,
-        "rationale": "The L7 request scheduling changes add a 0.1 KiB raw increase to the Gallery eager payload. The measured candidate is 451.1 KiB, so the ceiling records the intentional small increase."
+        "files": 35,
+        "rawKib": 460,
+        "gzipKib": 151,
+        "brotliKib": 133,
+        "rationale": "The public Gallery taxonomy and share-card work together add four eager modules and a small first-paint increase. The merged candidate measured 457.7 KiB raw, 149.4 KiB gzip and 131.1 KiB brotli, so this ceiling records the intentional Gallery payload growth without changing the share-card behavior."
       },
       "measured": {
         "files": 28,

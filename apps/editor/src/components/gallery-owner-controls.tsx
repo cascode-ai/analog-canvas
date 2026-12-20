@@ -82,9 +82,6 @@ async function gallerySpiceNetlist(entryId: string): Promise<string> {
   return text;
 }
 
-/** What a tile's ⋯ copies. */
-type CopyItem = "address" | "netlist";
-
 /**
  * The one menu on a tile its viewer may manage, an administrator's or the
  * submitter's own; the tile itself looks as it does to everyone. Review
@@ -114,31 +111,26 @@ export function GalleryTileMenu({
   onWithdraw: () => void;
 }) {
   const scope = administrator ? "owner" : manage ? "author" : "reader";
-  const [copied, setCopied] = useState<{
-    item: CopyItem;
-    done: boolean;
-  } | null>(null);
+  const [copied, setCopied] = useState<boolean | null>(null);
   const [referenceOpen, setReferenceOpen] = useState(false);
   const [readingsOpen, setReadingsOpen] = useState(false);
   const close = (element: HTMLElement) =>
     element.closest("details")?.removeAttribute("open");
   // Says whether it copied, then closes the menu.
-  const copy = (button: HTMLElement, item: CopyItem, copying: Promise<void>) =>
-    void copying
+  const copy = (button: HTMLElement) =>
+    void copyText(() => gallerySpiceNetlist(entry.id))
       .then(
         () => true,
         () => false,
       )
       .then((done) => {
-        setCopied({ item, done });
+        setCopied(done);
         window.setTimeout(() => {
           setCopied(null);
           close(button);
         }, 900);
       });
-  const copyLabel = (item: CopyItem, label: string) =>
-    copied?.item !== item ? label : copied.done ? "Copied" : "Could not copy";
-  const path = `/g/${entry.id}`;
+  if (!manage && !onPresentation && !entry.netlistable) return null;
   return (
     <>
       <details
@@ -169,35 +161,18 @@ export function GalleryTileMenu({
           ⋯
         </summary>
         <div className="gallery-owner-popover">
-          {/* Everyone's first item: the circuit's own address. */}
-          <button
-            type="button"
-            data-testid={`gallery-copy-address-${entry.id}`}
-            title={path}
-            onClick={(event) =>
-              copy(
-                event.currentTarget,
-                "address",
-                copyText(`${window.location.origin}${path}`),
-              )
-            }
-          >
-            {copyLabel("address", "Copy address")}
-          </button>
           {/* What a circuit the card marks Netlist reads as in a simulator. */}
           {entry.netlistable ? (
             <button
               type="button"
               data-testid={`gallery-copy-netlist-${entry.id}`}
-              onClick={(event) =>
-                copy(
-                  event.currentTarget,
-                  "netlist",
-                  copyText(() => gallerySpiceNetlist(entry.id)),
-                )
-              }
+              onClick={(event) => copy(event.currentTarget)}
             >
-              {copyLabel("netlist", "Copy SPICE netlist")}
+              {copied === null
+                ? "Copy SPICE netlist"
+                : copied
+                  ? "Copied"
+                  : "Could not copy"}
             </button>
           ) : null}
           {onPresentation

@@ -2,6 +2,7 @@
  * One tile on the wall: a published circuit with its marks, byline, like,
  * tags and owner controls, or a bundled example standing in for one.
  */
+import { GalleryShare } from "./gallery-share";
 import {
   AuthorLink,
   Fixers,
@@ -805,6 +806,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             ))}
           </span>
         ) : null}
+        {enlarged && <GalleryShare entry={entry} credit={credit} />}
         {enlarged ? (
           <span className="gallery-reading-actions">
             {!feedbackShown && !said ? (
@@ -896,6 +898,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           {body}
         </a>
       )}
+      {!enlarged && <GalleryShare id={entry.id} />}
       {enlarged && feedbackShown ? (
         <Suspense fallback={<aside className="gallery-card-feedback" />}>
           <GalleryCardFeedback
@@ -907,8 +910,6 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           />
         </Suspense>
       ) : null}
-      {/* Every signed-in reader's menu opens with Copy address; the author
-          and the Owner also manage the circuit there (a dataset's: never). */}
       {(viewerId || isOwner) &&
       setRejecting &&
       setReviewing &&

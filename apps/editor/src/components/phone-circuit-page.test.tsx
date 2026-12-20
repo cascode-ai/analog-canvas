@@ -21,9 +21,7 @@ const view = (netlist: Parameters<typeof PhoneCircuitView>[0]["netlist"]) =>
     createElement(PhoneCircuitView, {
       entry,
       netlist,
-      copied: false,
       onShowNetlist: () => undefined,
-      onCopyLink: () => undefined,
     }),
   );
 
@@ -31,6 +29,8 @@ describe("a phone's circuit page (2026-10-14)", () => {
   it("shows the circuit's picture and facts, its netlist on request, and the way to a computer", () => {
     const page = view(null);
     expect(page).toContain("Five-transistor OTA");
+    for (const action of ["Copy link", "Post on X", "Discord", "Share"])
+      expect(page).toContain(">" + action + "<");
     // The date as the wall's tiles write it (#2164).
     expect(page).toContain(`Maker · ${dateLabel(entry.createdAt)} · Netlist`);
     expect(page).not.toContain("2026-10-13");
@@ -68,9 +68,7 @@ describe("a phone's circuit page (2026-10-14)", () => {
           parentEntry: { id: "ag-1070", name: "AnalogGenie #1070" },
         },
         netlist: null,
-        copied: false,
         onShowNetlist: () => undefined,
-        onCopyLink: () => undefined,
       }),
     );
     expect(subPage).toContain("· MIT");
@@ -85,9 +83,7 @@ describe("a phone's circuit page (2026-10-14)", () => {
           subcomponents: [{ id: "ag-1070-cp", name: "Charge Pump" }],
         },
         netlist: null,
-        copied: false,
         onShowNetlist: () => undefined,
-        onCopyLink: () => undefined,
       }),
     );
     expect(parentPage).toContain('data-testid="phone-subcomponents"');
@@ -100,9 +96,7 @@ describe("a phone's circuit page (2026-10-14)", () => {
       createElement(PhoneCircuitView, {
         entry: { ...entry, verified: true },
         netlist: null,
-        copied: false,
         onShowNetlist: () => undefined,
-        onCopyLink: () => undefined,
       }),
     );
     expect(verifiedPage).toContain('class="gallery-verified-ribbon"');
