@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   discordInviteUrl,
   DiscordMark,
@@ -9,7 +9,7 @@ import {
   SITE_REPOSITORY_URL,
 } from "../../components/site-resource-links";
 import { Icon } from "./icon";
-import { Projects, Comparison, loadStudy } from "./references";
+import { Projects } from "./references";
 import baseline from "./projects/5t-1pf.icproj.json?url";
 import {
   BlockedMessage,
@@ -20,7 +20,6 @@ const repo = SITE_REPOSITORY_URL + "/blob/main/";
 const titles = {
   files: "Reference designs",
   agent: "Set up your local Agent",
-  runs: "AC comparison",
   share: "Share an Open Circuit",
   resources: "Tour resources",
   ask: "Ask the community",
@@ -42,11 +41,10 @@ export function Discord({ join = false }: { join?: boolean }) {
   ) : null;
 }
 const tools = [
-  ["book", "Reference designs", "Download the 5T or Miller OTA.", "files"],
+  ["book", "Reference designs", "Open the 5T or Miller OTA.", "files"],
   ["spark", "Local Agent setup", "Connect, edit and simulate.", "agent"],
-  ["plot", "AC comparison", "Compare the saved AC sweeps.", "runs"],
   ["share", "Sharing guide", "Publish a circuit others can build on.", "share"],
-  ["message", "Ask the community", "Bring a circuit question.", "ask"],
+  ["message", "Ask the community", "Learn and build analog together.", "ask"],
 ] as const;
 
 export function Resources({
@@ -147,41 +145,16 @@ function AgentDraft() {
     </>
   );
 }
-const question = `At SKY130 TT, 27 °C and 1.8 V, my 5T OTA crosses 0 dB at ${loadStudy.baselineMHz} MHz with 1 pF and ${loadStudy.loadedMHz} MHz with 2 pF. What would you check next to explain the difference?`;
-function AskDraft() {
-  const input = useRef<HTMLTextAreaElement>(null);
-  const [feedback, setFeedback] = useState("");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(input.current!.value);
-      setFeedback("Copied. Review it before sending.");
-    } catch {
-      input.current?.select();
-      setFeedback("Use Ctrl+C or ⌘C to copy the selected text.");
-    }
-  }
+function Community() {
   return (
     <>
       <p>
-        Edit your question and remove private details before sharing on Discord.
+        Analog design is learned in conversation. Bring a circuit you are stuck
+        on, review someone else’s, and help decide what Analog Canvas does next.
       </p>
-      <textarea
-        ref={input}
-        aria-label="Editable draft"
-        defaultValue={question}
-        onChange={() => setFeedback("")}
-      />
       <div className="launch">
-        <button className="btn" onClick={() => void copy()}>
-          <Icon name="copy" />
-          Copy question
-        </button>
         <Discord join />
       </div>
-      <p className="note">Nothing is sent automatically.</p>
-      <p className="note" role="status">
-        {feedback}
-      </p>
     </>
   );
 }
@@ -227,10 +200,9 @@ export function Dialog({
       </button>
       <h2 id="tour-title">{titles[panel]}</h2>
       {panel === "files" && <Projects />}
-      {panel === "runs" && <Comparison projects={() => open("files")} />}
       {panel === "resources" && <Resources open={open} />}
       {panel === "agent" && <AgentDraft />}
-      {panel === "ask" && <AskDraft />}
+      {panel === "ask" && <Community />}
       {panel === "share" && (
         <>
           <p>

@@ -273,6 +273,24 @@ export function useBootLink({
         );
       return;
     }
+    const referenceId = historySearch.get("reference");
+    if (referenceId) {
+      setStatus("Opening reference design…");
+      void import("../features/quick-tour/reference-projects")
+        .then(({ loadReferenceProject }) => loadReferenceProject(referenceId))
+        .then((project) => {
+          // A fresh window holds only the blank boot Project: replace it.
+          replaceActiveProject(project, DEFAULT_VIEWBOX, {
+            source: "opened-file",
+            persistenceState: "dirty",
+          });
+          setStatus("Opened an unsaved copy of the reference design");
+        })
+        .catch((error: unknown) =>
+          setStatus(error instanceof Error ? error.message : String(error)),
+        );
+      return;
+    }
     if (requestsNewProject) {
       replaceActiveProject(preparedInitialProject, DEFAULT_VIEWBOX);
       setStatus("Created a new Project");

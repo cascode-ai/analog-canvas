@@ -1,10 +1,9 @@
 # Getting Started
 
 Choose **Analog Canvas ▾ → Quick tour**, or open **What's new** on the Gallery homepage, for a [quick tour](https://analog-canvas.tokenzhang.com/new).
-Skip to **Reference designs** to download the SKY130 5T OTA at 1 or 2 pF
-or the Miller OTA with the [same AC Testbench](../../netlists/sky130-miller-ota/README.md).
-Open a Project in a new editor tab and run **AC response (TT)** to compare
-the gain at 1 kHz and the first falling 0 dB crossing.
+Skip to **Reference designs** to open the SKY130 5T OTA or the Miller OTA
+with the [same AC Testbench](../../netlists/sky130-miller-ota/README.md)
+as an unsaved copy in a new editor tab, then run **AC response (TT)**.
 The Agent replay and sample Gallery discussion never connect or publish.
 
 ## Run from source
