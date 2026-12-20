@@ -1,3 +1,4 @@
+import { socialHead, socialImage } from "./gallery-social";
 import { routeAgentRegion } from "./agent-regional-routing";
 import {
   browserSessionNamespace,
@@ -241,6 +242,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   const boardsResponse = await routeBoardsRequest(request, env);
   if (boardsResponse) return boardsResponse;
 
+  const image = await socialImage(request, env);
+  if (image) return image;
   const galleryResponse = await routeGalleryRequest(request, env, {
     previewFonts: embedPreviewFonts,
     ...(env.encodePublicBody && {
@@ -390,6 +393,7 @@ async function servePublicDocument(
   request: Request,
   env: Env,
 ): Promise<Response> {
+  const metadata = socialHead(request, env).catch(() => null);
   const response = await withoutStrayShell(
     request,
     await serveAsset(request, env.ASSETS),
@@ -403,6 +407,22 @@ async function servePublicDocument(
       .includes("text/html")
   ) {
     return response;
+  }
+  const tags = await metadata;
+  if (tags) {
+    const headers = new Headers(response.headers);
+    for (const key of [
+      "content-encoding",
+      "content-length",
+      "etag",
+      "last-modified",
+    ])
+      headers.delete(key);
+    headers.set("cache-control", "no-store");
+    return new Response(
+      (await response.text()).replace(/<title>.*?<\/title>/isu, () => tags),
+      { headers },
+    );
   }
   let readable: Awaited<ReturnType<typeof galleryReadableDocument>>;
   try {
