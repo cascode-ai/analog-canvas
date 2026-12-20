@@ -51,7 +51,7 @@ restrictive CSP.
   trial terms. Private Testbench folders cannot hide stimulus on a sheet.
   Public reads have no request-rate cap or daily download quota.
   `robots.txt` allows search with `Content-Signal: search=yes`
-  and `Disallow: /g/`. `llms.txt` names the download script and
+  and `Disallow: /g/`. Twitterbot and Discordbot may fetch entry links and their social PNGs under `/g/`. `llms.txt` names the download script and
   the list and entry API and no other resource while public Gallery
   documents are off; `sitemap.xml` stays 404. The page shell's `<noscript>`
   note and the signed-in Gallery's footnote show the one-line note
@@ -404,6 +404,15 @@ diagrams`.
   their selection and counts; expanding a group mounts its options.
 
 ### Entry and preview
+
+- On both public hosts the initial HTML of `/g/<id>` names the current
+  public drawing, credits its authors or dataset and gives a clean same-host
+  HTTPS canonical link. Open Graph and X use a 1200 x 630 PNG rendered on
+  demand from the stored preview (up to 1,500,000 bytes). Missing previews
+  give text only. Slow or unavailable metadata leaves the interactive shell.
+- The image URL changes with the drawing, title or credit. Recheck publication
+  and version before serving cached bytes. Neither read records a View.
+  Withdrawal prevents new reads but cannot recall third-party copies.
 
 - `GET /api/gallery/<id>` returns canonical `projectText`; `?summary=1`
   the entry alone (with `&netlist=spice`, its netlist alone). `?netlist=spice` adds

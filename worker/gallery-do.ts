@@ -1,3 +1,4 @@
+import { socialPreview } from "./gallery-store-social";
 import { readRevision } from "./gallery-citation";
 import { copyEntry } from "./gallery-lineage";
 import { installShelf, shelfLayout } from "./shelf-layout";
@@ -1083,6 +1084,8 @@ export class GalleryDO {
           String(body.day),
           String(body.viewerId ?? ""),
         );
+      case "social-preview":
+        return socialPreview(this.sql, String(body.id), body.image === true);
       case "preview-access":
         return previewAccess(this.sql, String(body.id));
       case "preview":
