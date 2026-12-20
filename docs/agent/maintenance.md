@@ -39,9 +39,9 @@ description is at most 900 characters (`apps/mcp-server/src/tools.test.ts`);
 policy text and long workflows go in a reference it links.
 
 The browser connection template accepts only origin, serialized claim,
-manifest URL and Kit URL placeholders; the update template only origin and
-manifest URL; the start template only origin, manifest URL and the person's
-task. Each is replaced in one callback pass, never evaluated. Never add
+manifest URL and Kit URL placeholders; the update and start templates only
+origin and manifest URL. Each is replaced in one callback pass, never
+evaluated. Never add
 tokens, private Project data, machine paths or example live claims.
 
 Remove old files rather than keep compatibility copies, but keep existing

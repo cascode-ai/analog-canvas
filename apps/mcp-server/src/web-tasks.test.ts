@@ -22,6 +22,8 @@ import {
 } from "@icm/agent-adapter";
 import { BROWSER_LAUNCH_PENDING_PROJECT } from "@icm/agent-adapter/browser-launch";
 import { liveAgentEditor } from "../../editor/src/agent/live-agent-editor.test-support";
+import { runHttpCommand } from "./http-cli.js";
+import { createOperationSession } from "./operation-session.js";
 import { assembleServer } from "./server.js";
 
 /** One browser launch as the relay keeps it. */
@@ -617,6 +619,56 @@ it("reuses this process's task, and resumes it in a new process once its holder 
   expect(
     await next.call("get_context", { taskRef: opened.taskRef }),
   ).toMatchObject({ projectId: "project-1" });
+});
+
+it("lets a just-installed CLI open a Canvas task in one command and work in it from the next", async () => {
+  const pages: string[] = [];
+  /** One `--http` command: a short-lived process of its own. */
+  const command = async (name: string, args: object) => {
+    const session = createOperationSession(
+      {
+        apiBaseUrl: relay.origin,
+        connectorPath: join(directory, "connector.json"),
+        openBrowser: async (url) => {
+          pages.push(url);
+          await launchPage(url);
+        },
+      },
+      { shortLived: true },
+    );
+    try {
+      const result = (await runHttpCommand(
+        { toolSession: session },
+        name,
+        JSON.stringify(args),
+      )) as { content: { text: string }[] };
+      return JSON.parse(result.content[0]!.text) as Record<string, any>;
+    } finally {
+      // The command's process exits, and its task lease with it.
+      session.webTasks?.releaseSync();
+      session.updates?.stop();
+    }
+  };
+  const pending = await command("open_canvas", {});
+  expect(pending).toMatchObject({
+    ok: false,
+    task: "new",
+    error: { code: "CANVAS_APPROVAL_PENDING" },
+  });
+  expect(pages).toHaveLength(1);
+  relay.approve();
+  expect(
+    await command("open_canvas", { taskRef: pending.taskRef }),
+  ).toMatchObject({
+    ok: true,
+    task: "resumed",
+    taskRef: pending.taskRef,
+    context: { projectId: "project-1" },
+  });
+  expect(
+    await command("get_context", { taskRef: pending.taskRef }),
+  ).toMatchObject({ projectId: "project-1" });
+  expect(pages).toHaveLength(1);
 });
 
 it("answers a task a running process holds as held, opens this process's own instead, and a new task on request", async () => {

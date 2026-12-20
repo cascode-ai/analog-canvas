@@ -3,18 +3,14 @@ import { renderAgentStartMessage } from "./start-guidance.generated";
 
 /**
  * The Claim-free start message the Gallery and the quick tour hand over: the
- * Agent opens its own Canvas task with open_canvas, and the person approves
- * that tab in the browser. Only the Editor's Agent panel issues Claims.
+ * Agent connects by opening its own Canvas task with open_canvas, and the
+ * person approves that tab in the browser. It carries no task: the person
+ * asks the Agent themselves. Only the Editor's Agent panel issues Claims.
  */
-export function useAgentStartMessage(initialTask: string) {
-  const [task, setTask] = useState(initialTask);
+export function useAgentStartMessage() {
   // "blocked": the browser refused the clipboard; show BlockedMessage.
   const [copy, setCopy] = useState<"idle" | "copied" | "blocked">("idle");
-  const message = renderAgentStartMessage(window.location.origin, task.trim());
-  const edit = useCallback((next: string) => {
-    setTask(next);
-    setCopy("idle");
-  }, []);
+  const message = renderAgentStartMessage(window.location.origin);
   const reset = useCallback(() => setCopy("idle"), []);
   async function copyMessage() {
     try {
@@ -24,7 +20,7 @@ export function useAgentStartMessage(initialTask: string) {
       setCopy("blocked");
     }
   }
-  return { task, message, copy, edit, reset, copyMessage };
+  return { message, copy, reset, copyMessage };
 }
 
 /** The whole message, selected for a copy by hand after the browser refused. */

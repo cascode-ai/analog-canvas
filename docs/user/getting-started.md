@@ -351,9 +351,9 @@ partial circuit. See [SPICE compatibility](spice-compatibility.md).
 
 Choose **Analog Canvas ▾** for What's new, the quick tour, Plugins, Boards, Discord
 (when configured), **Contribute on GitHub** and About. The GitHub repository link, Discord (when configured) and both bug report links stay in the header. Use **Gallery**
-and **Editor** to switch views. In Gallery, **Agent** copies a message with a
-search task for your Agent chat. The Agent opens the Editor itself, and you
-approve that tab once.
+and **Editor** to switch views. In Gallery, **Agent** copies a message for
+your Agent chat. The Agent installs what it needs and opens the Editor
+itself; you approve that tab once, then ask it for anything.
 
 Open the circuit count for the author filter, then **View all contributors**
 to search by name or @handle. Choose a count to see the public work behind it.

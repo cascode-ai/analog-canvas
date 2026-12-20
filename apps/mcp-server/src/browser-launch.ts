@@ -44,12 +44,18 @@ export const openSystemBrowser: BrowserOpener = (url) =>
     });
   });
 
-/** Deliver the editor proof in a POST body from a fresh system-browser tab. */
+/**
+ * Deliver the editor proof in a POST body from a fresh system-browser tab.
+ * With holdProcess the page keeps the process alive until the browser takes
+ * it or 30 s pass, so a one-command CLI that exits after its call still
+ * hands it over.
+ */
 export async function handOffToBrowser(
   origin: string,
   session: { sessionId: string; launchGrant: string },
   openBrowser: BrowserOpener,
   device?: BrowserLaunchDeviceProof,
+  holdProcess = false,
 ): Promise<void> {
   const path = `/${randomUUID()}`;
   const action = new URL(BROWSER_LAUNCH_PATH, origin).href;
@@ -106,9 +112,9 @@ export async function handOffToBrowser(
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => resolve());
   });
-  server.unref();
+  if (!holdProcess) server.unref();
   const deadline = setTimeout(() => server.close(), 30_000);
-  deadline.unref();
+  if (!holdProcess) deadline.unref();
   server.once("close", () => clearTimeout(deadline));
   const address = server.address();
   try {

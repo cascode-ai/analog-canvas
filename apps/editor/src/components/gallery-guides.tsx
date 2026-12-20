@@ -39,8 +39,8 @@ export function GalleryGuides({ editorHref }: { editorHref: string }) {
       >
         <strong>Use an Agent</strong>
         <p>
-          Paste this message into Claude Code, Codex or another Agent that runs
-          tools. It opens the Editor and asks you to approve once.
+          Paste this into Claude Code, Codex or another Agent that runs tools.
+          It connects to Canvas; you approve once in the browser.
         </p>
         {agentOpen === null ? null : (
           <Suspense fallback={null}>

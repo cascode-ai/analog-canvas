@@ -6,7 +6,9 @@ commands; no source checkout is needed.
 
 Prefer already-callable tools for the exact origin. Missing tools are normal
 on a new machine. Install only with evidence that this conversation's actual
-host supports stdio and reads the configuration you can update. Shell/npm,
+host supports stdio and reads the configuration you can update, or when a
+start message asks you to continue through the
+[CLI](http-cli.md). Shell/npm,
 an executable or a config file alone is insufficient. For an unknown host,
 follow the authorized [connection rules](shared/session.md#connection).
 

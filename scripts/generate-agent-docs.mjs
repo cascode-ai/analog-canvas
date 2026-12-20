@@ -422,11 +422,10 @@ export async function compile(registry, repoRoot = root) {
   const startTemplate = await browserTemplate("start", "start", [
     "origin",
     "manifestUrl",
-    "task",
   ]);
   await ts(
     "apps/editor/src/agent/start-guidance.generated.ts",
-    `const template=${JSON.stringify(startTemplate)};\n/** The message that asks an Agent to open its own Canvas task with open_canvas; it carries no Claim. */\nexport function renderAgentStartMessage(origin:string,task:string):string {const values:Record<string,string>={origin,manifestUrl:origin+"/api/agent/mcp-manifest.json",task}; return template.replace(/\\{\\{(origin|manifestUrl|task)\\}\\}/g,(_,key:string)=>values[key]!);}`,
+    `const template=${JSON.stringify(startTemplate)};\n/** The message that connects an Agent to its own Canvas task with open_canvas; it carries no Claim. */\nexport function renderAgentStartMessage(origin:string):string {const values:Record<string,string>={origin,manifestUrl:origin+"/api/agent/mcp-manifest.json"}; return template.replace(/\\{\\{(origin|manifestUrl)\\}\\}/g,(_,key:string)=>values[key]!);}`,
   );
   const documentSources = (documents) =>
     documents.flatMap(({ id, source }) =>

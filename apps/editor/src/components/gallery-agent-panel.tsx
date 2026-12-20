@@ -6,25 +6,17 @@ import {
 import { SITE_REPOSITORY_URL } from "./site-resource-links";
 
 /**
- * The Gallery Agent popover's task and copy action, loaded the first time the
- * popover opens so the wall's first paint does not carry the message.
+ * The Gallery Agent popover's copy action, loaded the first time the popover
+ * opens so the wall's first paint does not carry the message.
  */
 export default function GalleryAgentPanel({ open }: { open: boolean }) {
-  const start = useAgentStartMessage(
-    "Find SKY130 OTAs with a public AC Testbench and link the sources.",
-  );
+  const start = useAgentStartMessage();
   const { copy, reset } = start;
   useEffect(() => {
     if (!open) reset();
   }, [open, reset]);
   return (
     <>
-      <textarea
-        aria-label="Task for your Agent"
-        rows={3}
-        value={start.task}
-        onChange={(event) => start.edit(event.target.value)}
-      />
       <div className="gallery-agent-actions">
         <button type="button" onClick={() => void start.copyMessage()}>
           Copy message

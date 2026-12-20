@@ -103,8 +103,9 @@ export function createOperationSession(
     throw new Error(
       "ANALOG_CANVAS_TASK_DIR must be an absolute writable task directory",
     );
-  // One CLI command is one short process: it resumes the file as before
-  // and holds no lease that the next command would wait to see go stale.
+  // One CLI command is one short process: it holds no connector lease, and
+  // its Canvas tasks' leases end with it, so the next command or the host's
+  // MCP takes those tasks over (#2829).
   const lease = (config.connectorLease ?? false) && !options.shortLived;
   const connectorStore = new ConnectorStore(config.connectorPath, { lease });
   const updates = processUpdates(process.env, {
@@ -117,19 +118,18 @@ export function createOperationSession(
     ...(config.taskDirectory ? { taskDirectory: config.taskDirectory } : {}),
   };
   // Tasks keep their records beside the connector and device key (#2829).
-  const webTasks = options.shortLived
-    ? undefined
-    : new WebTasks(
-        config.apiBaseUrl,
-        settings,
-        new TaskRecords(`${config.connectorPath}.tasks`),
-        config.openBrowser,
-        `${config.connectorPath}.device.pem`,
-      );
-  if (lease)
+  const webTasks = new WebTasks(
+    config.apiBaseUrl,
+    settings,
+    new TaskRecords(`${config.connectorPath}.tasks`),
+    config.openBrowser,
+    `${config.connectorPath}.device.pem`,
+    options.shortLived ?? false,
+  );
+  if (lease || options.shortLived)
     releaseLeasesOnExit(() => {
-      connectorStore.releaseSync();
-      webTasks?.releaseSync();
+      if (lease) connectorStore.releaseSync();
+      webTasks.releaseSync();
     });
   const client = new AgentSessionClient({
     http: new AgentHttpClient({
@@ -154,9 +154,9 @@ export function createOperationSession(
     requireDurableWorkspaceBinding: options.shortLived ?? false,
   });
   updates.onUpdated = async () => {
-    await Promise.all([client.reportAdapter(), webTasks?.reportAdapter()]);
+    await Promise.all([client.reportAdapter(), webTasks.reportAdapter()]);
   };
-  return { ...settings, client, ...(webTasks ? { webTasks } : {}) };
+  return { ...settings, client, webTasks };
 }
 
 /** Give the leases back however the process ends, short of a crash. */
