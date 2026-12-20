@@ -2,6 +2,7 @@
 import { readFile, mkdir, appendFile } from "node:fs/promises";
 import path from "node:path";
 import { apiToken, missingApiToken } from "./api-token.mjs";
+import { GALLERY_CONCEPTS } from "../apps/editor/src/gallery-concepts.ts";
 const args = process.argv.slice(2);
 const value = (key) => {
   const index = args.indexOf(key);
@@ -21,7 +22,8 @@ const taxonomy = JSON.parse(
     "utf8",
   ),
 );
-const knownTags = new Set(Object.values(taxonomy.tagsByGroup).flat());
+// The taxonomy's canonical tags (#2756).
+const knownTags = new Set(GALLERY_CONCEPTS.map((concept) => concept.tag));
 const ids = new Set();
 for (const item of report.entries) {
   if (

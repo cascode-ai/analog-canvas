@@ -211,6 +211,9 @@ describe("simulation checks", () => {
     expect(await read("/tags?source=community&sim=1")).toEqual({
       tags: [],
       groups: [],
+      functions: [],
+      implementations: [],
+      attributes: [],
     });
   });
 

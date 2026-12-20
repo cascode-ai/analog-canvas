@@ -1,4 +1,4 @@
-import taxonomy from "../../../config/gallery-taxonomy.json";
+import taxonomy from "./gallery-taxonomy-view.json";
 
 /**
  * Why a Gallery circuit needs attention, in the order the Gallery lists the

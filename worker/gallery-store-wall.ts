@@ -41,6 +41,14 @@ import {
   subcomponentsByParentOf,
 } from "./gallery-store-entries";
 import { GalleryRevisionCache } from "./gallery-store-wall-cache";
+import {
+  conceptCondition,
+  conceptCounts,
+  GALLERY_CONCEPT_FILTERS,
+  type GalleryConceptFilter,
+  CLASSIFICATION_COLUMNS,
+} from "./gallery-store-classification";
+import { requestedGalleryConcepts } from "../apps/editor/src/gallery-concepts";
 
 const GALLERY_DEFAULT_LIST_LIMIT = 30;
 const GALLERY_MAX_LIST_LIMIT = 60;
@@ -201,13 +209,18 @@ function resolvedTierOf(
  * The wall's narrowing, shared by the feed and its tag counts so a filter
  * means the same in both: Needs attention, With netlist and Liked narrow
  * the counts exactly as they narrow the wall. The tag counts leave out the
- * tag selection itself, or checking one tag would zero every other.
+ * tag selection itself, or checking one tag would zero every other; each
+ * concept kind's counts leave out that kind's selection the same way.
  */
 function feedConditions(
   sql: SqlStorage,
   body: Record<string, unknown>,
   options: {
     tags: boolean;
+    /** False leaves out a concept kind's choice, for its counts (#2756). */
+    functions?: boolean;
+    implementations?: boolean;
+    attributes?: boolean;
     attentionKind?: boolean;
     parts?: boolean;
     /** False leaves out the tier choice, for its counts. */
@@ -266,6 +279,14 @@ function feedConditions(
       addMetadataFilter(`(${tags.map(() => "e.tags LIKE ?").join(" OR ")})`);
       for (const tag of tags) bindings.push(`%,${tag},%`);
     }
+  }
+  // Concepts of one kind match any of them; kinds and tags narrow together.
+  for (const [filter] of GALLERY_CONCEPT_FILTERS) {
+    if (options[filter] === false) continue;
+    const concept = conceptCondition(filter, body[filter]);
+    if (!concept) continue;
+    addMetadataFilter(concept.sql);
+    bindings.push(concept.binding);
   }
   if (body.attention === true) {
     addMetadataFilter(NEEDS_ATTENTION);
@@ -586,6 +607,12 @@ function statisticsKey(
     owner,
     author: owner ? "" : typeof body.author === "string" ? body.author : "",
     tags: sanitizeGalleryTags(body.tags, 256).sort(),
+    ...Object.fromEntries(
+      GALLERY_CONCEPT_FILTERS.map(([filter]) => [
+        filter,
+        requestedGalleryConcepts(body[filter]).sort(),
+      ]),
+    ),
     attention: body.attention === true,
     attentionKind: requestedAttentionKind(body),
     tier: tier ?? "",
@@ -758,6 +785,7 @@ export function list(
       >(
         `SELECT e.status,e.id, e.name, e.author, e.description, e.created_at,
            (SELECT facts FROM gallery_discovery WHERE id=e.id) AS facts,
+           ${CLASSIFICATION_COLUMNS},
            e.owner_user_id,
            e.schema_version, e.tags, e.curation_json, e.netlistable, e.preview_revision,
            e.preview_width, e.preview_height, e.component_count,
@@ -1162,6 +1190,7 @@ export function catalog(sql: SqlStorage): Response {
          e.owner_user_id, e.schema_version, e.tags, e.curation_json,
          e.netlistable, e.ai_generated, e.preview_revision, e.preview_width,
          e.preview_height, e.parent_entry_id, e.pinned_at, e.highlighted, e.verified, e.hidden_readings, e.open_circuit,e.public_simulation,
+         ${CLASSIFICATION_COLUMNS},
          ${WALL_LIKES} AS likes
        FROM gallery_entries e WHERE e.status = 'public'
        ORDER BY e.name COLLATE NOCASE ASC, e.name ASC, e.id ASC`,
@@ -1344,7 +1373,11 @@ function mostOpened(
     }));
 }
 
-/** Public tag counts plus deduplicated circuit totals for each visual group. */
+/**
+ * Public tag counts plus deduplicated circuit totals for each visual group,
+ * and each function, implementation and attribute's circuits (#2756): every
+ * count under the wall's filters, its own kind's choice left out.
+ */
 export function tagCounts(
   sql: SqlStorage,
   body: Record<string, unknown>,
@@ -1378,7 +1411,20 @@ export function tagCounts(
     group,
     count,
   }));
-  return Response.json({ tags, groups });
+  const concepts = Object.fromEntries(
+    GALLERY_CONCEPT_FILTERS.map(([filter]) => {
+      const counted = feedConditions(sql, body, {
+        tags: true,
+        [filter]: false,
+        hasVerifiedCache,
+      });
+      return [
+        filter,
+        conceptCounts(sql, filter, counted.conditions, counted.bindings),
+      ];
+    }),
+  ) as Record<GalleryConceptFilter, { id: string; count: number }[]>;
+  return Response.json({ tags, groups, ...concepts });
 }
 
 /** Public contributors ranked by visible circuits and keyed by identity. */

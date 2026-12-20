@@ -12,8 +12,8 @@ import {
   galleryDeviceCounts,
   type GalleryDeviceKind,
 } from "./gallery-components";
-import { type SqlStorage, unwrapTags } from "./gallery-store";
-import { tagType } from "./gallery-store-boards";
+import { classificationOf, type SqlStorage, unwrapTags } from "./gallery-store";
+import { CLASSIFICATION_COLUMNS } from "./gallery-store-classification";
 import { HAS_TESTBENCH } from "./gallery-testbench";
 
 export function installTransistorCounts(sql: SqlStorage): void {
@@ -65,6 +65,7 @@ export function invalidateReplicatedPublicationStats(
     "author",
     "created_at",
     "tags",
+    "classification_json",
     "ai_generated",
     "netlistable",
   ];
@@ -277,7 +278,7 @@ export interface GalleryStatsSummary {
   /** Likes received, and how many circuits have at least one. */
   likes: number;
   liked: number;
-  /** One type per circuit, its first tag of a circuit-function group; null: none. */
+  /** One type per circuit, the group of its effective function (#2756); null: none. */
   types: { type: string | null; circuits: number }[];
   tags: { tag: string; circuits: number }[];
   devices: { kind: GalleryDeviceKind; count: number }[];
@@ -319,6 +320,8 @@ function summarize(
       key: string;
       created_at: string;
       tags: string;
+      classification: string | null;
+      classification_json: string | null;
       ai: number;
       netlist: number;
       components: number | null;
@@ -328,7 +331,8 @@ function summarize(
     }>(
       `SELECT COALESCE(NULLIF(e.owner_user_id, ''), 'legacy:' || e.author)
                 AS key,
-              e.created_at, e.tags, e.ai_generated AS ai,
+              e.created_at, e.tags, ${CLASSIFICATION_COLUMNS},
+              e.ai_generated AS ai,
               e.netlistable AS netlist,
               CASE WHEN e.component_count_version > 0
                 THEN e.component_count END AS components,
@@ -386,7 +390,7 @@ function summarize(
   };
   for (const row of rows) {
     authors.add(row.key);
-    tally(types, tagType(row.tags));
+    tally(types, classificationOf(row).group);
     for (const tag of new Set(unwrapTags(row.tags))) tally(tags, tag);
     const ai = Number(row.ai) === 1;
     if (ai) summary.ai += 1;

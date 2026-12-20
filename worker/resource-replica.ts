@@ -5,6 +5,7 @@ import {
 } from "./resource-fields";
 import { sha256Hex } from "@icm/derived";
 import { retainWallOnReplica } from "./gallery-store-wall-cache";
+import { retainClassificationOnReplica } from "./gallery-store-classification";
 import { invalidateReplicatedPublicationStats } from "./gallery-store-stats";
 import { retainGalleryCardOnReplica } from "./gallery-store-card-model";
 import { REVIEW_REPLY_ID_PREFIX } from "./gallery-store-reviews";
@@ -1073,6 +1074,10 @@ export class ResourceReplica {
         this.kind === "gallery" && !erased && root
           ? retainWallOnReplica(this.sql, event.id, root)
           : undefined;
+      const restoreClassification =
+        this.kind === "gallery" && !erased && root
+          ? retainClassificationOnReplica(this.sql, event.id, root)
+          : undefined;
       // Replace one resource and its retained children, never a whole store.
       this.invalidate(event.id, erased ? undefined : root);
       this.clearRows(event.id);
@@ -1091,6 +1096,7 @@ export class ResourceReplica {
       }
       restoreCard?.();
       restoreWall?.();
+      restoreClassification?.();
       this.sql.exec(
         `UPDATE ${meta}_local SET missing_accounts=missing_accounts+? WHERE id=1`,
         missingAccounts,

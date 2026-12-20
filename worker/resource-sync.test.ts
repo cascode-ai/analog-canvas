@@ -30,6 +30,7 @@ import {
   savedGalleryCardAnswer,
 } from "./gallery-store-card-model";
 import { routeResourceSync } from "./resource-sync";
+import { refreshGalleryCardsForStores } from "./gallery-maintenance";
 import { RegionalSessionDO } from "./regional-session";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -2045,9 +2046,10 @@ function migrationFields(...fields: string[]) {
 it("uses the previous publication shape while a registered addition has its legacy default", async () => {
   migrationFields("future_note");
   const policy = resourceFields.gallery_entries!;
-  policy.defaults = { future_note: "" };
+  const defaults = policy.defaults!;
+  policy.defaults = { ...defaults, future_note: "" };
   onTestFinished(() => {
-    delete policy.defaults;
+    policy.defaults = defaults;
   });
   const auth = environment(),
     source = await region("cn", auth),
@@ -2061,6 +2063,84 @@ it("uses the previous publication shape while a registered addition has its lega
   const id = await publish(source, "Rolling");
   await transfer(source, peer, "gallery");
   expect((await peer.call(`/api/gallery/${id}`)).status).toBe(200);
+});
+
+it("replicates a platform classification to either release's reader, and a taxonomy change sends nothing", async () => {
+  const auth = environment(),
+    overseas = await region("overseas", auth),
+    cn = await region("cn", auth);
+  const created = await overseas.call("/api/gallery/submissions", "POST", {
+    name: "Classified",
+    projectText: projectText("Classified"),
+    tags: ["op-amp", "flash"],
+  });
+  expect(created.status).toBe(201);
+  const { id } = await created.json();
+  // Nothing writes the field yet, so a publication keeps the shape a
+  // release before #2756 reads, and a release before it sends that shape.
+  const published = await firstChange(overseas);
+  expect(JSON.parse(published.payload).schema[0].columns).not.toContain(
+    "classification_json",
+  );
+  expect((await deliver(cn, published)).status).toBe(200);
+  const classification = async (site: Site) =>
+    (
+      (await (
+        await site.call("/api/gallery?tier=all&functions=adc")
+      ).json()) as { entries: { id: string; classification: unknown }[] }
+    ).entries.find((entry) => entry.id === id)?.classification;
+  expect(await classification(cn)).toBeUndefined();
+  // The owning region records a reviewed classification (#2756 stage 2).
+  overseas.sql().exec(
+    "UPDATE gallery_entries SET classification_json=? WHERE id=?",
+    JSON.stringify({
+      function: "adc",
+      implementations: ["flash"],
+      source: "curator",
+      reviewed: true,
+      by: "curator",
+      at: "2026-12-20T00:00:00.000Z",
+      taxonomyVersion: 2,
+      receipt: "receipt-1",
+    }),
+    id,
+  );
+  await refreshGalleryCardsForStores(overseas.env as never);
+  await transfer(overseas, cn, "gallery");
+  const reviewed = {
+    group: "Conversion",
+    function: "adc",
+    implementations: ["flash"],
+    attributes: [],
+    provenance: "platform-reviewed",
+  };
+  expect(await classification(cn)).toEqual(reviewed);
+  expect(await classification(overseas)).toEqual(reviewed);
+
+  // A taxonomy change reclassifies each region from its own copy.
+  const sequence = async (site: Site) =>
+    (
+      await (
+        await site.call(
+          "/api/resource-sync/gallery/status",
+          "GET",
+          undefined,
+          "peer-secret",
+        )
+      ).json()
+    ).sequence;
+  const before = [await sequence(overseas), await sequence(cn)];
+  for (const site of [overseas, cn]) {
+    site
+      .sql()
+      .exec("UPDATE gallery_classification_taxonomy SET version=version-1");
+    site.restart();
+    await refreshGalleryCardsForStores(site.env as never);
+  }
+  expect([await sequence(overseas), await sequence(cn)]).toEqual(before);
+  expect((await transfer(overseas, cn, "gallery")).event).toBeNull();
+  expect((await transfer(cn, overseas, "gallery")).event).toBeNull();
+  expect(await classification(cn)).toEqual(reviewed);
 });
 
 it("holds a newer release's extra column until the receiver upgrades, and fills an older release's absent column with the local default", async () => {

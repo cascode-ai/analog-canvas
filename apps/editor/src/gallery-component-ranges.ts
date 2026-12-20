@@ -1,4 +1,4 @@
-import taxonomy from "../../../config/gallery-taxonomy.json";
+import taxonomy from "./gallery-taxonomy-view.json";
 
 /**
  * A size the Gallery wall narrows by: how many parts a circuit's top Cell

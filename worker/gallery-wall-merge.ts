@@ -19,6 +19,10 @@ import {
   wallPageLimit,
   type WallSortKey,
 } from "./gallery-store-wall";
+import {
+  GALLERY_CONCEPT_FILTERS,
+  type GalleryConceptFilter,
+} from "./gallery-store-classification";
 
 interface WallPage {
   entries?: (Record<string, unknown> & {
@@ -307,32 +311,59 @@ export async function managedGalleryPresentation(
   }
 }
 
-/** Tag and family counts of the wall, sorted as one store sorts them. */
+type ConceptCounts = Record<
+  GalleryConceptFilter,
+  { id: string; count: number }[]
+>;
+
+/** Tag, family and concept counts of the wall, sorted as one store sorts them. */
 export async function wallTagCounts(
   stores: readonly WallStore[],
   rawBody: Record<string, unknown>,
-): Promise<{
-  tags: { tag: string; count: number }[];
-  groups: { group: string; count: number }[];
-}> {
+): Promise<
+  {
+    tags: { tag: string; count: number }[];
+    groups: { group: string; count: number }[];
+  } & ConceptCounts
+> {
   const body = await resolveWallTier(stores, rawBody);
-  const answers = await everyStore<{
-    tags?: { tag: string; count: number }[];
-    groups?: { group: string; count: number }[];
-  }>(stores, "tags", body);
+  const answers = await everyStore<
+    {
+      tags?: { tag: string; count: number }[];
+      groups?: { group: string; count: number }[];
+    } & Partial<ConceptCounts>
+  >(stores, "tags", body);
   const tags = new Map<string, number>();
   const groups = new Map<string, number>();
+  const concepts = new Map(
+    GALLERY_CONCEPT_FILTERS.map(([filter]) => [
+      filter,
+      new Map<string, number>(),
+    ]),
+  );
   for (const answer of answers) {
     for (const { tag, count } of answer?.tags ?? [])
       tags.set(tag, (tags.get(tag) ?? 0) + count);
     for (const { group, count } of answer?.groups ?? [])
       groups.set(group, (groups.get(group) ?? 0) + count);
+    // A store from before #2756 answers no concept counts and adds none.
+    for (const [filter, counts] of concepts)
+      for (const { id, count } of answer?.[filter] ?? [])
+        counts.set(id, (counts.get(id) ?? 0) + count);
   }
+  const sorted = (counts: Map<string, number>) =>
+    [...counts.entries()].sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"),
+    );
   return {
-    tags: [...tags.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"))
-      .map(([tag, count]) => ({ tag, count })),
+    tags: sorted(tags).map(([tag, count]) => ({ tag, count })),
     groups: [...groups.entries()].map(([group, count]) => ({ group, count })),
+    ...(Object.fromEntries(
+      [...concepts].map(([filter, counts]) => [
+        filter,
+        sorted(counts).map(([id, count]) => ({ id, count })),
+      ]),
+    ) as ConceptCounts),
   };
 }
 

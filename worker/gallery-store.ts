@@ -12,6 +12,11 @@ import type { GalleryCardFields } from "./gallery-card";
 import { COMPONENT_COUNT_RULE_VERSION } from "./gallery-components";
 import { readGalleryCuration, type GalleryAttention } from "./gallery-curation";
 import { AI_ACCOUNT_PROVIDER, AI_SEATS, type AuthNamespaceLike } from "./auth";
+import {
+  classifyGalleryEntry,
+  readGalleryPlatformClassification,
+  type GalleryClassification,
+} from "../apps/editor/src/gallery-concepts";
 
 /**
  * A circuit's id is its address, so it is short enough to read out loud and
@@ -225,6 +230,11 @@ export interface GalleryEntrySummary extends GalleryCardFields {
   schemaVersion: number;
   tags: string[];
   /**
+   * Its effective classification (#2756): concept ids from its tags or a
+   * platform classification, and which of them supplied the function.
+   */
+  classification: GalleryClassification;
+  /**
    * Whether this circuit currently extracts to a design netlist. A schematic
    * is allowed to be abbreviated, so this is a mark of extra completeness and
    * never a gate: circuits without it are published and browsed alike.
@@ -298,6 +308,8 @@ export function unwrapTags(stored: string | null): string[] {
 
 export interface EntryRow {
   open_circuit?: string | null;
+  /** A platform classification, written at the owning region (#2756). */
+  classification_json?: string | null;
   public_simulation: number | null;
   pinned_at: string | null;
   highlighted: number;
@@ -385,8 +397,27 @@ export type EntrySummaryRow = Pick<
       | "component_count_version"
       | "parent_entry_id"
       | "hidden_readings"
+      | "classification_json"
     >
-  >;
+  > & {
+    /** The local index's current classification (CLASSIFICATION_COLUMNS), when read. */
+    classification?: string | null;
+  };
+
+/**
+ * An entry's effective classification: the one the local index holds, else
+ * (still pending) the one its tags and platform classification give now.
+ */
+export function classificationOf(
+  row: Pick<EntrySummaryRow, "tags" | "classification" | "classification_json">,
+): GalleryClassification {
+  if (row.classification)
+    return JSON.parse(row.classification) as GalleryClassification;
+  return classifyGalleryEntry(
+    unwrapTags(row.tags),
+    readGalleryPlatformClassification(row.classification_json ?? null),
+  );
+}
 
 /**
  * A part count as stored: with this build's rule version when the writer
@@ -458,6 +489,7 @@ export function summaryOf(
       : {}),
     schemaVersion: row.schema_version,
     tags: unwrapTags(row.tags),
+    classification: classificationOf(row),
     netlistable: row.netlistable === 1,
     ...(row.ai_generated === 1 ? { aiGenerated: true } : {}),
     ...(row.component_count_version && row.component_count !== undefined

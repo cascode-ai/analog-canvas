@@ -9,7 +9,7 @@ import {
   preview,
 } from "../../open-circuit";
 import { gallerySourceOfEntryId } from "../../gallery-sources";
-import taxonomy from "../../../../../config/gallery-taxonomy.json";
+import taxonomy from "../../gallery-taxonomy-view.json";
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { SubmissionGateReport } from "@icm/derived";
