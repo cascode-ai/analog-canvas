@@ -29,8 +29,7 @@ describe("a phone's circuit page (2026-10-14)", () => {
   it("shows the circuit's picture and facts, its netlist on request, and the way to a computer", () => {
     const page = view(null);
     expect(page).toContain("Five-transistor OTA");
-    for (const action of ["Copy link", "Post on X", "Discord", "Share"])
-      expect(page).toContain(">" + action + "<");
+    expect(page).toContain('aria-label="Share circuit"');
     // The date as the wall's tiles write it (#2164).
     expect(page).toContain(`Maker · ${dateLabel(entry.createdAt)} · Netlist`);
     expect(page).not.toContain("2026-10-13");

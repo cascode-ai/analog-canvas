@@ -1806,24 +1806,39 @@ test("signed-out tile copies the latest public link without opening the circuit"
   await mockGallery(page, [ENTRY]);
   await mockPreviews(page);
   await page.addInitScript(() => {
+    class TestClipboardItem {
+      readonly types: string[];
+      readonly data: Record<string, Blob | Promise<Blob>>;
+      constructor(data: Record<string, Blob | Promise<Blob>>) {
+        this.data = data;
+        this.types = Object.keys(data);
+      }
+    }
+    Object.defineProperty(window, "ClipboardItem", {
+      configurable: true,
+      value: TestClipboardItem,
+    });
     Object.defineProperty(navigator, "clipboard", {
       value: {
-        writeText: async (text: string) => {
-          document.title = text;
+        write: async (items: TestClipboardItem[]) => {
+          document.title = JSON.stringify({
+            types: items[0]!.types,
+            plain: await (await items[0]!.data["text/plain"]!).text(),
+          });
         },
       },
     });
   });
   await page.goto("/?utm_source=ignored#private");
   const tile = page.getByTestId("gallery-tile-g-ring");
-  const copy = page.getByRole("button", { name: "Copy link", exact: true });
+  const copy = page.getByRole("button", { name: "Share circuit", exact: true });
+  await tile.focus();
   await expect(copy).toBeVisible();
   const before = await tile.boundingBox();
   const requests: string[] = [];
   page.on("request", (r) => {
     if (r.url().includes("/api/gallery/g-ring?")) requests.push(r.url());
   });
-  await tile.focus();
   for (
     let i = 0;
     i < 12 && !(await copy.evaluate((el) => el === document.activeElement));
@@ -1833,28 +1848,27 @@ test("signed-out tile copies the latest public link without opening the circuit"
   await expect(copy).toBeFocused();
   await expect(copy).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveTitle(
-    "https://analog-canvas.tokenzhang.com/g/g-ring",
-  );
-  await expect(page.getByText("Link copied")).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("Copied text and link");
   await expect(copy).toBeFocused();
   expect(await tile.boundingBox()).toEqual(before);
   expect(requests).toEqual([]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.evaluate(() =>
-    Object.defineProperty(navigator.clipboard, "writeText", {
+    Object.defineProperty(navigator.clipboard, "write", {
       value: async () => {
         throw new Error("denied");
       },
     }),
   );
   await copy.click();
-  await expect(page.getByRole("textbox", { name: "Public link" })).toHaveValue(
-    "https://analog-canvas.tokenzhang.com/g/g-ring",
-  );
-  await expect(page.getByText("Link copied")).toHaveCount(0);
+  await expect(
+    page.getByRole("textbox", { name: "Public circuit link" }),
+  ).toHaveValue("https://analog-canvas.tokenzhang.com/g/g-ring");
+  await expect(
+    page.getByText(/could not write the rich share package/),
+  ).toBeVisible();
 });
-test("a reading card shares public credit and handles cancellation and manual sharing", async ({
+test("a reading card copies one rich share package with public credit", async ({
   page,
 }) => {
   const name = "Ω [Amp](bad) @everyone";
@@ -1866,17 +1880,25 @@ test("a reading card shares public credit and handles cancellation and manual sh
   await mockGallery(page, [{ ...ENTRY, name }]);
   await mockPreviews(page);
   await page.addInitScript(() => {
-    Object.defineProperty(navigator, "share", {
+    class TestClipboardItem {
+      readonly types: string[];
+      readonly data: Record<string, Blob | Promise<Blob>>;
+      constructor(data: Record<string, Blob | Promise<Blob>>) {
+        this.data = data;
+        this.types = Object.keys(data);
+      }
+    }
+    Object.defineProperty(window, "ClipboardItem", {
       configurable: true,
-      value: async (data: ShareData) => {
-        document.title = JSON.stringify(data);
-        throw new DOMException("cancelled", "AbortError");
-      },
+      value: TestClipboardItem,
     });
     Object.defineProperty(navigator, "clipboard", {
       value: {
-        writeText: async (text: string) => {
-          document.title = text;
+        write: async (items: TestClipboardItem[]) => {
+          document.title = JSON.stringify({
+            types: items[0]!.types,
+            plain: await (await items[0]!.data["text/plain"]!).text(),
+          });
         },
       },
     });
@@ -1884,37 +1906,30 @@ test("a reading card shares public credit and handles cancellation and manual sh
   await page.goto("/");
   await page.getByTestId("gallery-tile-g-ring").click();
   const card = page.getByTestId("gallery-reading-g-ring");
-  const x = card.getByRole("link", { name: "Post on X" });
-  await expect(x).toBeVisible();
-  await expect(x).toHaveAttribute("href", /Credited/);
-  const draft = new URL((await x.getAttribute("href"))!);
   const url = "https://analog-canvas.tokenzhang.com/g/g-ring";
-  expect(draft.origin).toBe("https://twitter.com");
-  expect(draft.searchParams.get("url")).toBe(url);
-  expect(draft.searchParams.get("text")).toBe(name + " — Credited");
-  await card.getByRole("button", { name: "Discord" }).click();
-  await expect(card.getByText("Copied for Discord")).toBeVisible();
-  expect(await page.title()).toBe(
-    "Ω \\[Amp\\](bad) @\u200beveryone — Credited " + url,
-  );
-  const share = card.getByRole("button", { name: "Share", exact: true });
-  await share.click();
-  await expect(page).toHaveTitle(
-    JSON.stringify({ title: name, text: name + " — Credited", url }),
-  );
-  await expect(card.getByRole("dialog")).toHaveCount(0);
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, "share", { value: undefined });
+  const share = card.getByRole("button", {
+    name: "Share circuit",
+    exact: true,
   });
   await share.click();
-  await expect(card.getByLabel("Public link")).toHaveValue(url);
-  await expect(card.getByLabel("Markdown")).toHaveValue(
-    "[Ω \\[Amp\\](bad) @\u200beveryone — Credited](" + url + ")",
-  );
-  await expect(card.getByRole("link", { name: "Email" })).toHaveAttribute(
-    "href",
-    /^mailto:\?subject=/,
-  );
-  await page.keyboard.press("Escape");
-  await expect(share).toBeFocused();
+  const copied = JSON.parse(await page.title()) as {
+    types: string[];
+    plain: string;
+  };
+  expect(copied.types).toEqual(["text/plain", "text/html"]);
+  expect(copied.plain).toContain(name + " — Credited");
+  expect(copied.plain).toContain(url);
+  await expect(card.getByRole("dialog")).toHaveCount(0);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "write", {
+      value: async () => {
+        throw new Error("denied");
+      },
+    });
+  });
+  await share.click();
+  await expect(card.getByLabel("Public circuit link")).toHaveValue(url);
+  await expect(
+    card.getByRole("dialog", { name: "Share circuit" }),
+  ).toBeVisible();
 });
