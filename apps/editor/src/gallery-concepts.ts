@@ -161,6 +161,25 @@ const ofKind = (id: string, kind: GalleryConceptKind) =>
   BY_ID.get(id)?.kind === kind;
 
 /**
+ * A platform classification a curation may write: well formed, naming a
+ * function and implementations of the current taxonomy, made under it or an
+ * earlier version. Null otherwise.
+ */
+export function writableGalleryPlatformClassification(
+  value: unknown,
+): GalleryPlatformClassification | null {
+  const record = readGalleryPlatformClassification(value);
+  return record &&
+    ofKind(record.function, "function") &&
+    record.implementations.every((id) => ofKind(id, "implementation")) &&
+    record.taxonomyVersion >= 1 &&
+    record.taxonomyVersion <= GALLERY_TAXONOMY_VERSION &&
+    !Number.isNaN(Date.parse(record.at))
+    ? record
+    : null;
+}
+
+/**
  * Classify an entry from its author tags and its platform classification:
  * a reviewed platform classification first (a reviewer found the tags
  * wrong), then the first function its tags name, else the function the

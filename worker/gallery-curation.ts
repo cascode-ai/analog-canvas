@@ -1,4 +1,5 @@
 import taxonomy from "../config/gallery-taxonomy.json";
+import { writableGalleryPlatformClassification } from "../apps/editor/src/gallery-concepts";
 
 export const GALLERY_ISSUE_KINDS = taxonomy.issueKinds;
 export type GalleryIssue = { kind: string; detail: string };
@@ -21,10 +22,19 @@ export function validCurationRequest(
   if (!body || typeof body !== "object" || Array.isArray(body)) return false;
   const value = body as Record<string, unknown>;
   return (
+    (value.tags !== undefined ||
+      value.attention !== undefined ||
+      value.classification !== undefined) &&
     (value.attention === undefined || validGalleryAttention(value.attention)) &&
-    Array.isArray(value.tags) &&
-    value.tags.length <= 12 &&
-    value.tags.every((tag) => typeof tag === "string" && tag.length <= 32) &&
+    (value.classification === undefined ||
+      value.classification === null ||
+      writableGalleryPlatformClassification(value.classification) !== null) &&
+    (value.tags === undefined ||
+      (Array.isArray(value.tags) &&
+        value.tags.length <= 12 &&
+        value.tags.every(
+          (tag) => typeof tag === "string" && tag.length <= 32,
+        ))) &&
     typeof value.expectedPreviewRevision === "string" &&
     Number.isSafeInteger(value.expectedCurationRevision) &&
     Number(value.expectedCurationRevision) >= 0

@@ -2,7 +2,10 @@
 import { readFile, mkdir, appendFile } from "node:fs/promises";
 import path from "node:path";
 import { apiToken, missingApiToken } from "./api-token.mjs";
-import { GALLERY_CONCEPTS } from "../apps/editor/src/gallery-concepts.ts";
+import {
+  GALLERY_CONCEPTS,
+  writableGalleryPlatformClassification,
+} from "../apps/editor/src/gallery-concepts.ts";
 const args = process.argv.slice(2);
 const value = (key) => {
   const index = args.indexOf(key);
@@ -13,9 +16,43 @@ const value = (key) => {
   return next;
 };
 const reportPath = args.includes("--report") ? value("--report") : null;
-if (!reportPath)
-  throw new Error("Use --report <review.json>. Default is validation only.");
-const report = JSON.parse(await readFile(reportPath, "utf8"));
+const revertPath = args.includes("--revert") ? value("--revert") : null;
+if (!reportPath === !revertPath)
+  throw new Error(
+    "Use --report <review.json> or --revert <receipt.jsonl>. Default is validation only.",
+  );
+const report = reportPath
+  ? JSON.parse(await readFile(reportPath, "utf8"))
+  : revertReport(await readFile(revertPath, "utf8"));
+
+/**
+ * Classification-only items that restore each applied classification's
+ * before state, pinned to the revision its write produced, so an entry
+ * changed since is skipped.
+ */
+function revertReport(text) {
+  const records = text
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  const written = new Map(
+    records
+      .filter(
+        (r) =>
+          r.status === "before-write" && r.update?.classification !== undefined,
+      )
+      .map((r) => [r.id, r.before]),
+  );
+  const entries = records
+    .filter((r) => r.status === "applied" && written.has(r.id))
+    .map(({ id, after }) => ({
+      id,
+      previewRevision: after.entry.previewRevision,
+      curationRevision: after.entry.curationRevision,
+      classification: written.get(id).platformClassification ?? null,
+    }));
+  return { total: entries.length, entries };
+}
 const taxonomy = JSON.parse(
   await readFile(
     new URL("../config/gallery-taxonomy.json", import.meta.url),
@@ -25,15 +62,32 @@ const taxonomy = JSON.parse(
 // The taxonomy's canonical tags (#2756).
 const knownTags = new Set(GALLERY_CONCEPTS.map((concept) => concept.tag));
 const ids = new Set();
+// A classification-only item writes a platform classification (or null to
+// remove it) and nothing else; it pins the curation revision it was made at.
+const classificationOnly = (item) =>
+  item.classification !== undefined &&
+  item.tags === undefined &&
+  item.addTags === undefined;
 for (const item of report.entries) {
-  if (
-    ids.has(item.id) ||
-    !item.id ||
-    item.imageReviewed !== true ||
-    !item.previewRevision
-  )
-    throw new Error(`Invalid/duplicate/unreviewed entry: ${item.id}`);
+  if (ids.has(item.id) || !item.id || !item.previewRevision)
+    throw new Error(`Invalid/duplicate entry: ${item.id}`);
   ids.add(item.id);
+  if (
+    item.classification !== undefined &&
+    item.classification !== null &&
+    !writableGalleryPlatformClassification(item.classification)
+  )
+    throw new Error(`Invalid classification: ${item.id}`);
+  if (classificationOnly(item)) {
+    if (
+      !Number.isSafeInteger(item.curationRevision) ||
+      item.issues !== undefined
+    )
+      throw new Error(`Invalid classification item: ${item.id}`);
+    continue;
+  }
+  if (item.imageReviewed !== true)
+    throw new Error(`Unreviewed entry: ${item.id}`);
   const hasTags = Array.isArray(item.tags);
   const hasAddTags = Array.isArray(item.addTags);
   if (hasTags === hasAddTags)
@@ -71,6 +125,9 @@ console.log(
     reviewed: ids.size,
     needsAttention: report.entries.filter(
       (e) => e.preserveAttention !== true && (e.issues?.length ?? 0) > 0,
+    ).length,
+    classifications: report.entries.filter(
+      (e) => e.classification !== undefined,
     ).length,
     mode: args.includes("--apply") ? "apply" : "validate-only",
   }),
@@ -150,8 +207,11 @@ if (args.includes("--apply")) {
           throw new Error(`Read failed ${item.id}: ${response.status}`);
         const { entry } = await response.json();
         const existingTags = Array.isArray(entry.tags) ? entry.tags : [];
+        const onlyClassification = classificationOnly(item);
         let nextTags;
-        if (Array.isArray(item.addTags)) {
+        if (onlyClassification) {
+          nextTags = existingTags;
+        } else if (Array.isArray(item.addTags)) {
           const toAdd = item.addTags.filter(
             (tag) => !existingTags.includes(tag),
           );
@@ -170,7 +230,8 @@ if (args.includes("--apply")) {
         } else {
           nextTags = item.tags;
         }
-        const preserveAttention = item.preserveAttention === true;
+        const preserveAttention =
+          onlyClassification || item.preserveAttention === true;
         const attention = preserveAttention
           ? undefined
           : item.issues.length
@@ -181,9 +242,14 @@ if (args.includes("--apply")) {
         const attentionMatch =
           preserveAttention ||
           JSON.stringify(entry.attention ?? null) === JSON.stringify(attention);
+        const classificationMatch =
+          item.classification === undefined ||
+          JSON.stringify(entry.platformClassification ?? null) ===
+            JSON.stringify(item.classification);
         if (
           tagsMatch &&
           attentionMatch &&
+          classificationMatch &&
           entry.previewRevision === item.previewRevision
         ) {
           skipped++;
@@ -191,9 +257,11 @@ if (args.includes("--apply")) {
         }
         const additiveTagOnly =
           Array.isArray(item.addTags) && preserveAttention;
-        const expectedRevision = additiveTagOnly
-          ? (item.curationRevision ?? entry.curationRevision ?? 0)
-          : (item.curationRevision ?? 0);
+        const expectedRevision = onlyClassification
+          ? item.curationRevision
+          : additiveTagOnly
+            ? (item.curationRevision ?? entry.curationRevision ?? 0)
+            : (item.curationRevision ?? 0);
         if (
           entry.previewRevision !== item.previewRevision ||
           (entry.curationRevision ?? 0) !== expectedRevision
@@ -203,8 +271,11 @@ if (args.includes("--apply")) {
           continue;
         }
         const update = {
-          tags: nextTags,
+          ...(onlyClassification ? {} : { tags: nextTags }),
           ...(preserveAttention ? {} : { attention }),
+          ...(item.classification !== undefined
+            ? { classification: item.classification }
+            : {}),
           expectedPreviewRevision: item.previewRevision,
           expectedCurationRevision: expectedRevision,
           source: "visual-audit",

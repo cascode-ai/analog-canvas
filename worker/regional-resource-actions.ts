@@ -327,9 +327,12 @@ async function dispatchAction(
         const parsed = await readCurationRequest(request);
         if (parsed instanceof Response) return parsed;
         input = {
-          tags: parsed.tags,
+          ...(parsed.tags !== undefined ? { tags: parsed.tags } : {}),
           ...(parsed.attention !== undefined
             ? { attention: parsed.attention }
+            : {}),
+          ...(parsed.classification !== undefined
+            ? { classification: parsed.classification }
             : {}),
           expectedPreviewRevision: parsed.expectedPreviewRevision,
           expectedCurationRevision: parsed.expectedCurationRevision,

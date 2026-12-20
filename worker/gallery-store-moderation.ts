@@ -21,7 +21,7 @@ import {
   summaryOf,
   wrapTags,
 } from "./gallery-store";
-import { snapshotEntry } from "./gallery-store-versions";
+import { writableGalleryPlatformClassification } from "../apps/editor/src/gallery-concepts";
 import { forgetProfileByline } from "./gallery-store-bylines";
 
 /**
@@ -78,25 +78,32 @@ export function curate(
     updatedBy: String(body.userId),
     source: body.source === "visual-audit" ? "visual-audit" : "manual",
   };
-  state.storage.transactionSync(() => {
-    snapshotEntry(sql, row, String(body.at));
-    sql.exec(
-      "UPDATE gallery_entries SET tags = ?, curation_json = ? WHERE id = ?",
-      wrapTags(sanitizeGalleryTags(body.tags)),
-      JSON.stringify(curation),
-      row.id,
-    );
-  });
-  return Response.json({
-    entry: summaryOf(
-      {
-        ...row,
-        tags: wrapTags(sanitizeGalleryTags(body.tags)),
-        curation_json: JSON.stringify(curation),
-      },
-      true,
-    ),
-  });
+  // Metadata only: no version is saved (#2756), so the retained earlier
+  // version survives; backups and curation receipts reverse it. Omitted tags
+  // or classification keep the stored ones.
+  const next = {
+    tags:
+      body.tags === undefined
+        ? row.tags
+        : wrapTags(sanitizeGalleryTags(body.tags)),
+    curation_json: JSON.stringify(curation),
+    classification_json:
+      body.classification === undefined
+        ? (row.classification_json ?? null)
+        : body.classification === null
+          ? null
+          : JSON.stringify(
+              writableGalleryPlatformClassification(body.classification),
+            ),
+  };
+  sql.exec(
+    "UPDATE gallery_entries SET tags = ?, curation_json = ?, classification_json = ? WHERE id = ?",
+    next.tags,
+    next.curation_json,
+    next.classification_json,
+    row.id,
+  );
+  return Response.json({ entry: summaryOf({ ...row, ...next }, true) });
 }
 
 /** Recheck current projects and retain a public survivor in the same write. */

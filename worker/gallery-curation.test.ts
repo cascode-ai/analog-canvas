@@ -1,6 +1,7 @@
 // Visual curation: tags and Needs attention, reviewed against the drawing.
 
 import { describe, expect, it } from "vitest";
+import { GALLERY_TAXONOMY_VERSION } from "../apps/editor/src/gallery-concepts";
 import {
   type Harness,
   ORIGIN,
@@ -371,7 +372,103 @@ describe("Gallery visual curation", () => {
     ).toBe(",new tag,");
   });
 
-  it("includes curation in backups, version snapshots and restores", async () => {
+  it("writes a platform classification without a version or a tag change, and its receipt reverses it", async () => {
+    const env = environment();
+    const cookie = await adminOf(env);
+    const id = await submitOne(env, "Untagged converter", { cookie });
+    const read = async () =>
+      (
+        (await (
+          await route(env, new Request(`${ORIGIN}/api/gallery/${id}?summary=1`))
+        ).json()) as {
+          entry: {
+            tags: string[];
+            curationRevision: number;
+            classification: Record<string, unknown>;
+            platformClassification?: Record<string, unknown>;
+          };
+        }
+      ).entry;
+    const versions = async () =>
+      (
+        (await (
+          await route(
+            env,
+            new Request(`${ORIGIN}/api/gallery/${id}/versions`, {
+              headers: cookieHeaders(cookie),
+            }),
+          )
+        ).json()) as { versions: unknown[] }
+      ).versions.length;
+    const platform = {
+      function: "adc",
+      implementations: ["sar"],
+      source: "agent",
+      reviewed: false,
+      by: "agent:test@1",
+      at: "2026-12-20T00:00:00.000Z",
+      taxonomyVersion: GALLERY_TAXONOMY_VERSION,
+      receipt: "backfill-test",
+    };
+    const only = { tags: undefined, attention: undefined };
+    const before = await read();
+    const history = await versions();
+
+    // Tags and attention alone save no version either.
+    expect((await update(env, id, cookie, { tags: [] })).status).toBe(200);
+    expect(
+      (await update(env, id, cookie, { ...only, classification: platform }))
+        .status,
+    ).toBe(200);
+    const written = await read();
+    expect(written.tags).toEqual(before.tags);
+    expect(written.platformClassification).toEqual(platform);
+    expect(written.classification).toMatchObject({
+      function: "adc",
+      implementations: ["sar"],
+      provenance: "platform",
+    });
+    expect(await versions()).toBe(history);
+
+    // An empty curation, unknown concepts, a later taxonomy and stale
+    // revisions change nothing.
+    expect((await update(env, id, cookie, only)).status).toBe(400);
+    for (const classification of [
+      { ...platform, function: "sar" },
+      { ...platform, implementations: ["adc"] },
+      { ...platform, taxonomyVersion: GALLERY_TAXONOMY_VERSION + 1 },
+    ])
+      expect(
+        (await update(env, id, cookie, { ...only, classification })).status,
+      ).toBe(400);
+    expect(
+      (
+        await update(env, id, cookie, {
+          ...only,
+          classification: null,
+          expectedCurationRevision: 0,
+        })
+      ).status,
+    ).toBe(409);
+    expect((await read()).platformClassification).toEqual(platform);
+
+    // The receipt's before state (no platform classification) restores it.
+    expect(
+      (
+        await update(env, id, cookie, {
+          ...only,
+          classification: before.platformClassification ?? null,
+        })
+      ).status,
+    ).toBe(200);
+    const reversed = await read();
+    expect(reversed.platformClassification).toBeUndefined();
+    expect(reversed.classification).toEqual(before.classification);
+    expect(reversed.tags).toEqual(before.tags);
+    expect(await versions()).toBe(history);
+  });
+
+  it("includes curation in backups and restores without saving versions", async () => {
     const env = environment();
     const cookie = await adminOf(env);
     const id = await submitOne(env, "Backed up review", { cookie });
@@ -398,10 +495,10 @@ describe("Gallery visual curation", () => {
     ).curation_json;
     expect(JSON.parse(current).attention.status).toBe("resolved");
     expect(
-      (backup.tables.galleryEntryVersions as any[]).some((e: any) =>
-        e.curation_json.includes("needs-attention"),
+      (backup.tables.galleryEntryVersions as any[]).filter(
+        (e: any) => e.entry_id === id,
       ),
-    ).toBe(true);
+    ).toEqual([]);
     await update(env, id, cookie);
     await call("schema-restore", { backup });
     expect(
