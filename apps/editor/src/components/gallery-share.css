@@ -3,6 +3,16 @@
   top: 8px;
   right: 8px;
   z-index: 2;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.gallery-tile-wrap:hover > .gallery-copy,
+.gallery-tile-wrap:focus-within > .gallery-copy {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 .gallery-tile-wrap:has(> .gallery-owner-menu) > .gallery-copy {
   right: 46px;
@@ -11,7 +21,9 @@
   right: 84px;
 }
 .gallery-tile-wrap[data-reading] > .gallery-copy {
+  opacity: 0;
   visibility: hidden;
+  pointer-events: none;
 }
 .gallery-copy > button {
   display: grid;
@@ -124,6 +136,11 @@
   overflow-wrap: anywhere;
 }
 @media (pointer: coarse) {
+  .gallery-copy {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
   .gallery-share-row > :is(button, a) {
     min-height: 40px;
   }

@@ -881,24 +881,26 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           {reading.tree}
         </article>
       ) : (
-        <a
-          ref={card}
-          className="gallery-tile"
-          data-highlighted={highlighted || undefined}
-          aria-description={highlighted ? "Highlighted circuit" : undefined}
-          href={`/g/${entry.id}`}
-          data-testid={`gallery-tile-${entry.id}`}
-          onClick={openReading}
-          onPointerEnter={(event) => {
-            // A phone's tap opens the circuit's page instead.
-            if (event.pointerType !== "touch") preloadReadingCard();
-          }}
-          onFocus={preloadReadingCard}
-        >
-          {body}
-        </a>
+        <>
+          <a
+            ref={card}
+            className="gallery-tile"
+            data-highlighted={highlighted || undefined}
+            aria-description={highlighted ? "Highlighted circuit" : undefined}
+            href={`/g/${entry.id}`}
+            data-testid={`gallery-tile-${entry.id}`}
+            onClick={openReading}
+            onPointerEnter={(event) => {
+              // A phone's tap opens the circuit's page instead.
+              if (event.pointerType !== "touch") preloadReadingCard();
+            }}
+            onFocus={preloadReadingCard}
+          >
+            {body}
+          </a>
+          <GalleryShare entry={entry} credit={credit} compact />
+        </>
       )}
-      {!enlarged && <GalleryShare id={entry.id} />}
       {enlarged && feedbackShown ? (
         <Suspense fallback={<aside className="gallery-card-feedback" />}>
           <GalleryCardFeedback
