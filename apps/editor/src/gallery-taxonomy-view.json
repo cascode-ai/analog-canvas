@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "tagsByGroup": {
     "Amplifiers": [
       "amplifier",
@@ -24,9 +24,24 @@
       "class b",
       "class d",
       "cmfb",
-      "source degeneration"
+      "source degeneration",
+      "differential amplifier",
+      "limiting amplifier",
+      "output stage",
+      "common emitter",
+      "common base",
+      "darlington",
+      "three stage",
+      "rail-to-rail",
+      "miller compensation",
+      "nested miller",
+      "ahuja compensation",
+      "inductive degeneration",
+      "resistive feedback",
+      "noise cancelling",
+      "current reuse"
     ],
-    "Buffers": ["buffer"],
+    "Buffers": ["buffer", "common collector", "shunt peaking"],
     "Bias & references": [
       "current mirror",
       "current source",
@@ -39,7 +54,13 @@
       "beta multiplier",
       "wilson mirror",
       "cascode mirror",
-      "regulated cascode"
+      "regulated cascode",
+      "current reference",
+      "constant gm",
+      "self-biased",
+      "replica bias",
+      "widlar",
+      "banba"
     ],
     "Filters": [
       "filter",
@@ -55,7 +76,13 @@
       "differentiator",
       "equalizer",
       "ctle",
-      "dfe"
+      "dfe",
+      "loop filter",
+      "biquad",
+      "butterworth",
+      "sallen-key",
+      "lc ladder",
+      "ffe"
     ],
     "Conversion": [
       "adc",
@@ -78,7 +105,10 @@
       "time amplifier",
       "dynamic comparator",
       "static comparator",
-      "schmitt trigger"
+      "schmitt trigger",
+      "asynchronous sar",
+      "strongarm",
+      "double tail"
     ],
     "Clock & timing": [
       "oscillator",
@@ -97,7 +127,14 @@
       "clock buffer",
       "pulse generator",
       "clock multiplier",
-      "cml divider"
+      "cml divider",
+      "clock generator",
+      "cross-coupled pair",
+      "crystal oscillator",
+      "colpitts",
+      "current starved",
+      "wien bridge",
+      "phase shift oscillator"
     ],
     "Logic & memory": [
       "logic",
@@ -118,7 +155,12 @@
       "sense amplifier",
       "sram",
       "dram",
-      "memory cell"
+      "memory cell",
+      "adder",
+      "sr latch",
+      "master-slave",
+      "dynamic logic",
+      "pass transistor"
     ],
     "Power": [
       "regulator",
@@ -131,7 +173,11 @@
       "voltage multiplier",
       "load switch",
       "power detector",
-      "protection"
+      "protection",
+      "gate driver",
+      "dickson",
+      "capacitor-less",
+      "pmos pass"
     ],
     "RF & communications": [
       "mixer",
@@ -143,7 +189,10 @@
       "demodulator",
       "rf switch",
       "transmitter",
-      "receiver"
+      "receiver",
+      "phase shifter",
+      "passive mixer",
+      "gilbert cell"
     ],
     "Sampling": [
       "switch",
@@ -184,7 +233,8 @@
       "log amplifier",
       "absolute value",
       "computing in memory",
-      "winner take all"
+      "winner take all",
+      "translinear"
     ],
     "Design Attributes": [
       "single ended",
@@ -208,7 +258,10 @@
       "low power",
       "chopper",
       "auto zero",
-      "frequency compensation"
+      "frequency compensation",
+      "low noise",
+      "current mode",
+      "passive"
     ]
   },
   "issueKinds": [
