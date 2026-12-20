@@ -54,6 +54,32 @@ it("credits only visible humans and rechecks visibility even in the same week", 
   expect(await (await read(env)).text()).toContain("View Gallery contributors");
 });
 
+it("starts each weekly batch in the Gallery's ranked contributor order", async () => {
+  const env = environment();
+  const id = await submitOne(env, "First", { cookie: await makerOf(env) });
+  const second = "second-contributor";
+  env.authSql.exec(
+    "INSERT INTO users(id,provider,provider_id,display_name,created_at) VALUES(?,'github',?,'Second',datetime())",
+    second,
+    second,
+  );
+  env.gallerySql.exec(
+    "INSERT INTO entry_reviews(id,entry_id,preview_revision,reviewer_id,reviewer_name,verdict,created_at,visibility) VALUES('review-1',?,'v1',?,'Second','issue',datetime(),'public'),('review-2',?,'v1',?,'Second','issue',datetime(),'public')",
+    id,
+    second,
+    id,
+    second,
+  );
+  env.authSql.exec(
+    "UPDATE users SET display_name='First' WHERE email='maker@example.com'",
+  );
+  const svg = await (await read(env)).text();
+  const labels = [...svg.matchAll(/<title>([^<]+)<\/title>/gu)].map(
+    (m) => m[1]!,
+  );
+  expect(labels.slice(0, 2)).toEqual(["First", "Second"]);
+});
+
 it("does not reuse names when the directory is unavailable", async () => {
   const env = environment();
   await submitOne(env, "Public", { cookie: await makerOf(env) });
