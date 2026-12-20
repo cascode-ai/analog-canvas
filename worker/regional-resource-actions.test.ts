@@ -1,5 +1,6 @@
 import { pair } from "./regional-resource-actions.test-support";
 import { afterEach, expect, it, vi } from "vitest";
+import { GALLERY_TAXONOMY_VERSION } from "../apps/editor/src/gallery-concepts";
 import {
   signIn,
   adminOf,
@@ -895,6 +896,41 @@ it("curates a foreign publication with revision checks and reconciles a lost rep
     { ...body, tags: ["buffer"] },
   );
   expect(stale.status).toBe(409);
+});
+
+it("writes a platform classification at the owning region and both regions read it", async () => {
+  const { cn, overseas, publish } = await pair();
+  const id = await publish(overseas);
+  const read = async (site: typeof cn) =>
+    (await (await site.call(`/api/gallery/${id}?summary=1`)).json()).entry;
+  const before = await read(cn);
+  const platform = {
+    function: "adc",
+    implementations: ["sar"],
+    source: "agent",
+    reviewed: false,
+    by: "agent:test@1",
+    at: "2026-12-20T00:00:00.000Z",
+    taxonomyVersion: GALLERY_TAXONOMY_VERSION,
+    receipt: "backfill-test",
+  };
+  const result = await cn.call(
+    `/api/gallery/${id}/curation`,
+    "PATCH",
+    undefined,
+    {
+      classification: platform,
+      expectedPreviewRevision: before.previewRevision,
+      expectedCurationRevision: before.curationRevision,
+    },
+  );
+  expect(result.status, await result.clone().text()).toBe(200);
+  for (const site of [overseas, cn])
+    expect(await read(site)).toMatchObject({
+      tags: before.tags,
+      platformClassification: platform,
+      classification: { function: "adc", provenance: "platform" },
+    });
 });
 
 it("keeps foreign component authority and the stricter component browser-origin check", async () => {

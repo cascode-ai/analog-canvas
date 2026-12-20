@@ -44,6 +44,7 @@ const WATCHED_COLUMNS = [
   "status",
   "project_text",
   "svg_text",
+  "classification_json",
 ].join(", ");
 
 const CHANGES_PAGE_LIMIT = 1000;
@@ -85,7 +86,8 @@ export function installEntryChanges(sql: SqlStorage): void {
   if (
     existingUpdate &&
     (!existingUpdate.includes("verified") ||
-      !existingUpdate.includes("open_circuit"))
+      !existingUpdate.includes("open_circuit") ||
+      !existingUpdate.includes("classification_json"))
   ) {
     sql.exec("DROP TRIGGER IF EXISTS gallery_entry_changes_update");
   }

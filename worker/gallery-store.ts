@@ -16,6 +16,7 @@ import {
   classifyGalleryEntry,
   readGalleryPlatformClassification,
   type GalleryClassification,
+  type GalleryPlatformClassification,
 } from "../apps/editor/src/gallery-concepts";
 
 /**
@@ -235,6 +236,11 @@ export interface GalleryEntrySummary extends GalleryCardFields {
    */
   classification: GalleryClassification;
   /**
+   * The platform classification recorded on it, in details only, so a
+   * curation receipt can restore it.
+   */
+  platformClassification?: GalleryPlatformClassification;
+  /**
    * Whether this circuit currently extracts to a design netlist. A schematic
    * is allowed to be abbreviated, so this is a mark of extra completeness and
    * never a gate: circuits without it are published and browsed alike.
@@ -451,10 +457,13 @@ export function summaryOf(
     views?: number;
     liked_by_viewer?: number;
   },
-  includeAttention = false,
+  details = false,
 ): GalleryEntrySummary {
   const curation = readGalleryCuration(row.curation_json);
   const rights = galleryRights(row.id, row.open_circuit);
+  const platformClassification = readGalleryPlatformClassification(
+    row.classification_json ?? null,
+  );
   return {
     ...presentationOf(row),
     rights,
@@ -465,7 +474,7 @@ export function summaryOf(
       ? { publicSimulation: row.public_simulation === 1 }
       : {}),
     curationRevision: curation?.revision ?? 0,
-    ...(includeAttention && curation?.attention
+    ...(details && curation?.attention
       ? {
           attention: curation.attention,
           assessedPreviewRevision: curation.assessedPreviewRevision,
@@ -490,6 +499,9 @@ export function summaryOf(
     schemaVersion: row.schema_version,
     tags: unwrapTags(row.tags),
     classification: classificationOf(row),
+    ...(details && platformClassification
+      ? { platformClassification }
+      : {}),
     netlistable: row.netlistable === 1,
     ...(row.ai_generated === 1 ? { aiGenerated: true } : {}),
     ...(row.component_count_version && row.component_count !== undefined

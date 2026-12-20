@@ -28,6 +28,7 @@ it("validates a complete visual audit without an origin, credential or writes", 
     expect(JSON.parse(output)).toEqual({
       reviewed: 1,
       needsAttention: 0,
+      classifications: 0,
       mode: "validate-only",
     });
     for (const invalid of [
@@ -257,6 +258,174 @@ it("applies additive addTags with --token, preserves tag order and server-side a
     expect(receiptText).toContain('"status":"applied"');
     expect(receiptText).toContain('"status":"tags-full"');
     expect(receiptText).toContain('"status":"changed-since-review"');
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("writes classification-only items, never tags, and skips entries changed since the proposal", async () => {
+  const { GALLERY_TAXONOMY_VERSION } =
+    await import("../apps/editor/src/gallery-concepts.ts");
+  const dir = mkdtempSync(path.join(tmpdir(), "gallery-curation-class-"));
+  const platform = {
+    function: "adc",
+    implementations: ["sar"],
+    source: "agent",
+    reviewed: false,
+    by: "agent:test@1",
+    at: "2026-12-20T00:00:00.000Z",
+    taxonomyVersion: GALLERY_TAXONOMY_VERSION,
+    receipt: "backfill-test",
+  };
+  const entries = {
+    "c-1": {
+      id: "c-1",
+      tags: ["my bench"],
+      previewRevision: "r",
+      curationRevision: 1,
+    },
+    "c-2": {
+      id: "c-2",
+      tags: [],
+      previewRevision: "r",
+      curationRevision: 0,
+      platformClassification: platform,
+    },
+    "c-3": { id: "c-3", tags: [], previewRevision: "r", curationRevision: 4 },
+  };
+  const original = structuredClone(entries["c-1"]);
+  const item = (id, curationRevision) => ({
+    id,
+    previewRevision: "r",
+    curationRevision,
+    classification: platform,
+  });
+  const report = path.join(dir, "report.json");
+  const receipt = path.join(dir, "receipt.jsonl");
+  const run = (...extra) =>
+    execFileAsync(process.execPath, [
+      "scripts/curate-gallery.mjs",
+      "--report",
+      report,
+      ...extra,
+    ]);
+  const patched = [];
+  const handle = async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const read = /^\/api\/gallery\/([^/?]+)\?summary=1$/.exec(req.url ?? "");
+    if (req.method === "GET" && read) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ entry: entries[read[1]] }));
+      return;
+    }
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    patched.push(body);
+    const id = /^\/api\/gallery\/([^/?]+)\/curation$/.exec(req.url ?? "")[1];
+    const { platformClassification: _, ...rest } = entries[id];
+    entries[id] = {
+      ...rest,
+      curationRevision: body.expectedCurationRevision + 1,
+      ...(body.classification
+        ? { platformClassification: body.classification }
+        : {}),
+    };
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ entry: entries[id] }));
+  };
+  const server = http.createServer((req, res) => {
+    void handle(req, res);
+  });
+  try {
+    for (const invalid of [
+      { ...item("c-1", 1), classification: { ...platform, function: "sar" } },
+      {
+        ...item("c-1", 1),
+        classification: { ...platform, implementations: ["adc"] },
+      },
+      { ...item("c-1", 1), curationRevision: undefined },
+    ]) {
+      writeFileSync(report, JSON.stringify({ total: 1, entries: [invalid] }));
+      await expect(run()).rejects.toThrow();
+    }
+    writeFileSync(
+      report,
+      JSON.stringify({
+        total: 3,
+        entries: [item("c-1", 1), item("c-2", 0), item("c-3", 3)],
+      }),
+    );
+    expect(JSON.parse((await run()).stdout)).toMatchObject({
+      reviewed: 3,
+      classifications: 3,
+      mode: "validate-only",
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { stdout } = await run(
+      "--apply",
+      "--origin",
+      `http://127.0.0.1:${server.address().port}`,
+      "--token",
+      "acot_test_token",
+      "--receipt",
+      receipt,
+    );
+    expect(JSON.parse(stdout.trim().split("\n").at(-1))).toEqual({
+      applied: 1,
+      skipped: 1,
+      conflicts: 1,
+    });
+    expect(patched).toEqual([
+      {
+        classification: platform,
+        expectedPreviewRevision: "r",
+        expectedCurationRevision: 1,
+        source: "visual-audit",
+      },
+    ]);
+    const records = readFileSync(receipt, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(records.find((r) => r.status === "before-write").before).toEqual(
+      original,
+    );
+    expect(records.find((r) => r.status === "changed-since-review").id).toBe(
+      "c-3",
+    );
+
+    // The receipt alone reverses the write it applied.
+    const revert = (...extra) =>
+      execFileAsync(process.execPath, [
+        "scripts/curate-gallery.mjs",
+        "--revert",
+        receipt,
+        ...extra,
+      ]);
+    expect(JSON.parse((await revert()).stdout)).toMatchObject({
+      reviewed: 1,
+      classifications: 1,
+    });
+    patched.length = 0;
+    await revert(
+      "--apply",
+      "--origin",
+      `http://127.0.0.1:${server.address().port}`,
+      "--token",
+      "acot_test_token",
+      "--receipt",
+      path.join(dir, "revert.jsonl"),
+    );
+    expect(patched).toEqual([
+      {
+        classification: null,
+        expectedPreviewRevision: "r",
+        expectedCurationRevision: 2,
+        source: "visual-audit",
+      },
+    ]);
+    expect(entries["c-1"]).toEqual({ ...original, curationRevision: 3 });
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });

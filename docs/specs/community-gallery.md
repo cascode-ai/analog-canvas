@@ -513,8 +513,11 @@ Neither loads the editor or preloads it. "Open the editor anyway" opens it for t
   Implementations the tags name are kept; attributes come only from tags.
   Statistics types are its group; boards default an item's type from it.
 - The platform classification is one replicated entry field, written only at
-  the owning region. Senders omit it while unset, so a release that predates
-  it still reads their changes.
+  the owning region through curation. It records `function`,
+  `implementations`, `source` (`agent` or `curator`), `reviewed`, `by`, `at`,
+  `taxonomyVersion` and `receipt`. Details return it as
+  `platformClassification`. Writing it never changes author tags. Senders omit
+  it while unset, so a release that predates it still reads their changes.
 - Each store derives effective classifications locally, and its concept
   filters and counts read them. A change to tags, the platform classification
   or status, or a new taxonomy `version`, reclassifies an entry in that store
@@ -531,20 +534,27 @@ Neither loads the editor or preloads it. "Open the editor anyway" opens it for t
 - `PATCH /api/gallery/<id>/curation` (author or administrator same-origin
   session, or `Authorization: Bearer <Owner token>` without the same-origin
   check; applies to reference dataset entries too for administrators and the
-  Owner token): `tags`, optional `attention` (`null` or
-  `{status: "needs-attention" | "resolved", issues: [{kind, detail}]}`;
-  omitting `attention` preserves any existing attention finding and its
-  `assessedPreviewRevision`), `expectedPreviewRevision`,
-  `expectedCurationRevision`. Empty pending findings are invalid; stale
-  revisions answer 409. Metadata changes snapshot a version; curation is backed
-  up.
+  Owner token; a request at the other region is forwarded to the owning one):
+  optional `tags`, optional `attention` (`null` or
+  `{status: "needs-attention" | "resolved", issues: [{kind, detail}]}`),
+  optional `classification` (a platform classification naming a function and
+  implementations of the current taxonomy, made under it or an earlier
+  version, or `null` to remove it), `expectedPreviewRevision`,
+  `expectedCurationRevision`. At least one of the optional fields; an omitted
+  one keeps its stored value (an attention finding keeps its
+  `assessedPreviewRevision`). Empty pending findings are invalid; stale
+  revisions answer 409. Curation saves no
+  [version](#version-history); backups and receipts reverse it.
 - [`curate-gallery.mjs`](../../scripts/curate-gallery.mjs) validates bulk audits
   without writing; applying needs an origin, a before/after receipt, and either
   a session cookie file or an Owner API token (`--token` / `--token-file` /
   `ANALOG_CANVAS_TOKEN`), and skips changed entries. Entries may supply
   either replacement `tags` or additive `addTags` (with `preserveAttention: true`
   for tag-only updates that preserve existing tag order and server-side
-  attention).
+  attention). A classification-only entry supplies `classification` and the
+  `curationRevision` it was proposed at, and writes nothing else.
+  `--revert <receipt.jsonl>` in place of `--report` restores each applied
+  classification's before state, skipping entries changed since.
 
 ## Publishing
 
@@ -726,7 +736,8 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 - Every content-replacing update (`PUT`, restore) snapshots name, author,
   description, tags, Project text, testbench and preview into
   `gallery_entry_versions`, keeping only the newest one beside the live state;
-  maintenance re-serialization does not. Reading a public entry's history is
+  curation (tags, attention, platform classification) and maintenance
+  re-serialization do not. Reading a public entry's history is
   open to anyone; a private one's, and restoring, to moderators and the
   owner.
 - `GET …/versions` (newest first), `…/versions/<versionId>/preview.svg`,
