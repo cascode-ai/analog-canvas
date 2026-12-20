@@ -113,6 +113,30 @@ it("filters and counts every spelling of one concept as that concept", async () 
   expect(await names(env, "tags=my%20bench")).toEqual(["Custom F"]);
 });
 
+it("groups alias spellings on the server, so the first paint needs no aliases", async () => {
+  const { env } = await wall();
+  const summary = (await (
+    await route(env, new Request(`${ORIGIN}/api/gallery/tags`))
+  ).json()) as { tagGroups: Record<string, string> };
+  // Only alias spellings: canonical tags group from the first-paint view.
+  expect(summary.tagGroups).toEqual({
+    "op amp": "Amplifiers",
+    "op-amp": "Amplifiers",
+    opamp: "Amplifiers",
+  });
+  const rows = (await list(env)).entries as unknown as {
+    name: string;
+    tagGroups?: Record<string, string>;
+  }[];
+  const tagGroups = Object.fromEntries(
+    rows.map(({ name, tagGroups }) => [name, tagGroups]),
+  );
+  expect(tagGroups["Op amp A"]).toEqual({ "op amp": "Amplifiers" });
+  expect(tagGroups["Op amp C"]).toEqual({ opamp: "Amplifiers" });
+  expect(tagGroups["SAR E"]).toBeUndefined();
+  expect(tagGroups["Custom F"]).toBeUndefined();
+});
+
 it("leaves each facet's own selection out of its counts", async () => {
   const { env } = await wall();
   const all = await counts(env);

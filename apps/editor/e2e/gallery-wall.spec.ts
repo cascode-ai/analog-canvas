@@ -3108,7 +3108,9 @@ test("tag categories select all children, retain other groups and expose mixed s
     { tag: "op", count: 1 },
     { tag: "buffer", count: 2 },
   ];
-  await mockGalleryApi(page, { tags }, async (url, route) => {
+  // The server groups alias spellings; the first paint carries no aliases.
+  const tagGroups = { op: "Amplifiers" };
+  await mockGalleryApi(page, { tags, tagGroups }, async (url, route) => {
     // The emptied wall's way-out totals (`limit=1`) are not the wall's query.
     if (url.searchParams.get("limit") !== "1")
       queries.push(

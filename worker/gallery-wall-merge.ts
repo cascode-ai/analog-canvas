@@ -3,6 +3,7 @@
 // the community store and every dataset's. One dataset's wall, or the
 // community's alone, is the same read over one store.
 
+import { galleryAliasTagGroups } from "../apps/editor/src/gallery-concepts";
 import { withGalleryStore } from "./gallery-datasets";
 import {
   comparePresentationOrder,
@@ -323,6 +324,8 @@ export async function wallTagCounts(
 ): Promise<
   {
     tags: { tag: string; count: number }[];
+    /** The group of each tag spelled as an alias, so the first paint needs none. */
+    tagGroups: Record<string, string>;
     groups: { group: string; count: number }[];
   } & ConceptCounts
 > {
@@ -357,6 +360,7 @@ export async function wallTagCounts(
     );
   return {
     tags: sorted(tags).map(([tag, count]) => ({ tag, count })),
+    tagGroups: galleryAliasTagGroups([...tags.keys()]) ?? {},
     groups: [...groups.entries()].map(([group, count]) => ({ group, count })),
     ...(Object.fromEntries(
       [...concepts].map(([filter, counts]) => [

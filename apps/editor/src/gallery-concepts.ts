@@ -233,8 +233,8 @@ export function classifyGalleryEntry(
 
 /**
  * What the Gallery's first paint reads (gallery-taxonomy-view.json): each
- * group's canonical tags, every other name's key with the canonical tag it
- * stands for, the attention reasons and the sizes; no ids, labels or
+ * group's canonical tags, the attention reasons and the sizes. No aliases
+ * (galleryTaxonomyAliases), ids (the kebab-case of the tag), labels or
  * relations. `node scripts/gallery-taxonomy-view.mjs` writes it.
  */
 export function galleryTaxonomyView() {
@@ -248,17 +248,47 @@ export function galleryTaxonomyView() {
         ),
       ]),
     ),
-    aliases: Object.fromEntries(
-      GALLERY_CONCEPTS.flatMap((concept) =>
-        galleryConceptKeys(concept)
-          .filter((key) => key !== galleryTagKey(concept.tag))
-          .map((key) => [key, concept.tag]),
-      ),
-    ),
     issueKinds: taxonomy.issueKinds,
     issueKindLabels: taxonomy.issueKindLabels,
     componentRanges: taxonomy.componentRanges,
   };
+}
+
+/**
+ * Every other name's key with the canonical tag it stands for
+ * (gallery-taxonomy-aliases.json): a chunk only the surfaces that resolve
+ * raw author tags in the browser load.
+ */
+export function galleryTaxonomyAliases(): Record<string, string> {
+  return Object.fromEntries(
+    GALLERY_CONCEPTS.flatMap((concept) =>
+      galleryConceptKeys(concept)
+        .filter((key) => key !== galleryTagKey(concept.tag))
+        .map((key) => [key, concept.tag]),
+    ),
+  );
+}
+
+/**
+ * The group of each tag that names a concept by another name than its
+ * canonical tag: what the first paint cannot group without the alias chunk.
+ * Undefined when there is none.
+ */
+export function galleryAliasTagGroups(
+  tags: readonly string[],
+): Record<string, string> | undefined {
+  const groups = tags.flatMap((tag) => {
+    const concept = resolveGalleryTag(tag);
+    return concept && galleryTagKey(tag) !== galleryTagKey(concept.tag)
+      ? [[tag, concept.group] as const]
+      : [];
+  });
+  return groups.length ? Object.fromEntries(groups) : undefined;
+}
+
+/** A tag's concept group, through every name and alias; Custom & legacy when it names none. */
+export function galleryTagGroupOf(tag: string): string {
+  return resolveGalleryTag(tag)?.group ?? "Custom & legacy";
 }
 
 /** The longest run of words a concept name spans in a query. */

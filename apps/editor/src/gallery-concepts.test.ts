@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import v1TagsByGroup from "../../../fixtures/gallery-taxonomy/v1-tags.json";
@@ -8,6 +9,8 @@ import {
   GALLERY_GROUPS,
   GALLERY_TAXONOMY_VERSION,
   galleryConceptKeys,
+  galleryTagGroupOf,
+  galleryTaxonomyAliases,
   galleryTaxonomyView,
   type GalleryPlatformClassification,
   readGalleryPlatformClassification,
@@ -15,7 +18,11 @@ import {
   resolveGalleryTag,
 } from "./gallery-concepts";
 import { galleryTagGroup } from "./gallery-taxonomy";
+import aliasChunk from "./gallery-taxonomy-aliases.json";
 import view from "./gallery-taxonomy-view.json";
+
+/** The first-paint view's gzip ceiling: room for concepts, none for aliases. */
+const VIEW_GZIP_BYTES = 3 * 1024;
 
 const platform = (
   fields: Partial<GalleryPlatformClassification> = {},
@@ -109,11 +116,23 @@ describe("the Gallery taxonomy data", () => {
     expect(resolveGalleryTag("my own tag")).toBeNull();
   });
 
-  it("keeps the first-paint view generated from the same file", () => {
+  it("keeps the first-paint view and alias chunk generated from the same file", () => {
     expect(view).toEqual(galleryTaxonomyView());
+    expect(aliasChunk).toEqual(galleryTaxonomyAliases());
   });
 
-  it("groups every name and spelling on first paint as the full taxonomy resolves it", () => {
+  it("keeps aliases out of the first-paint view, under its size ceiling", () => {
+    const text = JSON.stringify(view);
+    for (const concept of GALLERY_CONCEPTS)
+      for (const alias of concept.aliases ?? [])
+        expect(text.includes(JSON.stringify(alias)), alias).toBe(false);
+    expect(gzipSync(text).length).toBeLessThanOrEqual(VIEW_GZIP_BYTES);
+  });
+
+  it("groups canonical names on first paint, and aliases with their chunk", () => {
+    expect(galleryTagGroup("operational amplifier")).toBe("Amplifiers");
+    expect(galleryTagGroup("op-amp")).toBe("Custom & legacy");
+    const withAliases = (tag: string) => galleryTagGroup(tag, aliasChunk);
     for (const concept of GALLERY_CONCEPTS)
       for (const name of [
         concept.tag,
@@ -126,7 +145,8 @@ describe("the Gallery taxonomy data", () => {
           name.replaceAll(" ", "-"),
           name.replaceAll(" ", "_"),
         ])
-          expect(galleryTagGroup(spelling), spelling).toBe(concept.group);
+          for (const groupOf of [withAliases, galleryTagGroupOf])
+            expect(groupOf(spelling), spelling).toBe(concept.group);
     expect(galleryTagGroup("my own tag")).toBe("Custom & legacy");
     expect(galleryTagGroup("")).toBe("Custom & legacy");
   });

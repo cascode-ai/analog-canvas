@@ -14,6 +14,7 @@ import { readGalleryCuration, type GalleryAttention } from "./gallery-curation";
 import { AI_ACCOUNT_PROVIDER, AI_SEATS, type AuthNamespaceLike } from "./auth";
 import {
   classifyGalleryEntry,
+  galleryAliasTagGroups,
   readGalleryPlatformClassification,
   type GalleryClassification,
   type GalleryPlatformClassification,
@@ -241,6 +242,11 @@ export interface GalleryEntrySummary extends GalleryCardFields {
    */
   platformClassification?: GalleryPlatformClassification;
   /**
+   * The concept group of each tag spelled as an alias (#2756), so a first
+   * paint without the alias chunk still groups it.
+   */
+  tagGroups?: Record<string, string>;
+  /**
    * Whether this circuit currently extracts to a design netlist. A schematic
    * is allowed to be abbreviated, so this is a mark of extra completeness and
    * never a gate: circuits without it are published and browsed alike.
@@ -464,6 +470,8 @@ export function summaryOf(
   const platformClassification = readGalleryPlatformClassification(
     row.classification_json ?? null,
   );
+  const tags = unwrapTags(row.tags);
+  const tagGroups = galleryAliasTagGroups(tags);
   return {
     ...presentationOf(row),
     rights,
@@ -497,7 +505,8 @@ export function summaryOf(
         }
       : {}),
     schemaVersion: row.schema_version,
-    tags: unwrapTags(row.tags),
+    tags,
+    ...(tagGroups ? { tagGroups } : {}),
     classification: classificationOf(row),
     ...(details && platformClassification
       ? { platformClassification }

@@ -262,6 +262,11 @@ export interface GalleryFeedEntry
   schemaVersion: number;
   tags?: string[];
   /**
+   * The concept group of each tag spelled as an alias, resolved by the
+   * server (#2756): the first paint groups only canonical tags.
+   */
+  tagGroups?: Record<string, string>;
+  /**
    * Whether the circuit extracts to a design netlist. A mark of extra
    * completeness, never a gate — a schematic is allowed to be abbreviated,
    * and one without this is listed exactly like one with it.
@@ -406,6 +411,8 @@ type GalleryWallResult = GalleryWallPage | RequestFailure;
 export interface GalleryTagOption {
   tag: string;
   count: number;
+  /** Its concept group, resolved by the server through every alias (#2756). */
+  group?: string;
 }
 
 export interface GalleryTagGroupOption {
@@ -799,8 +806,17 @@ export async function loadGalleryTagSummary(
       },
     );
     if (!response.ok) return { tags: [], groups: [] };
-    const payload = (await response.json()) as Partial<GalleryTagSummary>;
-    return { tags: payload.tags ?? [], groups: payload.groups ?? [] };
+    const payload = (await response.json()) as Partial<GalleryTagSummary> & {
+      tagGroups?: Record<string, string>;
+    };
+    const tagGroups = payload.tagGroups ?? {};
+    return {
+      tags: (payload.tags ?? []).map((option) => {
+        const group = tagGroups[option.tag];
+        return group ? { ...option, group } : option;
+      }),
+      groups: payload.groups ?? [],
+    };
   } catch {
     return { tags: [], groups: [] };
   }
