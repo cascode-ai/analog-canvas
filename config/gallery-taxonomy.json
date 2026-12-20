@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "groups": [
     "Amplifiers",
     "Buffers",
@@ -22,7 +22,17 @@
       "kind": "function",
       "group": "Amplifiers",
       "tag": "amplifier",
-      "label": "General Amplifier"
+      "label": "General Amplifier",
+      "aliases": [
+        "amplifiers",
+        "amp",
+        "amps",
+        "voltage amplifier",
+        "analog amplifier",
+        "gain stage",
+        "放大器",
+        "放大电路"
+      ]
     },
     {
       "id": "operational-amplifier",
@@ -38,7 +48,9 @@
         "op",
         "opa",
         "运放",
-        "运算放大器"
+        "运算放大器",
+        "operational amplifiers",
+        "two stage op amp"
       ]
     },
     {
@@ -46,21 +58,41 @@
       "kind": "function",
       "group": "Amplifiers",
       "tag": "ota",
-      "label": "OTA"
+      "label": "OTA",
+      "aliases": [
+        "otas",
+        "operational transconductance amplifier",
+        "transconductance amplifier",
+        "gm cell",
+        "transconductor",
+        "five-transistor ota",
+        "5t ota",
+        "5-transistor ota",
+        "跨导放大器",
+        "运算跨导放大器"
+      ]
     },
     {
       "id": "lna",
       "kind": "function",
       "group": "Amplifiers",
       "tag": "lna",
-      "label": "LNA"
+      "label": "LNA",
+      "aliases": [
+        "Low-Noise Amplifier (LNA)",
+        "low noise amplifier",
+        "lnas",
+        "低噪声放大器",
+        "低噪放"
+      ]
     },
     {
       "id": "power-amplifier",
       "kind": "function",
       "group": "Amplifiers",
       "tag": "power amplifier",
-      "label": "Power Amplifier"
+      "label": "Power Amplifier",
+      "aliases": ["power amplifiers", "pa", "功率放大器", "功放"]
     },
     {
       "id": "transimpedance-amplifier",
@@ -68,21 +100,43 @@
       "group": "Amplifiers",
       "tag": "transimpedance amplifier",
       "label": "Transimpedance Amplifier",
-      "aliases": ["tia"]
+      "aliases": [
+        "tia",
+        "Transimpedance Amplifier (TIA)",
+        "tias",
+        "transimpedance",
+        "跨阻放大器"
+      ]
     },
     {
       "id": "instrumentation-amplifier",
       "kind": "function",
       "group": "Amplifiers",
       "tag": "instrumentation amplifier",
-      "label": "Instrumentation Amplifier"
+      "label": "Instrumentation Amplifier",
+      "aliases": [
+        "ina",
+        "in-amp",
+        "instrumentation amp",
+        "仪表放大器",
+        "仪用放大器"
+      ]
     },
     {
       "id": "variable-gain-amplifier",
       "kind": "function",
       "group": "Amplifiers",
       "tag": "variable gain amplifier",
-      "label": "Variable Gain Amplifier"
+      "label": "Variable Gain Amplifier",
+      "aliases": [
+        "vga",
+        "pga",
+        "programmable gain amplifier",
+        "programmable gain",
+        "variable gain",
+        "可变增益放大器",
+        "可编程增益放大器"
+      ]
     },
     {
       "id": "common-source",
@@ -90,7 +144,8 @@
       "group": "Amplifiers",
       "tag": "common source",
       "label": "Common Source",
-      "appliesTo": ["amplifier", "lna", "operational-amplifier", "ota"]
+      "appliesTo": ["amplifier", "lna", "operational-amplifier", "ota"],
+      "aliases": ["common source amplifier", "cs amplifier", "共源", "共源极"]
     },
     {
       "id": "common-gate",
@@ -98,7 +153,8 @@
       "group": "Amplifiers",
       "tag": "common gate",
       "label": "Common Gate",
-      "appliesTo": ["amplifier", "lna", "transimpedance-amplifier"]
+      "appliesTo": ["amplifier", "lna", "transimpedance-amplifier"],
+      "aliases": ["common gate amplifier", "cg amplifier", "共栅"]
     },
     {
       "id": "common-drain",
@@ -106,7 +162,14 @@
       "group": "Amplifiers",
       "tag": "common drain",
       "label": "Common Drain",
-      "appliesTo": ["buffer", "amplifier"]
+      "appliesTo": ["buffer", "amplifier", "output-stage"],
+      "aliases": [
+        "source follower",
+        "source followers",
+        "共漏",
+        "源极跟随器",
+        "源跟随器"
+      ]
     },
     {
       "id": "differential-pair",
@@ -119,7 +182,15 @@
         "ota",
         "comparator",
         "lna",
-        "mixer"
+        "mixer",
+        "differential-amplifier",
+        "limiting-amplifier"
+      ],
+      "aliases": [
+        "differential pairs",
+        "diff pair",
+        "long-tailed pair",
+        "差分对"
       ]
     },
     {
@@ -134,8 +205,10 @@
         "ota",
         "lna",
         "current-mirror",
-        "current-source"
-      ]
+        "current-source",
+        "differential-amplifier"
+      ],
+      "aliases": ["cascoded", "共源共栅"]
     },
     {
       "id": "folded-cascode",
@@ -144,7 +217,8 @@
       "tag": "folded cascode",
       "label": "Folded Cascode",
       "appliesTo": ["operational-amplifier", "ota"],
-      "implies": "operational-amplifier"
+      "implies": "operational-amplifier",
+      "aliases": ["折叠式共源共栅", "折叠共源共栅", "折叠式"]
     },
     {
       "id": "telescopic",
@@ -153,7 +227,8 @@
       "tag": "telescopic",
       "label": "Telescopic",
       "appliesTo": ["operational-amplifier", "ota"],
-      "implies": "operational-amplifier"
+      "implies": "operational-amplifier",
+      "aliases": ["Telescopic Cascode", "套筒式共源共栅", "套筒式"]
     },
     {
       "id": "two-stage",
@@ -161,7 +236,8 @@
       "group": "Amplifiers",
       "tag": "two stage",
       "label": "Two Stage",
-      "appliesTo": ["operational-amplifier", "ota", "amplifier", "comparator"]
+      "appliesTo": ["operational-amplifier", "ota", "amplifier", "comparator"],
+      "aliases": ["2-stage", "两级", "二级"]
     },
     {
       "id": "gain-boosting",
@@ -171,7 +247,7 @@
       "label": "Gain Boosting",
       "appliesTo": ["operational-amplifier", "ota"],
       "implies": "operational-amplifier",
-      "aliases": ["gain-boost"]
+      "aliases": ["gain-boost", "gain-boosted", "增益增强", "增益自举"]
     },
     {
       "id": "class-a",
@@ -179,7 +255,8 @@
       "group": "Amplifiers",
       "tag": "class a",
       "label": "Class A",
-      "appliesTo": ["power-amplifier", "amplifier", "buffer"]
+      "appliesTo": ["power-amplifier", "amplifier", "buffer", "output-stage"],
+      "aliases": ["a类"]
     },
     {
       "id": "class-ab",
@@ -191,8 +268,10 @@
         "power-amplifier",
         "operational-amplifier",
         "buffer",
-        "amplifier"
-      ]
+        "amplifier",
+        "output-stage"
+      ],
+      "aliases": ["ab类"]
     },
     {
       "id": "class-b",
@@ -200,7 +279,8 @@
       "group": "Amplifiers",
       "tag": "class b",
       "label": "Class B",
-      "appliesTo": ["power-amplifier", "amplifier"]
+      "appliesTo": ["power-amplifier", "amplifier", "output-stage"],
+      "aliases": ["push-pull", "b类"]
     },
     {
       "id": "class-d",
@@ -209,14 +289,21 @@
       "tag": "class d",
       "label": "Class D",
       "appliesTo": ["power-amplifier", "amplifier"],
-      "implies": "power-amplifier"
+      "implies": "power-amplifier",
+      "aliases": ["d类"]
     },
     {
       "id": "cmfb",
       "kind": "function",
       "group": "Amplifiers",
       "tag": "cmfb",
-      "label": "CMFB"
+      "label": "CMFB",
+      "aliases": [
+        "Common-Mode Feedback (CMFB)",
+        "common-mode feedback",
+        "cmfb circuit",
+        "共模反馈"
+      ]
     },
     {
       "id": "source-degeneration",
@@ -224,35 +311,68 @@
       "group": "Amplifiers",
       "tag": "source degeneration",
       "label": "Source Degeneration",
-      "appliesTo": ["amplifier", "ota", "lna", "variable-gain-amplifier"]
+      "appliesTo": [
+        "amplifier",
+        "ota",
+        "lna",
+        "variable-gain-amplifier",
+        "differential-amplifier"
+      ],
+      "aliases": [
+        "degeneration",
+        "source-degenerated",
+        "emitter degeneration",
+        "源极负反馈",
+        "源极退化"
+      ]
     },
     {
       "id": "buffer",
       "kind": "function",
       "group": "Buffers",
       "tag": "buffer",
-      "label": "Buffer"
+      "label": "Buffer",
+      "aliases": [
+        "buffers",
+        "voltage buffer",
+        "unity-gain buffer",
+        "voltage follower",
+        "analog buffer",
+        "缓冲器",
+        "电压跟随器"
+      ]
     },
     {
       "id": "current-mirror",
       "kind": "function",
       "group": "Bias & references",
       "tag": "current mirror",
-      "label": "Current Mirror"
+      "label": "Current Mirror",
+      "aliases": ["current mirrors", "电流镜"]
     },
     {
       "id": "current-source",
       "kind": "function",
       "group": "Bias & references",
       "tag": "current source",
-      "label": "Current Source"
+      "label": "Current Source",
+      "aliases": ["current sources", "current sink", "电流源"]
     },
     {
       "id": "voltage-reference",
       "kind": "function",
       "group": "Bias & references",
       "tag": "voltage reference",
-      "label": "Voltage Reference"
+      "label": "Voltage Reference",
+      "aliases": [
+        "voltage references",
+        "reference voltage",
+        "vref",
+        "电压基准",
+        "基准电压源",
+        "基准电压",
+        "基准源"
+      ]
     },
     {
       "id": "bandgap",
@@ -260,16 +380,34 @@
       "group": "Bias & references",
       "tag": "bandgap",
       "label": "Bandgap",
-      "appliesTo": ["voltage-reference", "temperature-sensor"],
+      "appliesTo": [
+        "voltage-reference",
+        "temperature-sensor",
+        "current-reference"
+      ],
       "implies": "voltage-reference",
-      "aliases": ["bgr"]
+      "aliases": [
+        "bgr",
+        "bandgap reference",
+        "bandgap references",
+        "带隙基准",
+        "带隙"
+      ]
     },
     {
       "id": "bias",
       "kind": "function",
       "group": "Bias & references",
       "tag": "bias",
-      "label": "Bias"
+      "label": "Bias",
+      "aliases": [
+        "Bias Circuit",
+        "biasing",
+        "bias generator",
+        "bias network",
+        "偏置",
+        "偏置电路"
+      ]
     },
     {
       "id": "startup",
@@ -277,7 +415,13 @@
       "group": "Bias & references",
       "tag": "startup",
       "label": "Startup",
-      "appliesTo": ["voltage-reference", "bias", "current-source"]
+      "appliesTo": [
+        "voltage-reference",
+        "bias",
+        "current-source",
+        "current-reference"
+      ],
+      "aliases": ["Start-Up Circuit", "启动电路"]
     },
     {
       "id": "ptat",
@@ -285,7 +429,17 @@
       "group": "Bias & references",
       "tag": "ptat",
       "label": "PTAT",
-      "appliesTo": ["voltage-reference", "temperature-sensor", "bias"]
+      "appliesTo": [
+        "voltage-reference",
+        "temperature-sensor",
+        "bias",
+        "current-reference"
+      ],
+      "aliases": [
+        "ptat current",
+        "ptat generator",
+        "proportional to absolute temperature"
+      ]
     },
     {
       "id": "ctat",
@@ -293,7 +447,12 @@
       "group": "Bias & references",
       "tag": "ctat",
       "label": "CTAT",
-      "appliesTo": ["voltage-reference", "temperature-sensor"]
+      "appliesTo": [
+        "voltage-reference",
+        "temperature-sensor",
+        "current-reference"
+      ],
+      "aliases": ["ctat current", "complementary to absolute temperature"]
     },
     {
       "id": "beta-multiplier",
@@ -301,7 +460,9 @@
       "group": "Bias & references",
       "tag": "beta multiplier",
       "label": "Beta Multiplier",
-      "appliesTo": ["bias"]
+      "appliesTo": ["bias", "current-reference"],
+      "implies": "current-reference",
+      "aliases": ["β multiplier", "beta multiplier reference", "bmr"]
     },
     {
       "id": "wilson-mirror",
@@ -310,7 +471,8 @@
       "tag": "wilson mirror",
       "label": "Wilson Mirror",
       "appliesTo": ["current-mirror"],
-      "implies": "current-mirror"
+      "implies": "current-mirror",
+      "aliases": ["wilson current mirror", "wilson", "威尔逊电流镜"]
     },
     {
       "id": "cascode-mirror",
@@ -319,7 +481,8 @@
       "tag": "cascode mirror",
       "label": "Cascode Mirror",
       "appliesTo": ["current-mirror", "current-source"],
-      "implies": "current-mirror"
+      "implies": "current-mirror",
+      "aliases": ["cascode current mirror", "cascoded mirror", "共源共栅电流镜"]
     },
     {
       "id": "regulated-cascode",
@@ -332,49 +495,68 @@
         "current-source",
         "transimpedance-amplifier",
         "operational-amplifier"
-      ]
+      ],
+      "aliases": ["rgc", "调节型共源共栅"]
     },
     {
       "id": "filter",
       "kind": "function",
       "group": "Filters",
       "tag": "filter",
-      "label": "Filter"
+      "label": "Filter",
+      "aliases": [
+        "filters",
+        "active filter",
+        "continuous-time filter",
+        "gm-c filter",
+        "滤波器"
+      ]
     },
     {
       "id": "low-pass",
       "kind": "function",
       "group": "Filters",
       "tag": "low pass",
-      "label": "Low Pass"
+      "label": "Low Pass",
+      "aliases": ["Low-Pass Filter", "lpf", "低通", "低通滤波器"]
     },
     {
       "id": "high-pass",
       "kind": "function",
       "group": "Filters",
       "tag": "high pass",
-      "label": "High Pass"
+      "label": "High Pass",
+      "aliases": ["High-Pass Filter", "hpf", "高通", "高通滤波器"]
     },
     {
       "id": "band-pass",
       "kind": "function",
       "group": "Filters",
       "tag": "band pass",
-      "label": "Band Pass"
+      "label": "Band Pass",
+      "aliases": ["Band-Pass Filter", "bpf", "带通", "带通滤波器"]
     },
     {
       "id": "notch",
       "kind": "function",
       "group": "Filters",
       "tag": "notch",
-      "label": "Notch"
+      "label": "Notch",
+      "aliases": [
+        "Notch Filter",
+        "band stop",
+        "band-reject",
+        "陷波器",
+        "带阻滤波器"
+      ]
     },
     {
       "id": "all-pass",
       "kind": "function",
       "group": "Filters",
       "tag": "all pass",
-      "label": "All Pass"
+      "label": "All Pass",
+      "aliases": ["All-Pass Filter", "全通滤波器"]
     },
     {
       "id": "active-rc",
@@ -390,7 +572,8 @@
         "notch",
         "all-pass",
         "integrator"
-      ]
+      ],
+      "aliases": ["有源rc"]
     },
     {
       "id": "gm-c",
@@ -405,7 +588,8 @@
         "band-pass",
         "notch",
         "integrator"
-      ]
+      ],
+      "aliases": ["ota-c"]
     },
     {
       "id": "switched-capacitor",
@@ -426,28 +610,31 @@
         "voltage-multiplier",
         "dc-dc"
       ],
-      "aliases": ["switch capacitor"]
+      "aliases": ["switch capacitor", "switched capacitors", "开关电容"]
     },
     {
       "id": "integrator",
       "kind": "function",
       "group": "Filters",
       "tag": "integrator",
-      "label": "Integrator"
+      "label": "Integrator",
+      "aliases": ["integrators", "积分器"]
     },
     {
       "id": "differentiator",
       "kind": "function",
       "group": "Filters",
       "tag": "differentiator",
-      "label": "Differentiator"
+      "label": "Differentiator",
+      "aliases": ["differentiators", "微分器"]
     },
     {
       "id": "equalizer",
       "kind": "function",
       "group": "Filters",
       "tag": "equalizer",
-      "label": "Equalizer"
+      "label": "Equalizer",
+      "aliases": ["equalizers", "equaliser", "均衡器"]
     },
     {
       "id": "ctle",
@@ -456,7 +643,8 @@
       "tag": "ctle",
       "label": "CTLE",
       "appliesTo": ["equalizer"],
-      "implies": "equalizer"
+      "implies": "equalizer",
+      "aliases": ["continuous-time linear equalizer", "连续时间线性均衡器"]
     },
     {
       "id": "dfe",
@@ -465,28 +653,45 @@
       "tag": "dfe",
       "label": "DFE",
       "appliesTo": ["equalizer"],
-      "implies": "equalizer"
+      "implies": "equalizer",
+      "aliases": ["decision feedback equalizer", "判决反馈均衡器"]
     },
     {
       "id": "adc",
       "kind": "function",
       "group": "Conversion",
       "tag": "adc",
-      "label": "ADC"
+      "label": "ADC",
+      "aliases": [
+        "adcs",
+        "a/d converter",
+        "analog-to-digital converter",
+        "analog to digital",
+        "模数转换器",
+        "模数转换"
+      ]
     },
     {
       "id": "dac",
       "kind": "function",
       "group": "Conversion",
       "tag": "dac",
-      "label": "DAC"
+      "label": "DAC",
+      "aliases": [
+        "dacs",
+        "d/a converter",
+        "digital-to-analog converter",
+        "数模转换器",
+        "数模转换"
+      ]
     },
     {
       "id": "comparator",
       "kind": "function",
       "group": "Conversion",
       "tag": "comparator",
-      "label": "Comparator"
+      "label": "Comparator",
+      "aliases": ["comparators", "比较器"]
     },
     {
       "id": "sar",
@@ -495,7 +700,8 @@
       "tag": "sar",
       "label": "SAR",
       "appliesTo": ["adc"],
-      "implies": "adc"
+      "implies": "adc",
+      "aliases": ["successive approximation", "sar adc", "sar adcs", "逐次逼近"]
     },
     {
       "id": "pipeline",
@@ -504,7 +710,14 @@
       "tag": "pipeline",
       "label": "Pipeline",
       "appliesTo": ["adc"],
-      "implies": "adc"
+      "implies": "adc",
+      "aliases": [
+        "pipelined",
+        "pipeline adc",
+        "pipelined adc",
+        "mdac",
+        "流水线"
+      ]
     },
     {
       "id": "flash",
@@ -513,7 +726,8 @@
       "tag": "flash",
       "label": "Flash",
       "appliesTo": ["adc"],
-      "implies": "adc"
+      "implies": "adc",
+      "aliases": ["flash adc", "flash adcs", "parallel adc", "全并行", "闪速"]
     },
     {
       "id": "sigma-delta",
@@ -522,7 +736,16 @@
       "tag": "sigma delta",
       "label": "Sigma Delta",
       "appliesTo": ["adc"],
-      "implies": "adc"
+      "implies": "adc",
+      "aliases": [
+        "delta-sigma",
+        "σδ",
+        "δσ",
+        "ΔΣ",
+        "sdm",
+        "sigma delta modulator",
+        "delta-sigma modulator"
+      ]
     },
     {
       "id": "ramp-converter",
@@ -531,7 +754,14 @@
       "tag": "ramp converter",
       "label": "Ramp Converter",
       "appliesTo": ["adc"],
-      "implies": "adc"
+      "implies": "adc",
+      "aliases": [
+        "Single-Slope (Ramp)",
+        "single slope",
+        "ramp adc",
+        "single-slope adc",
+        "dual slope"
+      ]
     },
     {
       "id": "r-2r",
@@ -540,7 +770,8 @@
       "tag": "r-2r",
       "label": "R-2R",
       "appliesTo": ["dac"],
-      "implies": "dac"
+      "implies": "dac",
+      "aliases": ["R-2R Ladder", "r-2r dac", "电阻梯形网络"]
     },
     {
       "id": "resistor-string",
@@ -548,7 +779,8 @@
       "group": "Conversion",
       "tag": "resistor string",
       "label": "Resistor String",
-      "appliesTo": ["dac", "adc"]
+      "appliesTo": ["dac", "adc"],
+      "aliases": ["string dac", "resistor string dac", "电阻串"]
     },
     {
       "id": "current-steering",
@@ -556,7 +788,8 @@
       "group": "Conversion",
       "tag": "current steering",
       "label": "Current Steering",
-      "appliesTo": ["dac", "charge-pump"]
+      "appliesTo": ["dac", "charge-pump"],
+      "aliases": ["current steering dac", "电流舵"]
     },
     {
       "id": "charge-redistribution",
@@ -564,7 +797,8 @@
       "group": "Conversion",
       "tag": "charge redistribution",
       "label": "Charge Redistribution",
-      "appliesTo": ["dac", "adc"]
+      "appliesTo": ["dac", "adc"],
+      "aliases": ["capacitive dac", "cdac", "capacitor dac", "电荷重分配"]
     },
     {
       "id": "voltage-to-current",
@@ -572,14 +806,26 @@
       "group": "Conversion",
       "tag": "voltage to current",
       "label": "Voltage to Current",
-      "aliases": ["v-i"]
+      "aliases": [
+        "v-i",
+        "Voltage-to-Current Converter",
+        "v/i converter",
+        "v-i converter",
+        "电压电流转换"
+      ]
     },
     {
       "id": "current-to-voltage",
       "kind": "function",
       "group": "Conversion",
       "tag": "current to voltage",
-      "label": "Current to Voltage"
+      "label": "Current to Voltage",
+      "aliases": [
+        "Current-to-Voltage Converter",
+        "i-v",
+        "i/v converter",
+        "电流电压转换"
+      ]
     },
     {
       "id": "voltage-to-time",
@@ -587,7 +833,7 @@
       "group": "Conversion",
       "tag": "voltage to time",
       "label": "Voltage to Time",
-      "aliases": ["vtc"]
+      "aliases": ["vtc", "Voltage-to-Time Converter"]
     },
     {
       "id": "time-to-digital",
@@ -595,21 +841,23 @@
       "group": "Conversion",
       "tag": "time to digital",
       "label": "Time to Digital",
-      "aliases": ["tdc"]
+      "aliases": ["tdc", "Time-to-Digital Converter", "时间数字转换器"]
     },
     {
       "id": "time-to-voltage",
       "kind": "function",
       "group": "Conversion",
       "tag": "time to voltage",
-      "label": "Time to Voltage"
+      "label": "Time to Voltage",
+      "aliases": ["Time-to-Voltage Converter", "tvc", "pulse width to voltage"]
     },
     {
       "id": "time-amplifier",
       "kind": "function",
       "group": "Conversion",
       "tag": "time amplifier",
-      "label": "Time Amplifier"
+      "label": "Time Amplifier",
+      "aliases": ["time amplifiers", "时间放大器"]
     },
     {
       "id": "dynamic-comparator",
@@ -618,7 +866,14 @@
       "tag": "dynamic comparator",
       "label": "Dynamic Comparator",
       "appliesTo": ["comparator"],
-      "implies": "comparator"
+      "implies": "comparator",
+      "aliases": [
+        "dynamic comparators",
+        "latched comparator",
+        "clocked comparator",
+        "regenerative comparator",
+        "动态比较器"
+      ]
     },
     {
       "id": "static-comparator",
@@ -627,7 +882,8 @@
       "tag": "static comparator",
       "label": "Static Comparator",
       "appliesTo": ["comparator"],
-      "implies": "comparator"
+      "implies": "comparator",
+      "aliases": ["static comparators", "continuous-time comparator"]
     },
     {
       "id": "schmitt-trigger",
@@ -636,7 +892,14 @@
       "tag": "schmitt trigger",
       "label": "Schmitt Trigger",
       "appliesTo": ["comparator"],
-      "implies": "comparator"
+      "implies": "comparator",
+      "aliases": [
+        "schmitt",
+        "schmitt triggers",
+        "hysteresis comparator",
+        "hysteretic comparator",
+        "施密特触发器"
+      ]
     },
     {
       "id": "oscillator",
@@ -644,7 +907,7 @@
       "group": "Clock & timing",
       "tag": "oscillator",
       "label": "Oscillator",
-      "aliases": ["osc"]
+      "aliases": ["osc", "oscillators", "振荡器"]
     },
     {
       "id": "ring-oscillator",
@@ -653,7 +916,8 @@
       "tag": "ring oscillator",
       "label": "Ring Oscillator",
       "appliesTo": ["oscillator", "vco"],
-      "implies": "oscillator"
+      "implies": "oscillator",
+      "aliases": ["ring oscillators", "ring osc", "环形振荡器", "环振"]
     },
     {
       "id": "lc-oscillator",
@@ -662,7 +926,8 @@
       "tag": "lc oscillator",
       "label": "LC Oscillator",
       "appliesTo": ["oscillator", "vco"],
-      "implies": "oscillator"
+      "implies": "oscillator",
+      "aliases": ["lc oscillators", "lc osc", "lc tank oscillator", "lc振荡器"]
     },
     {
       "id": "relaxation-oscillator",
@@ -671,91 +936,126 @@
       "tag": "relaxation oscillator",
       "label": "Relaxation Oscillator",
       "appliesTo": ["oscillator", "vco"],
-      "implies": "oscillator"
+      "implies": "oscillator",
+      "aliases": [
+        "relaxation oscillators",
+        "relaxation osc",
+        "astable multivibrator",
+        "张弛振荡器"
+      ]
     },
     {
       "id": "vco",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "vco",
-      "label": "VCO"
+      "label": "VCO",
+      "aliases": ["vcos", "voltage-controlled oscillator", "压控振荡器"]
     },
     {
       "id": "pll",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "pll",
-      "label": "PLL"
+      "label": "PLL",
+      "aliases": [
+        "plls",
+        "phase-locked loop",
+        "frequency synthesizer",
+        "frequency synthesis",
+        "锁相环"
+      ]
     },
     {
       "id": "dll",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "dll",
-      "label": "DLL"
+      "label": "DLL",
+      "aliases": ["dlls", "delay-locked loop", "延迟锁相环", "延迟锁定环"]
     },
     {
       "id": "cdr",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "cdr",
-      "label": "CDR"
+      "label": "CDR",
+      "aliases": [
+        "clock and data recovery",
+        "clock data recovery",
+        "时钟数据恢复"
+      ]
     },
     {
       "id": "frequency-divider",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "frequency divider",
-      "label": "Frequency Divider"
+      "label": "Frequency Divider",
+      "aliases": ["frequency dividers", "clock divider", "prescaler", "分频器"]
     },
     {
       "id": "phase-detector",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "phase detector",
-      "label": "Phase Detector"
+      "label": "Phase Detector",
+      "aliases": ["phase detectors", "鉴相器"]
     },
     {
       "id": "phase-frequency-detector",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "phase frequency detector",
-      "label": "Phase Frequency Detector"
+      "label": "Phase Frequency Detector",
+      "aliases": ["pfd", "鉴频鉴相器"]
     },
     {
       "id": "charge-pump",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "charge pump",
-      "label": "Charge Pump"
+      "label": "Charge Pump",
+      "aliases": ["charge pumps", "电荷泵"]
     },
     {
       "id": "delay-cell",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "delay cell",
-      "label": "Delay Cell"
+      "label": "Delay Cell",
+      "aliases": [
+        "delay cells",
+        "delay element",
+        "delay stage",
+        "delay line",
+        "延迟单元",
+        "延迟线"
+      ]
     },
     {
       "id": "clock-buffer",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "clock buffer",
-      "label": "Clock Buffer"
+      "label": "Clock Buffer",
+      "aliases": ["clock buffers", "clock driver", "时钟缓冲器"]
     },
     {
       "id": "pulse-generator",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "pulse generator",
-      "label": "Pulse Generator"
+      "label": "Pulse Generator",
+      "aliases": ["pulse generators", "one-shot", "monostable", "脉冲发生器"]
     },
     {
       "id": "clock-multiplier",
       "kind": "function",
       "group": "Clock & timing",
       "tag": "clock multiplier",
-      "label": "Clock Multiplier"
+      "label": "Clock Multiplier",
+      "aliases": ["clock multipliers", "倍频时钟"]
     },
     {
       "id": "cml-divider",
@@ -764,77 +1064,102 @@
       "tag": "cml divider",
       "label": "CML Divider",
       "appliesTo": ["frequency-divider"],
-      "implies": "frequency-divider"
+      "implies": "frequency-divider",
+      "aliases": ["cml frequency divider"]
     },
     {
       "id": "logic",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "logic",
-      "label": "Logic"
+      "label": "Logic",
+      "aliases": [
+        "Logic Gate",
+        "logic gates",
+        "digital logic",
+        "combinational logic",
+        "逻辑门",
+        "逻辑电路"
+      ]
     },
     {
       "id": "inverter",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "inverter",
-      "label": "Inverter"
+      "label": "Inverter",
+      "aliases": ["inverters", "cmos inverter", "not gate", "反相器"]
     },
     {
       "id": "nand",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "nand",
-      "label": "NAND"
+      "label": "NAND",
+      "aliases": ["nand gate", "nand2", "与非门"]
     },
     {
       "id": "nor",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "nor",
-      "label": "NOR"
+      "label": "NOR",
+      "aliases": ["nor gate", "nor2", "或非门"]
     },
     {
       "id": "and",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "and",
-      "label": "AND"
+      "label": "AND",
+      "aliases": ["and gate", "与门"]
     },
     {
       "id": "or",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "or",
-      "label": "OR"
+      "label": "OR",
+      "aliases": ["or gate", "或门"]
     },
     {
       "id": "xor",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "xor",
-      "label": "XOR"
+      "label": "XOR",
+      "aliases": ["xor gate", "exclusive or", "xnor", "异或门"]
     },
     {
       "id": "multiplexer",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "multiplexer",
-      "label": "Multiplexer"
+      "label": "Multiplexer",
+      "aliases": [
+        "multiplexers",
+        "mux",
+        "analog multiplexer",
+        "多路选择器",
+        "多路复用器",
+        "数据选择器"
+      ]
     },
     {
       "id": "latch",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "latch",
-      "label": "Latch"
+      "label": "Latch",
+      "aliases": ["latches", "锁存器"]
     },
     {
       "id": "flip-flop",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "flip flop",
-      "label": "Flip Flop"
+      "label": "Flip Flop",
+      "aliases": ["flip-flops", "触发器"]
     },
     {
       "id": "d-latch",
@@ -844,7 +1169,7 @@
       "label": "D Latch",
       "appliesTo": ["latch"],
       "implies": "latch",
-      "aliases": ["d-latch"]
+      "aliases": ["d-latch", "data latch", "d锁存器"]
     },
     {
       "id": "d-flip-flop",
@@ -853,7 +1178,8 @@
       "tag": "d flip flop",
       "label": "D Flip Flop",
       "appliesTo": ["flip-flop"],
-      "implies": "flip-flop"
+      "implies": "flip-flop",
+      "aliases": ["dff", "d触发器"]
     },
     {
       "id": "tspc",
@@ -861,7 +1187,8 @@
       "group": "Logic & memory",
       "tag": "tspc",
       "label": "TSPC",
-      "appliesTo": ["flip-flop", "latch", "frequency-divider"]
+      "appliesTo": ["flip-flop", "latch", "frequency-divider"],
+      "aliases": ["true single-phase clock", "真单相时钟"]
     },
     {
       "id": "cml",
@@ -876,7 +1203,8 @@
         "frequency-divider",
         "buffer",
         "multiplexer"
-      ]
+      ],
+      "aliases": ["current-mode logic", "电流模逻辑"]
     },
     {
       "id": "level-shifter",
@@ -884,14 +1212,21 @@
       "group": "Logic & memory",
       "tag": "level shifter",
       "label": "Level Shifter",
-      "aliases": ["levelshifter"]
+      "aliases": [
+        "levelshifter",
+        "level shifters",
+        "level shift",
+        "电平移位器",
+        "电平转换器"
+      ]
     },
     {
       "id": "sense-amplifier",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "sense amplifier",
-      "label": "Sense Amplifier"
+      "label": "Sense Amplifier",
+      "aliases": ["sense amplifiers", "sense amp", "灵敏放大器", "读出放大器"]
     },
     {
       "id": "sram",
@@ -900,7 +1235,14 @@
       "tag": "sram",
       "label": "SRAM",
       "appliesTo": ["memory-cell"],
-      "implies": "memory-cell"
+      "implies": "memory-cell",
+      "aliases": [
+        "sram cell",
+        "6t sram",
+        "6t cell",
+        "sram bitcell",
+        "静态随机存储器"
+      ]
     },
     {
       "id": "dram",
@@ -909,14 +1251,16 @@
       "tag": "dram",
       "label": "DRAM",
       "appliesTo": ["memory-cell"],
-      "implies": "memory-cell"
+      "implies": "memory-cell",
+      "aliases": ["dram cell", "1t1c", "动态随机存储器"]
     },
     {
       "id": "memory-cell",
       "kind": "function",
       "group": "Logic & memory",
       "tag": "memory cell",
-      "label": "Memory Cell"
+      "label": "Memory Cell",
+      "aliases": ["memory", "memory cells", "bitcell", "存储单元", "存储器"]
     },
     {
       "id": "regulator",
@@ -924,7 +1268,14 @@
       "group": "Power",
       "tag": "regulator",
       "label": "Regulator",
-      "aliases": ["linear regulator"]
+      "aliases": [
+        "linear regulator",
+        "regulators",
+        "voltage regulator",
+        "voltage regulators",
+        "稳压器",
+        "线性稳压器"
+      ]
     },
     {
       "id": "ldo",
@@ -932,7 +1283,16 @@
       "group": "Power",
       "tag": "ldo",
       "label": "LDO",
-      "aliases": ["low-dropout", "dropout"]
+      "aliases": [
+        "low-dropout",
+        "dropout",
+        "ldos",
+        "low dropout regulator",
+        "low-dropout regulators",
+        "ldo regulator",
+        "低压差线性稳压器",
+        "低压差稳压器"
+      ]
     },
     {
       "id": "dc-dc",
@@ -940,7 +1300,16 @@
       "group": "Power",
       "tag": "dc-dc",
       "label": "DC–DC",
-      "aliases": ["dcdc"]
+      "aliases": [
+        "dcdc",
+        "DC-DC Converter",
+        "dc/dc",
+        "dc to dc",
+        "switching regulator",
+        "switching converter",
+        "smps",
+        "开关电源"
+      ]
     },
     {
       "id": "buck",
@@ -949,7 +1318,8 @@
       "tag": "buck",
       "label": "Buck",
       "appliesTo": ["dc-dc"],
-      "implies": "dc-dc"
+      "implies": "dc-dc",
+      "aliases": ["buck converter", "step-down converter", "降压"]
     },
     {
       "id": "boost",
@@ -958,7 +1328,8 @@
       "tag": "boost",
       "label": "Boost",
       "appliesTo": ["dc-dc"],
-      "implies": "dc-dc"
+      "implies": "dc-dc",
+      "aliases": ["boost converter", "step-up converter", "升压"]
     },
     {
       "id": "buck-boost",
@@ -967,119 +1338,158 @@
       "tag": "buck boost",
       "label": "Buck Boost",
       "appliesTo": ["dc-dc"],
-      "implies": "dc-dc"
+      "implies": "dc-dc",
+      "aliases": ["buck boost converter", "升降压"]
     },
     {
       "id": "rectifier",
       "kind": "function",
       "group": "Power",
       "tag": "rectifier",
-      "label": "Rectifier"
+      "label": "Rectifier",
+      "aliases": [
+        "rectifiers",
+        "full-wave rectifier",
+        "half-wave rectifier",
+        "bridge rectifier",
+        "整流器",
+        "整流电路"
+      ]
     },
     {
       "id": "voltage-multiplier",
       "kind": "function",
       "group": "Power",
       "tag": "voltage multiplier",
-      "label": "Voltage Multiplier"
+      "label": "Voltage Multiplier",
+      "aliases": [
+        "voltage multipliers",
+        "voltage doubler",
+        "voltage tripler",
+        "倍压电路",
+        "倍压器"
+      ]
     },
     {
       "id": "load-switch",
       "kind": "function",
       "group": "Power",
       "tag": "load switch",
-      "label": "Load Switch"
+      "label": "Load Switch",
+      "aliases": ["load switches", "power switch", "负载开关"]
     },
     {
       "id": "power-detector",
       "kind": "function",
       "group": "Power",
       "tag": "power detector",
-      "label": "Power Detector"
+      "label": "Power Detector",
+      "aliases": ["power detectors", "功率检测器"]
     },
     {
       "id": "protection",
       "kind": "function",
       "group": "Power",
       "tag": "protection",
-      "label": "Protection"
+      "label": "Protection",
+      "aliases": [
+        "protection circuit",
+        "power-on reset",
+        "esd",
+        "esd protection",
+        "uvlo",
+        "under-voltage lockout",
+        "overcurrent protection",
+        "保护电路"
+      ]
     },
     {
       "id": "mixer",
       "kind": "function",
       "group": "RF & communications",
       "tag": "mixer",
-      "label": "Mixer"
+      "label": "Mixer",
+      "aliases": ["mixers", "downconversion", "frequency conversion", "混频器"]
     },
     {
       "id": "balun",
       "kind": "function",
       "group": "RF & communications",
       "tag": "balun",
-      "label": "Balun"
+      "label": "Balun",
+      "aliases": ["baluns", "巴伦"]
     },
     {
       "id": "matching-network",
       "kind": "function",
       "group": "RF & communications",
       "tag": "matching network",
-      "label": "Matching Network"
+      "label": "Matching Network",
+      "aliases": ["matching networks", "impedance matching", "匹配网络"]
     },
     {
       "id": "frequency-multiplier",
       "kind": "function",
       "group": "RF & communications",
       "tag": "frequency multiplier",
-      "label": "Frequency Multiplier"
+      "label": "Frequency Multiplier",
+      "aliases": ["frequency doubler", "frequency multipliers", "倍频器"]
     },
     {
       "id": "detector",
       "kind": "function",
       "group": "RF & communications",
       "tag": "detector",
-      "label": "Detector"
+      "label": "Detector",
+      "aliases": ["detectors", "envelope detector", "rf detector", "检波器"]
     },
     {
       "id": "modulator",
       "kind": "function",
       "group": "RF & communications",
       "tag": "modulator",
-      "label": "Modulator"
+      "label": "Modulator",
+      "aliases": ["modulators", "调制器"]
     },
     {
       "id": "demodulator",
       "kind": "function",
       "group": "RF & communications",
       "tag": "demodulator",
-      "label": "Demodulator"
+      "label": "Demodulator",
+      "aliases": ["demodulators", "解调器"]
     },
     {
       "id": "rf-switch",
       "kind": "function",
       "group": "RF & communications",
       "tag": "rf switch",
-      "label": "RF Switch"
+      "label": "RF Switch",
+      "aliases": ["rf switches", "射频开关"]
     },
     {
       "id": "transmitter",
       "kind": "function",
       "group": "RF & communications",
       "tag": "transmitter",
-      "label": "Transmitter"
+      "label": "Transmitter",
+      "aliases": ["transmitters", "发射机"]
     },
     {
       "id": "receiver",
       "kind": "function",
       "group": "RF & communications",
       "tag": "receiver",
-      "label": "Receiver"
+      "label": "Receiver",
+      "aliases": ["receivers", "接收机"]
     },
     {
       "id": "switch",
       "kind": "function",
       "group": "Sampling",
       "tag": "switch",
-      "label": "Switch"
+      "label": "Switch",
+      "aliases": ["Analog Switch", "switches", "mos switch", "开关", "模拟开关"]
     },
     {
       "id": "transmission-gate",
@@ -1093,7 +1503,8 @@
         "latch",
         "flip-flop",
         "sample-and-hold"
-      ]
+      ],
+      "aliases": ["transmission gates", "tg", "cmos switch", "传输门"]
     },
     {
       "id": "sample-and-hold",
@@ -1101,7 +1512,20 @@
       "group": "Sampling",
       "tag": "sample and hold",
       "label": "Sample and Hold",
-      "aliases": ["sha", "track and hold"]
+      "aliases": [
+        "sha",
+        "track and hold",
+        "sample & hold",
+        "s/h",
+        "s&h",
+        "sampling switch",
+        "sampler",
+        "t/h",
+        "t&h",
+        "采样保持",
+        "采样开关",
+        "跟踪保持"
+      ]
     },
     {
       "id": "bootstrap",
@@ -1110,7 +1534,14 @@
       "tag": "bootstrap",
       "label": "Bootstrap",
       "appliesTo": ["sample-and-hold", "switch"],
-      "aliases": ["bootstrapped"]
+      "aliases": [
+        "bootstrapped",
+        "Bootstrapped Switch",
+        "bootstrap switch",
+        "bootstrapping",
+        "自举",
+        "自举开关"
+      ]
     },
     {
       "id": "charge-transfer-switch",
@@ -1126,7 +1557,8 @@
       "kind": "function",
       "group": "Sampling",
       "tag": "peak detector",
-      "label": "Peak Detector"
+      "label": "Peak Detector",
+      "aliases": ["peak detectors", "峰值检测器"]
     },
     {
       "id": "sensor-interface",
@@ -1134,14 +1566,21 @@
       "group": "Sensors",
       "tag": "sensor interface",
       "label": "Sensor Interface",
-      "aliases": ["readout"]
+      "aliases": [
+        "readout",
+        "readout circuit",
+        "sensor readout",
+        "传感器接口",
+        "读出电路"
+      ]
     },
     {
       "id": "image-sensor",
       "kind": "function",
       "group": "Sensors",
       "tag": "image sensor",
-      "label": "Image Sensor"
+      "label": "Image Sensor",
+      "aliases": ["cmos image sensor", "cis", "图像传感器"]
     },
     {
       "id": "pixel",
@@ -1150,77 +1589,104 @@
       "tag": "pixel",
       "label": "Pixel",
       "appliesTo": ["image-sensor"],
-      "implies": "image-sensor"
+      "implies": "image-sensor",
+      "aliases": ["pixels", "3t pixel", "4t pixel", "aps", "像素"]
     },
     {
       "id": "photodiode",
       "kind": "function",
       "group": "Sensors",
       "tag": "photodiode",
-      "label": "Photodiode"
+      "label": "Photodiode",
+      "aliases": ["photodiodes", "photodetector", "光电二极管"]
     },
     {
       "id": "temperature-sensor",
       "kind": "function",
       "group": "Sensors",
       "tag": "temperature sensor",
-      "label": "Temperature Sensor"
+      "label": "Temperature Sensor",
+      "aliases": [
+        "temperature sensors",
+        "temp sensor",
+        "thermal sensor",
+        "温度传感器"
+      ]
     },
     {
       "id": "touch-sensor",
       "kind": "function",
       "group": "Sensors",
       "tag": "touch sensor",
-      "label": "Touch Sensor"
+      "label": "Touch Sensor",
+      "aliases": ["capacitive touch", "触摸传感器"]
     },
     {
       "id": "mos",
       "kind": "function",
       "group": "Devices & models",
       "tag": "mos",
-      "label": "MOS"
+      "label": "MOS",
+      "aliases": ["MOS Transistor", "mosfet", "mosfets", "mos管", "场效应管"]
     },
     {
       "id": "bjt",
       "kind": "function",
       "group": "Devices & models",
       "tag": "bjt",
-      "label": "BJT"
+      "label": "BJT",
+      "aliases": [
+        "bjts",
+        "bipolar junction transistor",
+        "三极管",
+        "双极型晶体管"
+      ]
     },
     {
       "id": "diode",
       "kind": "function",
       "group": "Devices & models",
       "tag": "diode",
-      "label": "Diode"
+      "label": "Diode",
+      "aliases": ["diodes", "二极管"]
     },
     {
       "id": "resistor-network",
       "kind": "function",
       "group": "Devices & models",
       "tag": "resistor network",
-      "label": "Resistor Network"
+      "label": "Resistor Network",
+      "aliases": [
+        "resistive network",
+        "resistor divider",
+        "voltage divider",
+        "电阻网络",
+        "分压器"
+      ]
     },
     {
       "id": "capacitor-network",
       "kind": "function",
       "group": "Devices & models",
       "tag": "capacitor network",
-      "label": "Capacitor Network"
+      "label": "Capacitor Network",
+      "aliases": ["capacitive network", "capacitor divider", "电容网络"]
     },
     {
       "id": "inductor-network",
       "kind": "function",
       "group": "Devices & models",
       "tag": "inductor network",
-      "label": "Inductor Network"
+      "label": "Inductor Network",
+      "aliases": ["inductive network", "电感网络"]
     },
     {
       "id": "transformer",
       "kind": "function",
       "group": "Devices & models",
       "tag": "transformer",
-      "label": "Transformer"
+      "label": "Transformer",
+      "aliases": ["transformers", "变压器"]
     },
     {
       "id": "t-coil",
@@ -1234,161 +1700,199 @@
       "kind": "function",
       "group": "Devices & models",
       "tag": "characterization",
-      "label": "Characterization"
+      "label": "Characterization",
+      "aliases": ["device characterization", "iv curve", "器件表征"]
     },
     {
       "id": "operating-point",
       "kind": "function",
       "group": "Devices & models",
       "tag": "operating point",
-      "label": "Operating Point"
+      "label": "Operating Point",
+      "aliases": ["dc operating point", "bias point", "工作点", "静态工作点"]
     },
     {
       "id": "small-signal-model",
       "kind": "function",
       "group": "Devices & models",
       "tag": "small signal model",
-      "label": "Small Signal Model"
+      "label": "Small Signal Model",
+      "aliases": [
+        "small signal",
+        "small signal equivalent",
+        "hybrid-pi",
+        "小信号模型"
+      ]
     },
     {
       "id": "equivalent-circuit",
       "kind": "function",
       "group": "Devices & models",
       "tag": "equivalent circuit",
-      "label": "Equivalent Circuit"
+      "label": "Equivalent Circuit",
+      "aliases": ["equivalent circuits", "equivalent model", "等效电路"]
     },
     {
       "id": "testbench",
       "kind": "function",
       "group": "Devices & models",
       "tag": "testbench",
-      "label": "Testbench"
+      "label": "Testbench",
+      "aliases": ["testbenches", "tb", "测试平台", "测试电路"]
     },
     {
       "id": "passive-network",
       "kind": "function",
       "group": "Devices & models",
       "tag": "passive network",
-      "label": "Passive Network"
+      "label": "Passive Network",
+      "aliases": ["rlc", "rlc circuit", "rc network", "rc circuit", "无源网络"]
     },
     {
       "id": "analog-multiplier",
       "kind": "function",
       "group": "Computing",
       "tag": "analog multiplier",
-      "label": "Analog Multiplier"
+      "label": "Analog Multiplier",
+      "aliases": [
+        "analog multipliers",
+        "four-quadrant multiplier",
+        "squarer",
+        "模拟乘法器"
+      ]
     },
     {
       "id": "analog-divider",
       "kind": "function",
       "group": "Computing",
       "tag": "analog divider",
-      "label": "Analog Divider"
+      "label": "Analog Divider",
+      "aliases": ["模拟除法器"]
     },
     {
       "id": "summing-amplifier",
       "kind": "function",
       "group": "Computing",
       "tag": "summing amplifier",
-      "label": "Summing Amplifier"
+      "label": "Summing Amplifier",
+      "aliases": ["summer", "summing", "求和放大器"]
     },
     {
       "id": "log-amplifier",
       "kind": "function",
       "group": "Computing",
       "tag": "log amplifier",
-      "label": "Log Amplifier"
+      "label": "Log Amplifier",
+      "aliases": [
+        "logarithmic amplifier",
+        "log amp",
+        "antilog amplifier",
+        "对数放大器"
+      ]
     },
     {
       "id": "absolute-value",
       "kind": "function",
       "group": "Computing",
       "tag": "absolute value",
-      "label": "Absolute Value"
+      "label": "Absolute Value",
+      "aliases": ["absolute value circuit", "绝对值电路"]
     },
     {
       "id": "computing-in-memory",
       "kind": "function",
       "group": "Computing",
       "tag": "computing in memory",
-      "label": "Computing in Memory"
+      "label": "Computing in Memory",
+      "aliases": ["cim", "compute in memory", "in-memory computing", "存内计算"]
     },
     {
       "id": "winner-take-all",
       "kind": "function",
       "group": "Computing",
       "tag": "winner take all",
-      "label": "Winner Take All"
+      "label": "Winner Take All",
+      "aliases": ["wta", "赢者通吃"]
     },
     {
       "id": "single-ended",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "single ended",
-      "label": "Single Ended"
+      "label": "Single Ended",
+      "aliases": ["单端"]
     },
     {
       "id": "fully-differential",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "fully differential",
-      "label": "Fully Differential"
+      "label": "Fully Differential",
+      "aliases": ["fully diff", "全差分"]
     },
     {
       "id": "pseudo-differential",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "pseudo differential",
-      "label": "Pseudo Differential"
+      "label": "Pseudo Differential",
+      "aliases": ["伪差分"]
     },
     {
       "id": "multi-circuit",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "multi circuit",
-      "label": "Multi Circuit"
+      "label": "Multi Circuit",
+      "aliases": ["Multiple Circuits"]
     },
     {
       "id": "feedback",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "feedback",
-      "label": "Feedback"
+      "label": "Feedback",
+      "aliases": ["negative feedback", "反馈"]
     },
     {
       "id": "feedforward",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "feedforward",
-      "label": "Feedforward"
+      "label": "Feedforward",
+      "aliases": ["前馈"]
     },
     {
       "id": "continuous-time",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "continuous time",
-      "label": "Continuous Time"
+      "label": "Continuous Time",
+      "aliases": ["连续时间"]
     },
     {
       "id": "discrete-time",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "discrete time",
-      "label": "Discrete Time"
+      "label": "Discrete Time",
+      "aliases": ["sampled data", "离散时间"]
     },
     {
       "id": "dynamic",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "dynamic",
-      "label": "Dynamic"
+      "label": "Dynamic",
+      "aliases": ["动态"]
     },
     {
       "id": "static",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "static",
-      "label": "Static"
+      "label": "Static",
+      "aliases": ["静态"]
     },
     {
       "id": "cmos",
@@ -1402,7 +1906,8 @@
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "bipolar",
-      "label": "Bipolar"
+      "label": "Bipolar",
+      "aliases": ["双极"]
     },
     {
       "id": "bicmos",
@@ -1417,63 +1922,647 @@
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "nmos only",
-      "label": "NMOS Only"
+      "label": "NMOS Only",
+      "aliases": ["all-nmos"]
     },
     {
       "id": "pmos-only",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "pmos only",
-      "label": "PMOS Only"
+      "label": "PMOS Only",
+      "aliases": ["all-pmos"]
     },
     {
       "id": "rf",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "rf",
-      "label": "RF"
+      "label": "RF",
+      "aliases": ["radio frequency", "射频"]
     },
     {
       "id": "low-voltage",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "low voltage",
-      "label": "Low Voltage"
+      "label": "Low Voltage",
+      "aliases": ["低压"]
     },
     {
       "id": "high-voltage",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "high voltage",
-      "label": "High Voltage"
+      "label": "High Voltage",
+      "aliases": ["高压"]
     },
     {
       "id": "low-power",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "low power",
-      "label": "Low Power"
+      "label": "Low Power",
+      "aliases": ["ultra-low power", "低功耗"]
     },
     {
       "id": "chopper",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "chopper",
-      "label": "Chopper"
+      "label": "Chopper",
+      "aliases": ["chopper stabilized", "chopping", "斩波"]
     },
     {
       "id": "auto-zero",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "auto zero",
-      "label": "Auto-Zero"
+      "label": "Auto-Zero",
+      "aliases": ["auto-zeroing", "auto-zeroed", "自动调零"]
     },
     {
       "id": "frequency-compensation",
       "kind": "attribute",
       "group": "Design Attributes",
       "tag": "frequency compensation",
-      "label": "Frequency Compensation"
+      "label": "Frequency Compensation",
+      "aliases": ["compensation", "频率补偿"]
+    },
+    {
+      "id": "differential-amplifier",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "differential amplifier",
+      "label": "Differential Amplifier",
+      "aliases": [
+        "diff amp",
+        "differential amp",
+        "difference amplifier",
+        "差分放大器",
+        "差动放大器"
+      ]
+    },
+    {
+      "id": "limiting-amplifier",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "limiting amplifier",
+      "label": "Limiting Amplifier",
+      "aliases": ["limiting amplifiers", "limiter", "限幅放大器"]
+    },
+    {
+      "id": "output-stage",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "output stage",
+      "label": "Output Stage",
+      "aliases": ["output stages", "输出级"]
+    },
+    {
+      "id": "current-reference",
+      "kind": "function",
+      "group": "Bias & references",
+      "tag": "current reference",
+      "label": "Current Reference",
+      "aliases": [
+        "current references",
+        "reference current",
+        "iref",
+        "电流基准",
+        "基准电流源"
+      ]
+    },
+    {
+      "id": "loop-filter",
+      "kind": "function",
+      "group": "Filters",
+      "tag": "loop filter",
+      "label": "Loop Filter",
+      "aliases": ["loop filters", "pll loop filter", "环路滤波器"]
+    },
+    {
+      "id": "clock-generator",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "clock generator",
+      "label": "Clock Generator",
+      "aliases": [
+        "clock generation",
+        "non-overlapping clock",
+        "non-overlap clock generator",
+        "two-phase clock generator",
+        "时钟发生器",
+        "时钟产生电路"
+      ]
+    },
+    {
+      "id": "adder",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "adder",
+      "label": "Adder",
+      "aliases": ["adders", "full adder", "half adder", "加法器", "全加器"]
+    },
+    {
+      "id": "gate-driver",
+      "kind": "function",
+      "group": "Power",
+      "tag": "gate driver",
+      "label": "Gate Driver",
+      "aliases": ["gate drivers", "栅极驱动", "栅驱动"]
+    },
+    {
+      "id": "phase-shifter",
+      "kind": "function",
+      "group": "RF & communications",
+      "tag": "phase shifter",
+      "label": "Phase Shifter",
+      "aliases": ["phase shifters", "移相器"]
+    },
+    {
+      "id": "low-noise",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "low noise",
+      "label": "Low Noise",
+      "aliases": ["低噪声"]
+    },
+    {
+      "id": "current-mode",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "current mode",
+      "label": "Current Mode",
+      "aliases": ["电流模"]
+    },
+    {
+      "id": "passive",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "passive",
+      "label": "Passive",
+      "aliases": ["无源"]
+    },
+    {
+      "id": "common-emitter",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "common emitter",
+      "label": "Common Emitter",
+      "appliesTo": ["amplifier", "lna"],
+      "aliases": [
+        "common emitter amplifier",
+        "ce amplifier",
+        "共射",
+        "共发射极"
+      ]
+    },
+    {
+      "id": "common-base",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "common base",
+      "label": "Common Base",
+      "appliesTo": ["amplifier", "lna"],
+      "aliases": ["common base amplifier", "共基"]
+    },
+    {
+      "id": "common-collector",
+      "kind": "implementation",
+      "group": "Buffers",
+      "tag": "common collector",
+      "label": "Common Collector",
+      "appliesTo": ["buffer", "output-stage", "amplifier"],
+      "aliases": ["emitter follower", "共集", "射极跟随器"]
+    },
+    {
+      "id": "darlington",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "darlington",
+      "label": "Darlington",
+      "appliesTo": ["amplifier", "buffer", "output-stage", "current-mirror"],
+      "aliases": ["darlington pair", "达林顿"]
+    },
+    {
+      "id": "three-stage",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "three stage",
+      "label": "Three-Stage",
+      "appliesTo": ["operational-amplifier", "amplifier"],
+      "aliases": ["3-stage", "三级"]
+    },
+    {
+      "id": "rail-to-rail",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "rail-to-rail",
+      "label": "Rail-to-Rail",
+      "appliesTo": ["operational-amplifier", "ota", "buffer", "comparator"],
+      "aliases": ["rail-to-rail input", "rail-to-rail output", "rrio", "轨到轨"]
+    },
+    {
+      "id": "miller-compensation",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "miller compensation",
+      "label": "Miller Compensation",
+      "appliesTo": ["operational-amplifier", "ota", "ldo"],
+      "aliases": ["miller", "miller compensated", "米勒补偿"]
+    },
+    {
+      "id": "nested-miller",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "nested miller",
+      "label": "Nested Miller Compensation",
+      "appliesTo": ["operational-amplifier"],
+      "implies": "operational-amplifier",
+      "aliases": ["nmc", "嵌套米勒补偿"]
+    },
+    {
+      "id": "ahuja-compensation",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "ahuja compensation",
+      "label": "Ahuja Compensation",
+      "appliesTo": ["operational-amplifier", "ota"],
+      "implies": "operational-amplifier",
+      "aliases": ["ahuja", "ahuja-compensated", "阿胡贾补偿", "ahuja补偿"]
+    },
+    {
+      "id": "inductive-degeneration",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "inductive degeneration",
+      "label": "Inductive Degeneration",
+      "appliesTo": ["lna"],
+      "implies": "lna",
+      "aliases": [
+        "inductively degenerated",
+        "inductive source degeneration",
+        "电感源极退化"
+      ]
+    },
+    {
+      "id": "resistive-feedback",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "resistive feedback",
+      "label": "Resistive Feedback",
+      "appliesTo": ["lna", "transimpedance-amplifier", "amplifier"],
+      "aliases": ["shunt feedback", "电阻反馈"]
+    },
+    {
+      "id": "cross-coupled-pair",
+      "kind": "implementation",
+      "group": "Clock & timing",
+      "tag": "cross-coupled pair",
+      "label": "Cross-Coupled Pair",
+      "appliesTo": [
+        "vco",
+        "oscillator",
+        "latch",
+        "comparator",
+        "sense-amplifier",
+        "amplifier"
+      ],
+      "aliases": ["cross-coupled", "xcp", "交叉耦合"]
+    },
+    {
+      "id": "noise-cancelling",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "noise cancelling",
+      "label": "Noise Cancelling",
+      "appliesTo": ["lna"],
+      "implies": "lna",
+      "aliases": ["noise canceling", "噪声抵消"]
+    },
+    {
+      "id": "current-reuse",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "current reuse",
+      "label": "Current Reuse",
+      "appliesTo": ["lna", "amplifier", "ota"],
+      "aliases": ["current reusing", "电流复用"]
+    },
+    {
+      "id": "shunt-peaking",
+      "kind": "implementation",
+      "group": "Buffers",
+      "tag": "shunt peaking",
+      "label": "Shunt Peaking",
+      "appliesTo": [
+        "buffer",
+        "amplifier",
+        "limiting-amplifier",
+        "transimpedance-amplifier"
+      ],
+      "aliases": ["shunt peaked", "inductive peaking"]
+    },
+    {
+      "id": "constant-gm",
+      "kind": "implementation",
+      "group": "Bias & references",
+      "tag": "constant gm",
+      "label": "Constant-gm",
+      "appliesTo": ["current-reference", "bias", "operational-amplifier"],
+      "aliases": ["constant transconductance", "恒跨导"]
+    },
+    {
+      "id": "self-biased",
+      "kind": "implementation",
+      "group": "Bias & references",
+      "tag": "self-biased",
+      "label": "Self-Biased",
+      "appliesTo": [
+        "current-reference",
+        "bias",
+        "voltage-reference",
+        "current-source",
+        "operational-amplifier"
+      ],
+      "aliases": ["self bias", "self biasing", "自偏置"]
+    },
+    {
+      "id": "replica-bias",
+      "kind": "implementation",
+      "group": "Bias & references",
+      "tag": "replica bias",
+      "label": "Replica Bias",
+      "appliesTo": ["bias", "charge-pump", "delay-cell", "current-source"],
+      "aliases": ["replica biased"]
+    },
+    {
+      "id": "widlar",
+      "kind": "implementation",
+      "group": "Bias & references",
+      "tag": "widlar",
+      "label": "Widlar",
+      "appliesTo": ["current-source", "current-mirror"],
+      "aliases": ["widlar current source", "widlar mirror"]
+    },
+    {
+      "id": "banba",
+      "kind": "implementation",
+      "group": "Bias & references",
+      "tag": "banba",
+      "label": "Banba",
+      "appliesTo": ["voltage-reference"],
+      "implies": "voltage-reference",
+      "aliases": ["banba bandgap", "banba reference"]
+    },
+    {
+      "id": "biquad",
+      "kind": "implementation",
+      "group": "Filters",
+      "tag": "biquad",
+      "label": "Biquad",
+      "appliesTo": [
+        "filter",
+        "low-pass",
+        "high-pass",
+        "band-pass",
+        "notch",
+        "all-pass"
+      ],
+      "implies": "filter",
+      "aliases": ["biquadratic", "biquad filter", "tow-thomas", "双二阶"]
+    },
+    {
+      "id": "butterworth",
+      "kind": "implementation",
+      "group": "Filters",
+      "tag": "butterworth",
+      "label": "Butterworth",
+      "appliesTo": ["filter", "low-pass", "high-pass", "band-pass"],
+      "implies": "filter",
+      "aliases": ["butterworth filter", "maximally flat", "巴特沃斯"]
+    },
+    {
+      "id": "sallen-key",
+      "kind": "implementation",
+      "group": "Filters",
+      "tag": "sallen-key",
+      "label": "Sallen-Key",
+      "appliesTo": ["filter", "low-pass", "high-pass", "band-pass"],
+      "implies": "filter",
+      "aliases": ["sallen-key filter"]
+    },
+    {
+      "id": "lc-ladder",
+      "kind": "implementation",
+      "group": "Filters",
+      "tag": "lc ladder",
+      "label": "LC Ladder",
+      "appliesTo": [
+        "filter",
+        "low-pass",
+        "high-pass",
+        "band-pass",
+        "matching-network"
+      ],
+      "aliases": ["lc filter", "lc ladder filter"]
+    },
+    {
+      "id": "ffe",
+      "kind": "implementation",
+      "group": "Filters",
+      "tag": "ffe",
+      "label": "FFE",
+      "appliesTo": ["equalizer"],
+      "implies": "equalizer",
+      "aliases": ["feed-forward equalizer", "fir equalizer", "前馈均衡器"]
+    },
+    {
+      "id": "asynchronous-sar",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "asynchronous sar",
+      "label": "Asynchronous SAR",
+      "appliesTo": ["adc"],
+      "implies": "adc",
+      "aliases": ["async sar", "asynchronous sar adc", "异步sar"]
+    },
+    {
+      "id": "strongarm",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "strongarm",
+      "label": "StrongARM Latch",
+      "appliesTo": ["comparator", "sense-amplifier", "latch"]
+    },
+    {
+      "id": "double-tail",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "double tail",
+      "label": "Double-Tail",
+      "appliesTo": ["comparator"],
+      "implies": "comparator",
+      "aliases": ["double tail comparator", "双尾"]
+    },
+    {
+      "id": "crystal-oscillator",
+      "kind": "implementation",
+      "group": "Clock & timing",
+      "tag": "crystal oscillator",
+      "label": "Crystal Oscillator",
+      "appliesTo": ["oscillator"],
+      "implies": "oscillator",
+      "aliases": [
+        "crystal",
+        "xtal",
+        "xo",
+        "pierce oscillator",
+        "晶体振荡器",
+        "晶振"
+      ]
+    },
+    {
+      "id": "colpitts",
+      "kind": "implementation",
+      "group": "Clock & timing",
+      "tag": "colpitts",
+      "label": "Colpitts",
+      "appliesTo": ["oscillator", "vco"],
+      "implies": "oscillator",
+      "aliases": ["colpitts oscillator", "考毕兹"]
+    },
+    {
+      "id": "current-starved",
+      "kind": "implementation",
+      "group": "Clock & timing",
+      "tag": "current starved",
+      "label": "Current-Starved",
+      "appliesTo": ["vco", "oscillator", "delay-cell"],
+      "aliases": ["current starved inverter", "电流饥饿"]
+    },
+    {
+      "id": "wien-bridge",
+      "kind": "implementation",
+      "group": "Clock & timing",
+      "tag": "wien bridge",
+      "label": "Wien Bridge",
+      "appliesTo": ["oscillator"],
+      "implies": "oscillator",
+      "aliases": ["wien bridge oscillator", "文氏电桥"]
+    },
+    {
+      "id": "phase-shift-oscillator",
+      "kind": "implementation",
+      "group": "Clock & timing",
+      "tag": "phase shift oscillator",
+      "label": "Phase-Shift Oscillator",
+      "appliesTo": ["oscillator"],
+      "implies": "oscillator",
+      "aliases": ["rc phase shift oscillator"]
+    },
+    {
+      "id": "sr-latch",
+      "kind": "implementation",
+      "group": "Logic & memory",
+      "tag": "sr latch",
+      "label": "SR Latch",
+      "appliesTo": ["latch"],
+      "implies": "latch",
+      "aliases": ["set-reset latch", "rs latch", "sr锁存器"]
+    },
+    {
+      "id": "master-slave",
+      "kind": "implementation",
+      "group": "Logic & memory",
+      "tag": "master-slave",
+      "label": "Master-Slave",
+      "appliesTo": ["flip-flop"],
+      "implies": "flip-flop",
+      "aliases": ["master-slave flip-flop", "主从"]
+    },
+    {
+      "id": "dynamic-logic",
+      "kind": "implementation",
+      "group": "Logic & memory",
+      "tag": "dynamic logic",
+      "label": "Dynamic Logic",
+      "appliesTo": ["logic", "adder"],
+      "aliases": ["domino logic", "domino", "动态逻辑"]
+    },
+    {
+      "id": "pass-transistor",
+      "kind": "implementation",
+      "group": "Logic & memory",
+      "tag": "pass transistor",
+      "label": "Pass-Transistor Logic",
+      "appliesTo": ["logic", "multiplexer", "adder"],
+      "aliases": ["ptl", "传输管逻辑"]
+    },
+    {
+      "id": "dickson",
+      "kind": "implementation",
+      "group": "Power",
+      "tag": "dickson",
+      "label": "Dickson",
+      "appliesTo": ["voltage-multiplier"],
+      "implies": "voltage-multiplier",
+      "aliases": ["dickson charge pump", "dickson multiplier"]
+    },
+    {
+      "id": "capacitor-less",
+      "kind": "implementation",
+      "group": "Power",
+      "tag": "capacitor-less",
+      "label": "Capacitor-Less",
+      "appliesTo": ["ldo"],
+      "implies": "ldo",
+      "aliases": ["capless", "output-capacitorless", "无片外电容"]
+    },
+    {
+      "id": "pmos-pass",
+      "kind": "implementation",
+      "group": "Power",
+      "tag": "pmos pass",
+      "label": "PMOS Pass Device",
+      "appliesTo": ["ldo", "regulator"],
+      "implies": "ldo",
+      "aliases": ["pmos pass transistor", "pmos调整管"]
+    },
+    {
+      "id": "passive-mixer",
+      "kind": "implementation",
+      "group": "RF & communications",
+      "tag": "passive mixer",
+      "label": "Passive Mixer",
+      "appliesTo": ["mixer"],
+      "implies": "mixer",
+      "aliases": ["passive mixers", "无源混频器"]
+    },
+    {
+      "id": "gilbert-cell",
+      "kind": "implementation",
+      "group": "RF & communications",
+      "tag": "gilbert cell",
+      "label": "Gilbert Cell",
+      "appliesTo": ["mixer", "analog-multiplier", "variable-gain-amplifier"],
+      "aliases": ["gilbert mixer", "吉尔伯特单元"]
+    },
+    {
+      "id": "translinear",
+      "kind": "implementation",
+      "group": "Computing",
+      "tag": "translinear",
+      "label": "Translinear",
+      "appliesTo": [
+        "analog-multiplier",
+        "analog-divider",
+        "log-amplifier",
+        "absolute-value",
+        "current-mirror"
+      ],
+      "aliases": ["translinear loop", "跨导线性"]
     }
   ],
   "issueKinds": [
