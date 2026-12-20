@@ -1,29 +1,30 @@
-import taxonomy from "../../../config/gallery-taxonomy.json";
+// The Gallery's first-paint families, read off the generated view so the full
+// vocabulary stays out of the first chunk. Classification and query expansion
+// live in gallery-concepts.ts; the taxonomy data check keeps both grouping
+// every name and spelling alike.
+import taxonomy from "./gallery-taxonomy-view.json";
+
 export const galleryTagGroups = Object.entries(taxonomy.tagsByGroup);
-const TAG_ALIASES: Record<string, string> = {
-  op: "operational amplifier",
-  osc: "oscillator",
-  bgr: "bandgap",
-  dcdc: "dc-dc",
-  "d-latch": "d latch",
-  levelshifter: "level shifter",
-  sha: "sample and hold",
-  "switch capacitor": "switched capacitor",
-  cts: "charge transfer switch",
-  "v-i": "voltage to current",
-  vtc: "voltage to time",
-  tdc: "time to digital",
-  "gain-boost": "gain boosting",
-  "low-dropout": "ldo",
-  dropout: "ldo",
-  "linear regulator": "regulator",
-  "bootstrapped cts": "charge transfer switch",
-};
+const aliases: Record<string, string> = taxonomy.aliases;
+
+/** gallery-concepts.ts's match key: NFKC, lowercase, no spaces, `-` or `_`. */
+const keyOf = (text: string) =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s_-]+/gu, "");
+
+const GROUP_OF_KEY = new Map(
+  galleryTagGroups.flatMap(([group, tags]) =>
+    tags.map((tag) => [keyOf(tag), group] as const),
+  ),
+);
 
 export function galleryTagGroup(tag: string): string {
-  const key = TAG_ALIASES[tag.toLowerCase()] ?? tag.toLowerCase();
+  const key = keyOf(tag);
   return (
-    galleryTagGroups.find(([, values]) => values.includes(key))?.[0] ??
+    GROUP_OF_KEY.get(key) ??
+    GROUP_OF_KEY.get(keyOf(aliases[key] ?? "")) ??
     "Custom & legacy"
   );
 }

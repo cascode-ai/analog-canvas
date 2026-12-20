@@ -7,7 +7,9 @@ type Policy = {
 
 export const resourceFields: Record<string, Policy> = {
   gallery_entries: {
-    defaults: { open_circuit: null },
+    // A sender omits a column every row leaves at its default, so a reader
+    // learns classification_json (#2756) before any region writes it.
+    defaults: { open_circuit: null, classification_json: null },
     local: ["submitter_email", "submitter_provider"],
     authority: ["owner_user_id"],
     replicated: [
@@ -44,6 +46,7 @@ export const resourceFields: Record<string, Policy> = {
       "parent_entry_id",
       "testbench_text",
       "simulation_check_json",
+      "classification_json",
     ],
   },
   gallery_entry_versions: {

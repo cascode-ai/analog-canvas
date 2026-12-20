@@ -1,221 +1,1478 @@
 {
-  "version": 1,
-  "tagsByGroup": {
-    "Amplifiers": [
-      "amplifier",
-      "operational amplifier",
-      "ota",
-      "lna",
-      "power amplifier",
-      "transimpedance amplifier",
-      "instrumentation amplifier",
-      "variable gain amplifier",
-      "common source",
-      "common gate",
-      "common drain",
-      "differential pair",
-      "cascode",
-      "folded cascode",
-      "telescopic",
-      "two stage",
-      "gain boosting",
-      "class a",
-      "class ab",
-      "class b",
-      "class d",
-      "cmfb",
-      "source degeneration"
-    ],
-    "Buffers": ["buffer"],
-    "Bias & references": [
-      "current mirror",
-      "current source",
-      "voltage reference",
-      "bandgap",
-      "bias",
-      "startup",
-      "ptat",
-      "ctat",
-      "beta multiplier",
-      "wilson mirror",
-      "cascode mirror",
-      "regulated cascode"
-    ],
-    "Filters": [
-      "filter",
-      "low pass",
-      "high pass",
-      "band pass",
-      "notch",
-      "all pass",
-      "active rc",
-      "gm c",
-      "switched capacitor",
-      "integrator",
-      "differentiator",
-      "equalizer",
-      "ctle",
-      "dfe"
-    ],
-    "Conversion": [
-      "adc",
-      "dac",
-      "comparator",
-      "sar",
-      "pipeline",
-      "flash",
-      "sigma delta",
-      "ramp converter",
-      "r-2r",
-      "resistor string",
-      "current steering",
-      "charge redistribution",
-      "voltage to current",
-      "current to voltage",
-      "voltage to time",
-      "time to digital",
-      "time to voltage",
-      "time amplifier",
-      "dynamic comparator",
-      "static comparator",
-      "schmitt trigger"
-    ],
-    "Clock & timing": [
-      "oscillator",
-      "ring oscillator",
-      "lc oscillator",
-      "relaxation oscillator",
-      "vco",
-      "pll",
-      "dll",
-      "cdr",
-      "frequency divider",
-      "phase detector",
-      "phase frequency detector",
-      "charge pump",
-      "delay cell",
-      "clock buffer",
-      "pulse generator",
-      "clock multiplier",
-      "cml divider"
-    ],
-    "Logic & memory": [
-      "logic",
-      "inverter",
-      "nand",
-      "nor",
-      "and",
-      "or",
-      "xor",
-      "multiplexer",
-      "latch",
-      "flip flop",
-      "d latch",
-      "d flip flop",
-      "tspc",
-      "cml",
-      "level shifter",
-      "sense amplifier",
-      "sram",
-      "dram",
-      "memory cell"
-    ],
-    "Power": [
-      "regulator",
-      "ldo",
-      "dc-dc",
-      "buck",
-      "boost",
-      "buck boost",
-      "rectifier",
-      "voltage multiplier",
-      "load switch",
-      "power detector",
-      "protection"
-    ],
-    "RF & communications": [
-      "mixer",
-      "balun",
-      "matching network",
-      "frequency multiplier",
-      "detector",
-      "modulator",
-      "demodulator",
-      "rf switch",
-      "transmitter",
-      "receiver"
-    ],
-    "Sampling": [
-      "switch",
-      "transmission gate",
-      "sample and hold",
-      "track and hold",
-      "bootstrap",
-      "charge transfer switch",
-      "switched capacitor",
-      "peak detector"
-    ],
-    "Sensors": [
-      "sensor interface",
-      "image sensor",
-      "pixel",
-      "photodiode",
-      "tia",
-      "readout",
-      "temperature sensor",
-      "touch sensor"
-    ],
-    "Devices & models": [
-      "mos",
-      "bjt",
-      "diode",
-      "resistor network",
-      "capacitor network",
-      "inductor network",
-      "transformer",
-      "t coil",
-      "characterization",
-      "operating point",
-      "small signal model",
-      "equivalent circuit",
-      "testbench",
-      "passive network"
-    ],
-    "Computing": [
-      "analog multiplier",
-      "analog divider",
-      "summing amplifier",
-      "log amplifier",
-      "absolute value",
-      "computing in memory",
-      "winner take all"
-    ],
-    "Design Attributes": [
-      "single ended",
-      "fully differential",
-      "pseudo differential",
-      "multi circuit",
-      "feedback",
-      "feedforward",
-      "continuous time",
-      "discrete time",
-      "dynamic",
-      "static",
-      "cmos",
-      "bipolar",
-      "b icmos",
-      "nmos only",
-      "pmos only",
-      "rf",
-      "low voltage",
-      "high voltage",
-      "low power",
-      "bootstrapped",
-      "chopper",
-      "auto zero",
-      "frequency compensation"
-    ]
-  },
+  "version": 2,
+  "groups": [
+    "Amplifiers",
+    "Buffers",
+    "Bias & references",
+    "Filters",
+    "Conversion",
+    "Clock & timing",
+    "Logic & memory",
+    "Power",
+    "RF & communications",
+    "Sampling",
+    "Sensors",
+    "Devices & models",
+    "Computing",
+    "Design Attributes"
+  ],
+  "concepts": [
+    {
+      "id": "amplifier",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "amplifier",
+      "label": "General Amplifier"
+    },
+    {
+      "id": "operational-amplifier",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "operational amplifier",
+      "label": "Operational Amplifier",
+      "aliases": [
+        "op amp",
+        "opamp",
+        "op amps",
+        "opamps",
+        "op",
+        "opa",
+        "运放",
+        "运算放大器"
+      ]
+    },
+    {
+      "id": "ota",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "ota",
+      "label": "OTA"
+    },
+    {
+      "id": "lna",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "lna",
+      "label": "LNA"
+    },
+    {
+      "id": "power-amplifier",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "power amplifier",
+      "label": "Power Amplifier"
+    },
+    {
+      "id": "transimpedance-amplifier",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "transimpedance amplifier",
+      "label": "Transimpedance Amplifier",
+      "aliases": ["tia"]
+    },
+    {
+      "id": "instrumentation-amplifier",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "instrumentation amplifier",
+      "label": "Instrumentation Amplifier"
+    },
+    {
+      "id": "variable-gain-amplifier",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "variable gain amplifier",
+      "label": "Variable Gain Amplifier"
+    },
+    {
+      "id": "common-source",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "common source",
+      "label": "Common Source",
+      "appliesTo": ["amplifier"],
+      "implies": "amplifier"
+    },
+    {
+      "id": "common-gate",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "common gate",
+      "label": "Common Gate",
+      "appliesTo": ["amplifier", "lna"],
+      "implies": "amplifier"
+    },
+    {
+      "id": "common-drain",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "common drain",
+      "label": "Common Drain",
+      "appliesTo": ["amplifier", "buffer"],
+      "implies": "amplifier"
+    },
+    {
+      "id": "differential-pair",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "differential pair",
+      "label": "Differential Pair",
+      "appliesTo": ["amplifier", "operational-amplifier", "ota", "comparator"],
+      "implies": "amplifier"
+    },
+    {
+      "id": "cascode",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "cascode",
+      "label": "Cascode",
+      "appliesTo": ["amplifier", "operational-amplifier", "ota", "lna"],
+      "implies": "amplifier"
+    },
+    {
+      "id": "folded-cascode",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "folded cascode",
+      "label": "Folded Cascode",
+      "appliesTo": ["operational-amplifier", "ota"],
+      "implies": "operational-amplifier"
+    },
+    {
+      "id": "telescopic",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "telescopic",
+      "label": "Telescopic",
+      "appliesTo": ["operational-amplifier", "ota"],
+      "implies": "operational-amplifier"
+    },
+    {
+      "id": "two-stage",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "two stage",
+      "label": "Two Stage",
+      "appliesTo": ["operational-amplifier", "ota"],
+      "implies": "operational-amplifier"
+    },
+    {
+      "id": "gain-boosting",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "gain boosting",
+      "label": "Gain Boosting",
+      "appliesTo": ["operational-amplifier", "ota"],
+      "implies": "operational-amplifier",
+      "aliases": ["gain-boost"]
+    },
+    {
+      "id": "class-a",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "class a",
+      "label": "Class A",
+      "appliesTo": ["power-amplifier", "amplifier", "buffer"],
+      "implies": "amplifier"
+    },
+    {
+      "id": "class-ab",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "class ab",
+      "label": "Class AB",
+      "appliesTo": ["power-amplifier", "amplifier", "buffer"],
+      "implies": "amplifier"
+    },
+    {
+      "id": "class-b",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "class b",
+      "label": "Class B",
+      "appliesTo": ["power-amplifier", "amplifier", "buffer"],
+      "implies": "amplifier"
+    },
+    {
+      "id": "class-d",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "class d",
+      "label": "Class D",
+      "appliesTo": ["power-amplifier", "amplifier"],
+      "implies": "power-amplifier"
+    },
+    {
+      "id": "cmfb",
+      "kind": "function",
+      "group": "Amplifiers",
+      "tag": "cmfb",
+      "label": "CMFB"
+    },
+    {
+      "id": "source-degeneration",
+      "kind": "implementation",
+      "group": "Amplifiers",
+      "tag": "source degeneration",
+      "label": "Source Degeneration",
+      "appliesTo": ["amplifier", "lna", "current-mirror"],
+      "implies": "amplifier"
+    },
+    {
+      "id": "buffer",
+      "kind": "function",
+      "group": "Buffers",
+      "tag": "buffer",
+      "label": "Buffer"
+    },
+    {
+      "id": "current-mirror",
+      "kind": "function",
+      "group": "Bias & references",
+      "tag": "current mirror",
+      "label": "Current Mirror"
+    },
+    {
+      "id": "current-source",
+      "kind": "function",
+      "group": "Bias & references",
+      "tag": "current source",
+      "label": "Current Source"
+    },
+    {
+      "id": "voltage-reference",
+      "kind": "function",
+      "group": "Bias & references",
+      "tag": "voltage reference",
+      "label": "Voltage Reference"
+    },
+    {
+      "id": "bandgap",
+      "kind": "function",
+      "group": "Bias & references",
+      "tag": "bandgap",
+      "label": "Bandgap",
+      "aliases": ["bgr"]
+    },
+    {
+      "id": "bias",
+      "kind": "function",
+      "group": "Bias & references",
+      "tag": "bias",
+      "label": "Bias"
+    },
+    {
+      "id": "startup",
+      "kind": "function",
+      "group": "Bias & references",
+      "tag": "startup",
+      "label": "Startup"
+    },
+    {
+      "id": "ptat",
+      "kind": "implementation",
+      "group": "Bias & references",
+      "tag": "ptat",
+      "label": "PTAT",
+      "appliesTo": [
+        "bandgap",
+        "voltage-reference",
+        "current-source",
+        "temperature-sensor"
+      ]
+    },
+    {
+      "id": "ctat",
+      "kind": "implementation",
+      "group": "Bias & references",
+      "tag": "ctat",
+      "label": "CTAT",
+      "appliesTo": [
+        "bandgap",
+        "voltage-reference",
+        "current-source",
+        "temperature-sensor"
+      ]
+    },
+    {
+      "id": "beta-multiplier",
+      "kind": "implementation",
+      "group": "Bias & references",
+      "tag": "beta multiplier",
+      "label": "Beta Multiplier",
+      "appliesTo": ["current-source", "bias"],
+      "implies": "current-source"
+    },
+    {
+      "id": "wilson-mirror",
+      "kind": "implementation",
+      "group": "Bias & references",
+      "tag": "wilson mirror",
+      "label": "Wilson Mirror",
+      "appliesTo": ["current-mirror"],
+      "implies": "current-mirror"
+    },
+    {
+      "id": "cascode-mirror",
+      "kind": "implementation",
+      "group": "Bias & references",
+      "tag": "cascode mirror",
+      "label": "Cascode Mirror",
+      "appliesTo": ["current-mirror"],
+      "implies": "current-mirror"
+    },
+    {
+      "id": "regulated-cascode",
+      "kind": "implementation",
+      "group": "Bias & references",
+      "tag": "regulated cascode",
+      "label": "Regulated Cascode",
+      "appliesTo": ["current-mirror", "current-source", "amplifier"],
+      "implies": "current-mirror"
+    },
+    {
+      "id": "filter",
+      "kind": "function",
+      "group": "Filters",
+      "tag": "filter",
+      "label": "Filter"
+    },
+    {
+      "id": "low-pass",
+      "kind": "function",
+      "group": "Filters",
+      "tag": "low pass",
+      "label": "Low Pass"
+    },
+    {
+      "id": "high-pass",
+      "kind": "function",
+      "group": "Filters",
+      "tag": "high pass",
+      "label": "High Pass"
+    },
+    {
+      "id": "band-pass",
+      "kind": "function",
+      "group": "Filters",
+      "tag": "band pass",
+      "label": "Band Pass"
+    },
+    {
+      "id": "notch",
+      "kind": "function",
+      "group": "Filters",
+      "tag": "notch",
+      "label": "Notch"
+    },
+    {
+      "id": "all-pass",
+      "kind": "function",
+      "group": "Filters",
+      "tag": "all pass",
+      "label": "All Pass"
+    },
+    {
+      "id": "active-rc",
+      "kind": "implementation",
+      "group": "Filters",
+      "tag": "active rc",
+      "label": "Active RC",
+      "appliesTo": [
+        "filter",
+        "low-pass",
+        "high-pass",
+        "band-pass",
+        "notch",
+        "all-pass",
+        "integrator"
+      ],
+      "implies": "filter"
+    },
+    {
+      "id": "gm-c",
+      "kind": "implementation",
+      "group": "Filters",
+      "tag": "gm c",
+      "label": "gm-C",
+      "appliesTo": [
+        "filter",
+        "low-pass",
+        "high-pass",
+        "band-pass",
+        "notch",
+        "integrator"
+      ],
+      "implies": "filter"
+    },
+    {
+      "id": "switched-capacitor",
+      "kind": "implementation",
+      "group": "Filters",
+      "tag": "switched capacitor",
+      "label": "Switched Capacitor",
+      "appliesTo": [
+        "filter",
+        "low-pass",
+        "integrator",
+        "sample-and-hold",
+        "dc-dc",
+        "adc",
+        "dac"
+      ],
+      "aliases": ["switch capacitor"]
+    },
+    {
+      "id": "integrator",
+      "kind": "function",
+      "group": "Filters",
+      "tag": "integrator",
+      "label": "Integrator"
+    },
+    {
+      "id": "differentiator",
+      "kind": "function",
+      "group": "Filters",
+      "tag": "differentiator",
+      "label": "Differentiator"
+    },
+    {
+      "id": "equalizer",
+      "kind": "function",
+      "group": "Filters",
+      "tag": "equalizer",
+      "label": "Equalizer"
+    },
+    {
+      "id": "ctle",
+      "kind": "implementation",
+      "group": "Filters",
+      "tag": "ctle",
+      "label": "CTLE",
+      "appliesTo": ["equalizer"],
+      "implies": "equalizer"
+    },
+    {
+      "id": "dfe",
+      "kind": "implementation",
+      "group": "Filters",
+      "tag": "dfe",
+      "label": "DFE",
+      "appliesTo": ["equalizer"],
+      "implies": "equalizer"
+    },
+    {
+      "id": "adc",
+      "kind": "function",
+      "group": "Conversion",
+      "tag": "adc",
+      "label": "ADC"
+    },
+    {
+      "id": "dac",
+      "kind": "function",
+      "group": "Conversion",
+      "tag": "dac",
+      "label": "DAC"
+    },
+    {
+      "id": "comparator",
+      "kind": "function",
+      "group": "Conversion",
+      "tag": "comparator",
+      "label": "Comparator"
+    },
+    {
+      "id": "sar",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "sar",
+      "label": "SAR",
+      "appliesTo": ["adc"],
+      "implies": "adc"
+    },
+    {
+      "id": "pipeline",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "pipeline",
+      "label": "Pipeline",
+      "appliesTo": ["adc"],
+      "implies": "adc"
+    },
+    {
+      "id": "flash",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "flash",
+      "label": "Flash",
+      "appliesTo": ["adc"],
+      "implies": "adc"
+    },
+    {
+      "id": "sigma-delta",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "sigma delta",
+      "label": "Sigma Delta",
+      "appliesTo": ["adc", "dac"],
+      "implies": "adc"
+    },
+    {
+      "id": "ramp-converter",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "ramp converter",
+      "label": "Ramp Converter",
+      "appliesTo": ["adc"],
+      "implies": "adc"
+    },
+    {
+      "id": "r-2r",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "r-2r",
+      "label": "R-2R",
+      "appliesTo": ["dac"],
+      "implies": "dac"
+    },
+    {
+      "id": "resistor-string",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "resistor string",
+      "label": "Resistor String",
+      "appliesTo": ["dac"],
+      "implies": "dac"
+    },
+    {
+      "id": "current-steering",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "current steering",
+      "label": "Current Steering",
+      "appliesTo": ["dac", "charge-pump"],
+      "implies": "dac"
+    },
+    {
+      "id": "charge-redistribution",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "charge redistribution",
+      "label": "Charge Redistribution",
+      "appliesTo": ["dac", "adc"]
+    },
+    {
+      "id": "voltage-to-current",
+      "kind": "function",
+      "group": "Conversion",
+      "tag": "voltage to current",
+      "label": "Voltage to Current",
+      "aliases": ["v-i"]
+    },
+    {
+      "id": "current-to-voltage",
+      "kind": "function",
+      "group": "Conversion",
+      "tag": "current to voltage",
+      "label": "Current to Voltage"
+    },
+    {
+      "id": "voltage-to-time",
+      "kind": "function",
+      "group": "Conversion",
+      "tag": "voltage to time",
+      "label": "Voltage to Time",
+      "aliases": ["vtc"]
+    },
+    {
+      "id": "time-to-digital",
+      "kind": "function",
+      "group": "Conversion",
+      "tag": "time to digital",
+      "label": "Time to Digital",
+      "aliases": ["tdc"]
+    },
+    {
+      "id": "time-to-voltage",
+      "kind": "function",
+      "group": "Conversion",
+      "tag": "time to voltage",
+      "label": "Time to Voltage"
+    },
+    {
+      "id": "time-amplifier",
+      "kind": "function",
+      "group": "Conversion",
+      "tag": "time amplifier",
+      "label": "Time Amplifier"
+    },
+    {
+      "id": "dynamic-comparator",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "dynamic comparator",
+      "label": "Dynamic Comparator",
+      "appliesTo": ["comparator"],
+      "implies": "comparator"
+    },
+    {
+      "id": "static-comparator",
+      "kind": "implementation",
+      "group": "Conversion",
+      "tag": "static comparator",
+      "label": "Static Comparator",
+      "appliesTo": ["comparator"],
+      "implies": "comparator"
+    },
+    {
+      "id": "schmitt-trigger",
+      "kind": "function",
+      "group": "Conversion",
+      "tag": "schmitt trigger",
+      "label": "Schmitt Trigger"
+    },
+    {
+      "id": "oscillator",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "oscillator",
+      "label": "Oscillator",
+      "aliases": ["osc"]
+    },
+    {
+      "id": "ring-oscillator",
+      "kind": "implementation",
+      "group": "Clock & timing",
+      "tag": "ring oscillator",
+      "label": "Ring Oscillator",
+      "appliesTo": ["oscillator", "vco"],
+      "implies": "oscillator"
+    },
+    {
+      "id": "lc-oscillator",
+      "kind": "implementation",
+      "group": "Clock & timing",
+      "tag": "lc oscillator",
+      "label": "LC Oscillator",
+      "appliesTo": ["oscillator", "vco"],
+      "implies": "oscillator"
+    },
+    {
+      "id": "relaxation-oscillator",
+      "kind": "implementation",
+      "group": "Clock & timing",
+      "tag": "relaxation oscillator",
+      "label": "Relaxation Oscillator",
+      "appliesTo": ["oscillator", "vco"],
+      "implies": "oscillator"
+    },
+    {
+      "id": "vco",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "vco",
+      "label": "VCO"
+    },
+    {
+      "id": "pll",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "pll",
+      "label": "PLL"
+    },
+    {
+      "id": "dll",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "dll",
+      "label": "DLL"
+    },
+    {
+      "id": "cdr",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "cdr",
+      "label": "CDR"
+    },
+    {
+      "id": "frequency-divider",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "frequency divider",
+      "label": "Frequency Divider"
+    },
+    {
+      "id": "phase-detector",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "phase detector",
+      "label": "Phase Detector"
+    },
+    {
+      "id": "phase-frequency-detector",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "phase frequency detector",
+      "label": "Phase Frequency Detector"
+    },
+    {
+      "id": "charge-pump",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "charge pump",
+      "label": "Charge Pump"
+    },
+    {
+      "id": "delay-cell",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "delay cell",
+      "label": "Delay Cell"
+    },
+    {
+      "id": "clock-buffer",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "clock buffer",
+      "label": "Clock Buffer"
+    },
+    {
+      "id": "pulse-generator",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "pulse generator",
+      "label": "Pulse Generator"
+    },
+    {
+      "id": "clock-multiplier",
+      "kind": "function",
+      "group": "Clock & timing",
+      "tag": "clock multiplier",
+      "label": "Clock Multiplier"
+    },
+    {
+      "id": "cml-divider",
+      "kind": "implementation",
+      "group": "Clock & timing",
+      "tag": "cml divider",
+      "label": "CML Divider",
+      "appliesTo": ["frequency-divider"],
+      "implies": "frequency-divider"
+    },
+    {
+      "id": "logic",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "logic",
+      "label": "Logic"
+    },
+    {
+      "id": "inverter",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "inverter",
+      "label": "Inverter"
+    },
+    {
+      "id": "nand",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "nand",
+      "label": "NAND"
+    },
+    {
+      "id": "nor",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "nor",
+      "label": "NOR"
+    },
+    {
+      "id": "and",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "and",
+      "label": "AND"
+    },
+    {
+      "id": "or",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "or",
+      "label": "OR"
+    },
+    {
+      "id": "xor",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "xor",
+      "label": "XOR"
+    },
+    {
+      "id": "multiplexer",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "multiplexer",
+      "label": "Multiplexer"
+    },
+    {
+      "id": "latch",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "latch",
+      "label": "Latch"
+    },
+    {
+      "id": "flip-flop",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "flip flop",
+      "label": "Flip Flop"
+    },
+    {
+      "id": "d-latch",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "d latch",
+      "label": "D Latch",
+      "aliases": ["d-latch"]
+    },
+    {
+      "id": "d-flip-flop",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "d flip flop",
+      "label": "D Flip Flop"
+    },
+    {
+      "id": "tspc",
+      "kind": "implementation",
+      "group": "Logic & memory",
+      "tag": "tspc",
+      "label": "TSPC",
+      "appliesTo": ["d-flip-flop", "flip-flop", "frequency-divider"]
+    },
+    {
+      "id": "cml",
+      "kind": "implementation",
+      "group": "Logic & memory",
+      "tag": "cml",
+      "label": "CML",
+      "appliesTo": [
+        "latch",
+        "flip-flop",
+        "frequency-divider",
+        "buffer",
+        "logic"
+      ]
+    },
+    {
+      "id": "level-shifter",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "level shifter",
+      "label": "Level Shifter",
+      "aliases": ["levelshifter"]
+    },
+    {
+      "id": "sense-amplifier",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "sense amplifier",
+      "label": "Sense Amplifier"
+    },
+    {
+      "id": "sram",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "sram",
+      "label": "SRAM"
+    },
+    {
+      "id": "dram",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "dram",
+      "label": "DRAM"
+    },
+    {
+      "id": "memory-cell",
+      "kind": "function",
+      "group": "Logic & memory",
+      "tag": "memory cell",
+      "label": "Memory Cell"
+    },
+    {
+      "id": "regulator",
+      "kind": "function",
+      "group": "Power",
+      "tag": "regulator",
+      "label": "Regulator",
+      "aliases": ["linear regulator"]
+    },
+    {
+      "id": "ldo",
+      "kind": "function",
+      "group": "Power",
+      "tag": "ldo",
+      "label": "LDO",
+      "aliases": ["low-dropout", "dropout"]
+    },
+    {
+      "id": "dc-dc",
+      "kind": "function",
+      "group": "Power",
+      "tag": "dc-dc",
+      "label": "DC–DC",
+      "aliases": ["dcdc"]
+    },
+    {
+      "id": "buck",
+      "kind": "implementation",
+      "group": "Power",
+      "tag": "buck",
+      "label": "Buck",
+      "appliesTo": ["dc-dc"],
+      "implies": "dc-dc"
+    },
+    {
+      "id": "boost",
+      "kind": "implementation",
+      "group": "Power",
+      "tag": "boost",
+      "label": "Boost",
+      "appliesTo": ["dc-dc"],
+      "implies": "dc-dc"
+    },
+    {
+      "id": "buck-boost",
+      "kind": "implementation",
+      "group": "Power",
+      "tag": "buck boost",
+      "label": "Buck Boost",
+      "appliesTo": ["dc-dc"],
+      "implies": "dc-dc"
+    },
+    {
+      "id": "rectifier",
+      "kind": "function",
+      "group": "Power",
+      "tag": "rectifier",
+      "label": "Rectifier"
+    },
+    {
+      "id": "voltage-multiplier",
+      "kind": "function",
+      "group": "Power",
+      "tag": "voltage multiplier",
+      "label": "Voltage Multiplier"
+    },
+    {
+      "id": "load-switch",
+      "kind": "function",
+      "group": "Power",
+      "tag": "load switch",
+      "label": "Load Switch"
+    },
+    {
+      "id": "power-detector",
+      "kind": "function",
+      "group": "Power",
+      "tag": "power detector",
+      "label": "Power Detector"
+    },
+    {
+      "id": "protection",
+      "kind": "function",
+      "group": "Power",
+      "tag": "protection",
+      "label": "Protection"
+    },
+    {
+      "id": "mixer",
+      "kind": "function",
+      "group": "RF & communications",
+      "tag": "mixer",
+      "label": "Mixer"
+    },
+    {
+      "id": "balun",
+      "kind": "function",
+      "group": "RF & communications",
+      "tag": "balun",
+      "label": "Balun"
+    },
+    {
+      "id": "matching-network",
+      "kind": "function",
+      "group": "RF & communications",
+      "tag": "matching network",
+      "label": "Matching Network"
+    },
+    {
+      "id": "frequency-multiplier",
+      "kind": "function",
+      "group": "RF & communications",
+      "tag": "frequency multiplier",
+      "label": "Frequency Multiplier"
+    },
+    {
+      "id": "detector",
+      "kind": "function",
+      "group": "RF & communications",
+      "tag": "detector",
+      "label": "Detector"
+    },
+    {
+      "id": "modulator",
+      "kind": "function",
+      "group": "RF & communications",
+      "tag": "modulator",
+      "label": "Modulator"
+    },
+    {
+      "id": "demodulator",
+      "kind": "function",
+      "group": "RF & communications",
+      "tag": "demodulator",
+      "label": "Demodulator"
+    },
+    {
+      "id": "rf-switch",
+      "kind": "function",
+      "group": "RF & communications",
+      "tag": "rf switch",
+      "label": "RF Switch"
+    },
+    {
+      "id": "transmitter",
+      "kind": "function",
+      "group": "RF & communications",
+      "tag": "transmitter",
+      "label": "Transmitter"
+    },
+    {
+      "id": "receiver",
+      "kind": "function",
+      "group": "RF & communications",
+      "tag": "receiver",
+      "label": "Receiver"
+    },
+    {
+      "id": "switch",
+      "kind": "function",
+      "group": "Sampling",
+      "tag": "switch",
+      "label": "Switch"
+    },
+    {
+      "id": "transmission-gate",
+      "kind": "implementation",
+      "group": "Sampling",
+      "tag": "transmission gate",
+      "label": "Transmission Gate",
+      "appliesTo": ["switch"],
+      "implies": "switch"
+    },
+    {
+      "id": "sample-and-hold",
+      "kind": "function",
+      "group": "Sampling",
+      "tag": "sample and hold",
+      "label": "Sample and Hold",
+      "aliases": ["sha"]
+    },
+    {
+      "id": "track-and-hold",
+      "kind": "function",
+      "group": "Sampling",
+      "tag": "track and hold",
+      "label": "Track and Hold"
+    },
+    {
+      "id": "bootstrap",
+      "kind": "implementation",
+      "group": "Sampling",
+      "tag": "bootstrap",
+      "label": "Bootstrap",
+      "appliesTo": ["switch", "sample-and-hold", "track-and-hold"],
+      "implies": "switch"
+    },
+    {
+      "id": "charge-transfer-switch",
+      "kind": "function",
+      "group": "Sampling",
+      "tag": "charge transfer switch",
+      "label": "Charge Transfer Switch",
+      "aliases": ["cts", "bootstrapped cts"]
+    },
+    {
+      "id": "peak-detector",
+      "kind": "function",
+      "group": "Sampling",
+      "tag": "peak detector",
+      "label": "Peak Detector"
+    },
+    {
+      "id": "sensor-interface",
+      "kind": "function",
+      "group": "Sensors",
+      "tag": "sensor interface",
+      "label": "Sensor Interface"
+    },
+    {
+      "id": "image-sensor",
+      "kind": "function",
+      "group": "Sensors",
+      "tag": "image sensor",
+      "label": "Image Sensor"
+    },
+    {
+      "id": "pixel",
+      "kind": "function",
+      "group": "Sensors",
+      "tag": "pixel",
+      "label": "Pixel"
+    },
+    {
+      "id": "photodiode",
+      "kind": "function",
+      "group": "Sensors",
+      "tag": "photodiode",
+      "label": "Photodiode"
+    },
+    {
+      "id": "readout",
+      "kind": "function",
+      "group": "Sensors",
+      "tag": "readout",
+      "label": "Readout"
+    },
+    {
+      "id": "temperature-sensor",
+      "kind": "function",
+      "group": "Sensors",
+      "tag": "temperature sensor",
+      "label": "Temperature Sensor"
+    },
+    {
+      "id": "touch-sensor",
+      "kind": "function",
+      "group": "Sensors",
+      "tag": "touch sensor",
+      "label": "Touch Sensor"
+    },
+    {
+      "id": "mos",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "mos",
+      "label": "MOS"
+    },
+    {
+      "id": "bjt",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "bjt",
+      "label": "BJT"
+    },
+    {
+      "id": "diode",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "diode",
+      "label": "Diode"
+    },
+    {
+      "id": "resistor-network",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "resistor network",
+      "label": "Resistor Network"
+    },
+    {
+      "id": "capacitor-network",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "capacitor network",
+      "label": "Capacitor Network"
+    },
+    {
+      "id": "inductor-network",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "inductor network",
+      "label": "Inductor Network"
+    },
+    {
+      "id": "transformer",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "transformer",
+      "label": "Transformer"
+    },
+    {
+      "id": "t-coil",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "t coil",
+      "label": "T-Coil"
+    },
+    {
+      "id": "characterization",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "characterization",
+      "label": "Characterization"
+    },
+    {
+      "id": "operating-point",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "operating point",
+      "label": "Operating Point"
+    },
+    {
+      "id": "small-signal-model",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "small signal model",
+      "label": "Small Signal Model"
+    },
+    {
+      "id": "equivalent-circuit",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "equivalent circuit",
+      "label": "Equivalent Circuit"
+    },
+    {
+      "id": "testbench",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "testbench",
+      "label": "Testbench"
+    },
+    {
+      "id": "passive-network",
+      "kind": "function",
+      "group": "Devices & models",
+      "tag": "passive network",
+      "label": "Passive Network"
+    },
+    {
+      "id": "analog-multiplier",
+      "kind": "function",
+      "group": "Computing",
+      "tag": "analog multiplier",
+      "label": "Analog Multiplier"
+    },
+    {
+      "id": "analog-divider",
+      "kind": "function",
+      "group": "Computing",
+      "tag": "analog divider",
+      "label": "Analog Divider"
+    },
+    {
+      "id": "summing-amplifier",
+      "kind": "function",
+      "group": "Computing",
+      "tag": "summing amplifier",
+      "label": "Summing Amplifier"
+    },
+    {
+      "id": "log-amplifier",
+      "kind": "function",
+      "group": "Computing",
+      "tag": "log amplifier",
+      "label": "Log Amplifier"
+    },
+    {
+      "id": "absolute-value",
+      "kind": "function",
+      "group": "Computing",
+      "tag": "absolute value",
+      "label": "Absolute Value"
+    },
+    {
+      "id": "computing-in-memory",
+      "kind": "function",
+      "group": "Computing",
+      "tag": "computing in memory",
+      "label": "Computing in Memory"
+    },
+    {
+      "id": "winner-take-all",
+      "kind": "function",
+      "group": "Computing",
+      "tag": "winner take all",
+      "label": "Winner Take All"
+    },
+    {
+      "id": "single-ended",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "single ended",
+      "label": "Single Ended"
+    },
+    {
+      "id": "fully-differential",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "fully differential",
+      "label": "Fully Differential"
+    },
+    {
+      "id": "pseudo-differential",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "pseudo differential",
+      "label": "Pseudo Differential"
+    },
+    {
+      "id": "multi-circuit",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "multi circuit",
+      "label": "Multi Circuit"
+    },
+    {
+      "id": "feedback",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "feedback",
+      "label": "Feedback"
+    },
+    {
+      "id": "feedforward",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "feedforward",
+      "label": "Feedforward"
+    },
+    {
+      "id": "continuous-time",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "continuous time",
+      "label": "Continuous Time"
+    },
+    {
+      "id": "discrete-time",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "discrete time",
+      "label": "Discrete Time"
+    },
+    {
+      "id": "dynamic",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "dynamic",
+      "label": "Dynamic"
+    },
+    {
+      "id": "static",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "static",
+      "label": "Static"
+    },
+    {
+      "id": "cmos",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "cmos",
+      "label": "CMOS"
+    },
+    {
+      "id": "bipolar",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "bipolar",
+      "label": "Bipolar"
+    },
+    {
+      "id": "bicmos",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "bicmos",
+      "label": "BiCMOS",
+      "aliases": ["b icmos"]
+    },
+    {
+      "id": "nmos-only",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "nmos only",
+      "label": "NMOS Only"
+    },
+    {
+      "id": "pmos-only",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "pmos only",
+      "label": "PMOS Only"
+    },
+    {
+      "id": "rf",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "rf",
+      "label": "RF"
+    },
+    {
+      "id": "low-voltage",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "low voltage",
+      "label": "Low Voltage"
+    },
+    {
+      "id": "high-voltage",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "high voltage",
+      "label": "High Voltage"
+    },
+    {
+      "id": "low-power",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "low power",
+      "label": "Low Power"
+    },
+    {
+      "id": "bootstrapped",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "bootstrapped",
+      "label": "Bootstrapped"
+    },
+    {
+      "id": "chopper",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "chopper",
+      "label": "Chopper"
+    },
+    {
+      "id": "auto-zero",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "auto zero",
+      "label": "Auto-Zero"
+    },
+    {
+      "id": "frequency-compensation",
+      "kind": "attribute",
+      "group": "Design Attributes",
+      "tag": "frequency compensation",
+      "label": "Frequency Compensation"
+    }
+  ],
   "issueKinds": [
     "global-vdd",
     "undefined-component",
@@ -241,9 +1498,23 @@
     "other": "Other"
   },
   "componentRanges": [
-    { "key": "0-10", "max": 10 },
-    { "key": "11-20", "min": 11, "max": 20 },
-    { "key": "21-30", "min": 21, "max": 30 },
-    { "key": "31-", "min": 31 }
+    {
+      "key": "0-10",
+      "max": 10
+    },
+    {
+      "key": "11-20",
+      "min": 11,
+      "max": 20
+    },
+    {
+      "key": "21-30",
+      "min": 21,
+      "max": 30
+    },
+    {
+      "key": "31-",
+      "min": 31
+    }
   ]
 }

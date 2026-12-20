@@ -1,0 +1,306 @@
+// Concept filters, counts and each entry's effective classification (#2756):
+// every spelling of a concept filters and counts as one, from the store's
+// local index, and Statistics read the same classification.
+
+import { strFromU8, unzipSync } from "fflate";
+import { expect, it } from "vitest";
+import { GalleryDO } from "./index";
+import {
+  refreshGalleryCardsForStores,
+  refreshGalleryStatistics,
+} from "./gallery-maintenance";
+import {
+  type Harness,
+  ORIGIN,
+  adminOf,
+  cookieHeaders,
+  environment,
+  extractableProjectText,
+  route,
+  submissionRequest,
+} from "./gallery.test-support";
+
+const FIXTURES = [
+  ["Op amp A", ["op amp", "folded cascode"]],
+  ["Op amp B", ["op-amp", "two stage", "low-power"]],
+  ["Op amp C", ["OpAmp"]],
+  ["OTA D", ["OTA", "folded cascode", "low-power"]],
+  ["SAR E", ["sar"]],
+  ["Custom F", ["my bench"]],
+] as const;
+
+type Row = {
+  id: string;
+  name: string;
+  classification: Record<string, unknown>;
+};
+
+async function wall() {
+  const env = environment();
+  const cookie = await adminOf(env);
+  const ids: Record<string, string> = {};
+  for (const [name, tags] of FIXTURES) {
+    const response = await route(
+      env,
+      submissionRequest(
+        { name, tags, projectText: extractableProjectText(name) },
+        { cookie },
+      ),
+    );
+    expect(response.status).toBe(201);
+    ids[name] = ((await response.json()) as { id: string }).id;
+  }
+  return { env, cookie, ids };
+}
+
+async function list(env: Harness, query = "") {
+  const response = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery?tier=all&limit=50&${query}`),
+  );
+  expect(response.status).toBe(200);
+  return (await response.json()) as { entries: Row[]; total?: number };
+}
+const names = async (env: Harness, query: string) =>
+  (await list(env, query)).entries.map((entry) => entry.name).sort();
+
+async function counts(env: Harness, query = "") {
+  const response = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/tags?${query}`),
+  );
+  expect(response.status).toBe(200);
+  return (await response.json()) as Record<
+    "functions" | "implementations" | "attributes",
+    { id: string; count: number }[]
+  >;
+}
+
+it("filters and counts every spelling of one concept as that concept", async () => {
+  const { env } = await wall();
+  expect(await counts(env)).toMatchObject({
+    functions: [
+      { id: "operational-amplifier", count: 3 },
+      // `sar` implies an ADC when no tag names a function.
+      { id: "adc", count: 1 },
+      { id: "ota", count: 1 },
+    ],
+    implementations: [
+      { id: "folded-cascode", count: 2 },
+      { id: "sar", count: 1 },
+      { id: "two-stage", count: 1 },
+    ],
+    attributes: [{ id: "low-power", count: 2 }],
+  });
+  expect(await names(env, "functions=operational-amplifier")).toEqual([
+    "Op amp A",
+    "Op amp B",
+    "Op amp C",
+  ]);
+  // Any of a kind, and every kind.
+  expect(await names(env, "functions=operational-amplifier,ota")).toHaveLength(
+    4,
+  );
+  expect(
+    await names(
+      env,
+      "functions=operational-amplifier,ota&implementations=folded-cascode&attributes=low-power",
+    ),
+  ).toEqual(["OTA D"]);
+  // An id the taxonomy does not hold narrows to nothing.
+  expect((await list(env, "functions=retired-concept")).entries).toEqual([]);
+  // A custom tag still filters by its exact text.
+  expect(await names(env, "tags=my%20bench")).toEqual(["Custom F"]);
+});
+
+it("leaves each facet's own selection out of its counts", async () => {
+  const { env } = await wall();
+  const all = await counts(env);
+  const byFunction = await counts(env, "functions=operational-amplifier");
+  expect(byFunction.functions).toEqual(all.functions);
+  expect(byFunction.implementations).toEqual([
+    { id: "folded-cascode", count: 1 },
+    { id: "two-stage", count: 1 },
+  ]);
+  expect(byFunction.attributes).toEqual([{ id: "low-power", count: 1 }]);
+  const byImplementation = await counts(env, "implementations=folded-cascode");
+  expect(byImplementation.implementations).toEqual(all.implementations);
+  expect(byImplementation.functions).toEqual([
+    { id: "operational-amplifier", count: 1 },
+    { id: "ota", count: 1 },
+  ]);
+  expect(
+    (await counts(env, "attributes=low-power&tags=my%20bench")).attributes,
+  ).toEqual([]);
+});
+
+it("answers a selection of any size with the same bounded request", async () => {
+  const { env } = await wall();
+  const many = [
+    "operational-amplifier",
+    ...Array.from({ length: 199 }, (_, index) => `concept-${index}`),
+  ].join(",");
+  env.galleryQueries.length = 0;
+  expect(await names(env, "functions=operational-amplifier")).toHaveLength(3);
+  const one = env.galleryQueries.filter((text) =>
+    text.includes("gallery_classification_concepts"),
+  );
+  env.galleryQueries.length = 0;
+  expect(await names(env, `functions=${many}`)).toHaveLength(3);
+  expect(
+    env.galleryQueries.filter((text) =>
+      text.includes("gallery_classification_concepts"),
+    ),
+  ).toEqual(one);
+});
+
+it("carries the effective classification with provenance in rows, details and downloads", async () => {
+  const { env, ids } = await wall();
+  const opAmp = {
+    group: "Amplifiers",
+    function: "operational-amplifier",
+    implementations: ["folded-cascode"],
+    attributes: [],
+    provenance: "tags",
+  };
+  const rows = (await list(env)).entries;
+  expect(rows.find((row) => row.name === "Op amp A")?.classification).toEqual(
+    opAmp,
+  );
+  expect(rows.find((row) => row.name === "Custom F")?.classification).toEqual({
+    group: null,
+    function: null,
+    implementations: [],
+    attributes: [],
+    provenance: "tags",
+  });
+  const details = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/${ids["Op amp A"]}?summary=1`),
+  );
+  const { entry } = (await details.json()) as {
+    entry: { classification: unknown; revisionId: string };
+  };
+  expect(entry.classification).toEqual(opAmp);
+  const download = await route(
+    env,
+    new Request(
+      `${ORIGIN}/api/gallery/${ids["Op amp A"]}?artifact=zip&revisionId=${entry.revisionId}`,
+    ),
+  );
+  expect(download.status).toBe(200);
+  const files = unzipSync(new Uint8Array(await download.arrayBuffer()));
+  expect(JSON.parse(strFromU8(files["manifest.json"]!)).classification).toEqual(
+    opAmp,
+  );
+});
+
+it("fills a gap from a replicated platform classification once the pass reads it", async () => {
+  const { env, ids } = await wall();
+  // As the owning region's curation writes it (#2756 stage 2).
+  const recorded = {
+    function: "adc",
+    implementations: ["sar", "flash"],
+    source: "agent",
+    reviewed: false,
+    by: "agent:model@1",
+    at: "2026-12-20T00:00:00.000Z",
+    taxonomyVersion: 2,
+    receipt: "receipt-1",
+  };
+  for (const name of ["Custom F", "Op amp C"])
+    env.gallerySql.exec(
+      "UPDATE gallery_entries SET classification_json=? WHERE id=?",
+      JSON.stringify(recorded),
+      ids[name],
+    );
+  await refreshGalleryCardsForStores(env);
+  expect(await names(env, "functions=adc")).toEqual(["Custom F", "SAR E"]);
+  const rows = (await list(env)).entries;
+  expect(rows.find((row) => row.name === "Custom F")?.classification).toEqual({
+    group: "Conversion",
+    function: "adc",
+    implementations: ["sar", "flash"],
+    attributes: [],
+    provenance: "platform",
+  });
+  // The author's tags come first.
+  expect(
+    rows.find((row) => row.name === "Op amp C")?.classification,
+  ).toMatchObject({ function: "operational-amplifier", provenance: "tags" });
+  env.gallerySql.exec(
+    "UPDATE gallery_entries SET classification_json=? WHERE id=?",
+    JSON.stringify({ ...recorded, reviewed: true, source: "curator" }),
+    ids["Op amp C"],
+  );
+  await refreshGalleryCardsForStores(env);
+  expect(await names(env, "functions=adc")).toEqual([
+    "Custom F",
+    "Op amp C",
+    "SAR E",
+  ]);
+  expect((await names(env, "functions=operational-amplifier")).sort()).toEqual([
+    "Op amp A",
+    "Op amp B",
+  ]);
+});
+
+it("derives Statistics types from the same classification as the sidebar", async () => {
+  const { env, cookie } = await wall();
+  await refreshGalleryStatistics(env, 100);
+  const response = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/stats`, {
+      headers: cookieHeaders(cookie),
+    }),
+  );
+  const { summary } = (await response.json()) as {
+    summary: { types: { type: string | null; circuits: number }[] };
+  };
+  const sidebar = new Map<string | null, number>();
+  for (const row of (await list(env)).entries) {
+    const group = row.classification.group as string | null;
+    sidebar.set(group, (sidebar.get(group) ?? 0) + 1);
+  }
+  expect(
+    Object.fromEntries(summary.types.map((each) => [each.type, each.circuits])),
+  ).toEqual(Object.fromEntries(sidebar));
+  expect(Object.fromEntries(sidebar)).toEqual({
+    Amplifiers: 4,
+    Conversion: 1,
+    null: 1,
+  });
+});
+
+it("reclassifies every entry after a taxonomy change without writing to the entries", async () => {
+  const { env, ids } = await wall();
+  const changes = async () =>
+    (
+      (await (
+        await route(
+          env,
+          new Request(`${ORIGIN}/api/gallery/maintenance/changes`),
+        )
+      ).json()) as { latest: number }
+    ).latest;
+  const latest = await changes();
+  // As the previous taxonomy left this store: an older version, and an
+  // op amp it counted as an OTA.
+  const sql = env.gallerySql;
+  sql.exec("UPDATE gallery_classification_taxonomy SET version=version-1");
+  sql.exec(
+    "UPDATE gallery_classification_concepts SET concept='ota' WHERE id=? AND kind='function'",
+    ids["Op amp A"],
+  );
+  sql.exec(
+    "UPDATE gallery_classification SET classification=json_set(classification,'$.function','ota') WHERE id=?",
+    ids["Op amp A"],
+  );
+  new GalleryDO(env.galleryStoreStates.get("gallery")!);
+  // The classifications it replaces answer until the pass reaches them.
+  expect(await names(env, "functions=ota")).toEqual(["OTA D", "Op amp A"]);
+  await refreshGalleryCardsForStores(env);
+  expect(await names(env, "functions=ota")).toEqual(["OTA D"]);
+  expect(await names(env, "functions=operational-amplifier")).toHaveLength(3);
+  expect(await changes()).toBe(latest);
+});

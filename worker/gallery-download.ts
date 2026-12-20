@@ -157,6 +157,8 @@ Verify every manifest sha256 value against the corresponding file bytes. Hashes 
     tests,
     evidence,
     sources: entry.sources ?? [],
+    // Its effective classification and provenance, as the Gallery reads it.
+    classification: entry.classification ?? null,
     publicSimulation: shared,
     pilot: tests.some((t) => t.native) ? { sky130, ngspice: "42" } : null,
     sha256,

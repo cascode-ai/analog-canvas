@@ -1701,12 +1701,20 @@ describe("gallery circuit tags", () => {
         { group: "Conversion", count: 1 },
       ]),
     });
+    // Concepts count each circuit's effective classification: its first
+    // function tag, whatever else it names.
+    const concepts = (...functions: string[]) => ({
+      functions: functions.map((id) => ({ id, count: 1 })),
+      implementations: [],
+      attributes: [],
+    });
     expect(await summary("?netlistable=1")).toEqual({
       tags: [
         { tag: "amplifier", count: 1 },
         { tag: "ota", count: 1 },
       ],
       groups: [{ group: "Amplifiers", count: 1 }],
+      ...concepts("amplifier"),
     });
     // "0" asks for the other side: circuits that do not extract.
     expect(await summary("?netlistable=0")).toEqual({
@@ -1715,6 +1723,7 @@ describe("gallery circuit tags", () => {
         { tag: "comparator", count: 1 },
       ],
       groups: expect.arrayContaining([{ group: "Amplifiers", count: 1 }]),
+      ...concepts("amplifier"),
     });
     expect(await summary("?netlistable=")).toEqual(all);
     env.gallerySql.exec(
@@ -1729,6 +1738,7 @@ describe("gallery circuit tags", () => {
         { group: "Amplifiers", count: 1 },
         { group: "Conversion", count: 1 },
       ],
+      ...concepts("amplifier"),
     };
     expect(await summary("?owner=owner-bob")).toEqual(bob);
     // A byline alone, as an older link names a contributor.
@@ -1736,6 +1746,7 @@ describe("gallery circuit tags", () => {
     expect(await summary("?owner=owner-bob&netlistable=1")).toEqual({
       tags: [],
       groups: [],
+      ...concepts(),
     });
   });
 

@@ -292,6 +292,10 @@ function wallFilters(url: URL) {
     liked: url.searchParams.get("liked") === "1",
     // Sizes by part count; several mean any of them.
     parts: requestedParts(url),
+    // Concept ids of the taxonomy (#2756), any of each kind, kinds together.
+    functions: url.searchParams.get("functions") ?? "",
+    implementations: url.searchParams.get("implementations") ?? "",
+    attributes: url.searchParams.get("attributes") ?? "",
     fields,
     q: url.searchParams.get("q"),
   };
@@ -888,9 +892,9 @@ export async function routeGalleryRequest(
     segments[0] === "tags" &&
     request.method === "GET"
   ) {
-    // Tag counts follow every filter of the wall except its tag choice. The
-    // personal two, and Sim before its mark is public, need the session;
-    // the public counts stay a plain read.
+    // Tag counts follow every filter of the wall except its tag choice;
+    // concept counts follow that too. The personal two, and Sim before its
+    // mark is public, need the session; the public counts stay a plain read.
     const filters = wallFilters(url);
     if (filters instanceof Response) return filters;
     const viewer =
@@ -901,6 +905,9 @@ export async function routeGalleryRequest(
       return Response.json({ error: "unauthorized" }, { status: 401 });
     const counting = {
       ...filters,
+      tags: (url.searchParams.get("tags") ?? "")
+        .split(",")
+        .filter((tag) => tag.length > 0),
       simOwner: viewer?.isOwner === true,
       simSeat: !!aiSeatOf(viewer),
       isAdmin: viewer?.isAdmin === true,

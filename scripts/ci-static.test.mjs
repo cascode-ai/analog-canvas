@@ -20,6 +20,7 @@ describe("ci-static runner", () => {
         "pnpm agent-kit:catalog:check",
         "pnpm mcp:distribution:check",
         "node scripts/regional-runtime.mjs --check",
+        "node scripts/gallery-taxonomy-view.mjs --check",
         "pnpm typecheck",
       ]),
     );

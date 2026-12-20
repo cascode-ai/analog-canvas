@@ -191,7 +191,11 @@ restrictive CSP.
   refresh or filter change.
 - Filters, all applied before the first page's statistics:
   `author` (byline, ignoring ASCII letter case) or `owner` (account),
-  `tags=a,b` (ANY), `netlistable=0|1`, `verified=1`,
+  `tags=a,b` (ANY, exact stored text), `functions=`, `implementations=` and
+  `attributes=` (comma-separated [concept](#classification-and-attention)
+  ids: ANY within one, every one given must match; at most 64 each; an id
+  the taxonomy lacks narrows to nothing),
+  `netlistable=0|1`, `verified=1`,
   `tier=verified|netlist|all|auto` (omitted or `all`: every public entry;
   `verified`: `verified = 1`; `netlist`: `verified = 1 OR netlistable = 1`;
   `auto`: resolves across all stores in the active wall scope to `"verified"`
@@ -243,7 +247,9 @@ restrictive CSP.
   omitted when both are 0), and the card presentation: `pinnedAt` (when a maintainer
   pinned it), `highlighted: true`, `verified: true` (human maintainer-verified
   clean schematic) and `hiddenReadings` (`"all"` or the
-  names of the card readings a maintainer hid), each omitted when cleared. Wall tiles
+  names of the card readings a maintainer hid), each omitted when cleared,
+  and `classification` (the [effective classification](#classification-and-attention);
+  details carry it too). Wall tiles
   show `Subcomponent` beside the other marks
   and link bidirectionally with their parent and
   subcomponents (and in Project Info and the phone view, keeping the dataset
@@ -389,8 +395,11 @@ diagrams`.
   fields establish neither execution nor a passing result. Even for a
   privileged reader only public inputs enter this projection. Changes
   invalidate it atomically. Scheduled batches fill historical rows.
-- `GET /api/gallery/tags`: tags with counts under every filter (including `tier` / `verified`) except tags.
+- `GET /api/gallery/tags`: `tags` and `groups` with counts under every filter (including `tier` / `verified`) except tags.
   Family groups are presentation only; unknown tags stay under Custom & legacy.
+  `functions`, `implementations` and `attributes` (`[{id, count}]`, most
+  first) count effective classifications from each store's index under every
+  filter, tags included, each leaving out its own selection.
   `GET /api/gallery/authors`: the unfiltered ranking.
 - Filter preference (`view`, `tier`, `author`, `tags`, `liked`) lives in the URL (`tier` omitted when `auto`; `?verified=1` maps to `tier=verified`) and
   `icm.gallery-filters.v1`; a link naming any narrowing replaces it. `q` and
@@ -485,8 +494,32 @@ Neither loads the editor or preloads it. "Open the editor anyway" opens it for t
 
 ## Classification and attention
 
-- [The taxonomy](../../config/gallery-taxonomy.json) defines one tag vocabulary;
-  ≤12 tags per circuit; legacy/custom tags stay browsable.
+- [The taxonomy](../../config/gallery-taxonomy.json) defines concepts: a
+  stable `id`, a `kind` (`function`, `implementation` or `attribute`), a
+  group, the canonical `tag`, a `label` and `aliases`. An implementation
+  lists the functions it `appliesTo` (suggestion order and sidebar nesting
+  only) and may name one of them it `implies`. Every concept change bumps the
+  integer `version`. ≤12 tags per circuit; a tag naming no concept stays
+  browsable under Custom & legacy.
+- [`gallery-concepts.ts`](../../apps/editor/src/gallery-concepts.ts) is the
+  only rule set: it resolves a tag by name, label or alias (ignoring case,
+  spaces, `-` and `_`), classifies an entry and expands a query. The
+  Gallery's first paint groups tags from a view generated from the same file.
+- An entry's effective classification holds its `group`, `function`,
+  `implementations`, `attributes` and `provenance`. Precedence: a reviewed
+  platform classification (`platform-reviewed`); the first function its tags
+  name, else the function the first implying implementation tag implies
+  (`tags`); an unreviewed platform classification (`platform`).
+  Implementations the tags name are kept; attributes come only from tags.
+  Statistics types are its group; boards default an item's type from it.
+- The platform classification is one replicated entry field, written only at
+  the owning region. Senders omit it while unset, so a release that predates
+  it still reads their changes.
+- Each store derives effective classifications locally, and its concept
+  filters and counts read them. A change to tags, the platform classification
+  or status, or a new taxonomy `version`, reclassifies an entry in that store
+  only: the derivation is never replicated or watched for copies, so a
+  taxonomy change sends nothing to the other region.
 - Attention is independent of status. Each finding has one `issueKinds` reason
   and location: netlist (global VDD, undefined component, component without
   netlist), drawing (wiring break, diagonal, overlap, clipping, unreadable label,
@@ -738,7 +771,7 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   Reject a mismatch or missing sequence. The sequence confers no credit.
 - Keep the ZIP for offline use. Verify SHA-256 for each file listed in manifest.json.
   It separates revision rights, saved Testbench sources and Specs, applicable public
-  evidence and exported bytes. Review untrusted inputs before running them.
+  evidence and exported bytes, and carries the effective `classification`. Review untrusted inputs before running them.
   README.md documents the SKY130 OTA TT AC experiment. Other tests may have
   source only. Supply ngspice and licensed models locally. No archive is retained.
 

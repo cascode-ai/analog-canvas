@@ -65,6 +65,10 @@ export const STATIC_CHECK_LANES = [
         "scripts/regional-runtime.mjs",
         "--check",
       ]),
+      cmd("node scripts/gallery-taxonomy-view.mjs --check", NODE, [
+        "scripts/gallery-taxonomy-view.mjs",
+        "--check",
+      ]),
     ],
   },
 ];

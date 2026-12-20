@@ -207,6 +207,10 @@ import {
   validAccountId,
 } from "./retired-accounts";
 import { installDiscovery, refreshDiscovery } from "./gallery-store-discovery";
+import {
+  installClassification,
+  refreshClassification,
+} from "./gallery-store-classification";
 import { installGalleryCards, refreshGalleryCards } from "./gallery-store-card";
 import {
   galleryCardModel,
@@ -445,6 +449,9 @@ export class GalleryDO {
       "ALTER TABLE cloud_projects ADD COLUMN preview_svg TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE cloud_projects ADD COLUMN gallery_entry_id TEXT",
       "ALTER TABLE cloud_projects ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0",
+      // A platform classification (#2756), written only at the owning
+      // region and replicated; NULL until one is recorded.
+      "ALTER TABLE gallery_entries ADD COLUMN classification_json TEXT",
     ]) {
       try {
         this.sql.exec(alteration);
@@ -521,14 +528,14 @@ export class GalleryDO {
     // 0.8 s on Production, 2026-10-13).
     ensureCoveringIndex(
       "idx_gallery_entries_card",
-      "open_circuit",
+      "classification_json",
       `CREATE INDEX IF NOT EXISTS idx_gallery_entries_card
        ON gallery_entries(id, status, name, author, description, created_at,
          owner_user_id, schema_version, tags, curation_json, netlistable,
          preview_revision, preview_width, preview_height, component_count,
          component_count_version, ai_generated, simulation_check_json,
          parent_entry_id, pinned_at, highlighted, public_simulation,
-         hidden_readings, verified,open_circuit)`,
+         hidden_readings, verified,open_circuit,classification_json)`,
     );
     syncAiSeatBylines(this.state);
     // A flag pinned before pinned_at takes this start's time. Only rows this
@@ -558,6 +565,7 @@ export class GalleryDO {
     this.state.storage.transactionSync(() => {
       installGalleryCards(this.sql);
       installDiscovery(this.sql);
+      installClassification(this.sql);
       if (this.env?.RESOURCE_REGION === "cn")
         migrateNativeGalleryCardJobs(this.sql);
       requeueAhujaWorkingPoint(this.sql);
@@ -731,12 +739,19 @@ export class GalleryDO {
     ) {
       this.refreshPublicationCards();
     } else if (operation === "set-status" || operation === "lifecycle-command")
-      refreshDiscovery(this.sql, 24);
+      this.refreshDerived();
+    else if (operation === "curate") refreshClassification(this.sql, 64);
     return result;
   }
 
-  refreshPublicationCards(): void {
+  /** Recent writes' searchable facts and classifications, before acknowledging them. */
+  private refreshDerived(): void {
     refreshDiscovery(this.sql, 24);
+    refreshClassification(this.sql, 64);
+  }
+
+  refreshPublicationCards(): void {
+    this.refreshDerived();
     refreshGalleryCards(this.sql, 24);
     if (this.state.waitUntil)
       this.state.waitUntil(
@@ -1146,8 +1161,16 @@ export class GalleryDO {
         );
       case "refresh-discovery": {
         const limit = 32;
+        // Classifications read no Project, so a pass holds more of them.
+        const classifications = 256;
+        const classified = refreshClassification(
+          this.sql,
+          classifications,
+          true,
+        );
+        const discovered = refreshDiscovery(this.sql, limit, true);
         return Response.json({
-          more: refreshDiscovery(this.sql, limit, true) === limit,
+          more: classified === classifications || discovered === limit,
         });
       }
       case "refresh-gallery-cards":

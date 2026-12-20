@@ -8,22 +8,23 @@
 
 import { parseProject } from "@icm/project-protocol";
 import { getRazaviCatalogEntry } from "@icm/symbols";
-import taxonomy from "../config/gallery-taxonomy.json";
+import {
+  GALLERY_CONCEPTS,
+  GALLERY_GROUPS,
+} from "../apps/editor/src/gallery-concepts";
 import { gallerySourceOfEntryId } from "./gallery-sources";
-import { type SqlStorage, unwrapTags } from "./gallery-store";
+import { classificationOf, type SqlStorage } from "./gallery-store";
+import { CLASSIFICATION_COLUMNS } from "./gallery-store-classification";
 
 /**
  * The circuit types a board sorts its entries by: the Gallery taxonomy's groups
  * of circuit function. Design Attributes describe how a circuit is drawn, not
  * what it is, so they name no type.
  */
-const BOARD_TYPES: readonly string[] = Object.keys(taxonomy.tagsByGroup).filter(
-  (group) => group !== "Design Attributes",
-);
-const TYPE_OF_TAG = new Map(
-  Object.entries(taxonomy.tagsByGroup as Record<string, string[]>)
-    .filter(([group]) => BOARD_TYPES.includes(group))
-    .flatMap(([group, tags]) => tags.map((tag) => [tag, group] as const)),
+const BOARD_TYPES: readonly string[] = GALLERY_GROUPS.filter((group) =>
+  GALLERY_CONCEPTS.some(
+    (concept) => concept.group === group && concept.kind === "function",
+  ),
 );
 /** A part that is a block of other parts rather than a device: an op-amp, a gate, a signal-flow block. */
 const BLOCK_CATEGORIES = new Set(["analog-block", "logic", "signal-flow"]);
@@ -216,15 +217,6 @@ function entryFacts(
   };
 }
 
-/** The type an entry's own Gallery tags name: its first tag of a circuit-function group. */
-export function tagType(tags: string | null): string | null {
-  for (const tag of unwrapTags(tags)) {
-    const type = TYPE_OF_TAG.get(tag);
-    if (type) return type;
-  }
-  return null;
-}
-
 export interface BoardActor {
   id: string;
   name: string;
@@ -271,6 +263,8 @@ interface ItemRow {
   component_count: number | null;
   preview_revision: string | null;
   ai_generated: number | null;
+  classification: string | null;
+  classification_json: string | null;
 }
 
 interface EventRow {
@@ -624,6 +618,8 @@ function entrySummary(
     | "preview_revision"
     | "ai_generated"
     | "tags"
+    | "classification"
+    | "classification_json"
   >,
 ) {
   const revision = row.preview_revision || "legacy";
@@ -633,7 +629,8 @@ function entrySummary(
     components: row.component_count,
     previewRevision: revision,
     ai: row.ai_generated === 1,
-    tagType: tagType(row.tags),
+    // The default type: the effective classification's group (#2756).
+    tagType: classificationOf(row).group,
     ...entryFacts(sql, entryId, revision),
   };
 }
@@ -653,8 +650,9 @@ export function boardEntries(sql: SqlStorage, ids: unknown): Response {
   for (const id of wanted) {
     const row = sql
       .exec<ItemRow>(
-        `SELECT name, author, status, component_count, preview_revision, ai_generated, tags
-         FROM gallery_entries WHERE id = ?`,
+        `SELECT e.name, e.author, e.status, e.component_count, e.preview_revision,
+           e.ai_generated, e.tags, ${CLASSIFICATION_COLUMNS}
+         FROM gallery_entries e WHERE e.id = ?`,
         id,
       )
       .toArray()[0];
@@ -689,7 +687,7 @@ export function boardRead(sql: SqlStorage, id: string): Response {
       .exec<ItemRow>(
         `SELECT i.id, i.position, i.entry_id, i.note, i.added_by_name, i.added_at, i.type,
                 e.name, e.author, e.status, e.component_count,
-                e.preview_revision, e.ai_generated, e.tags,
+                e.preview_revision, e.ai_generated, e.tags, ${CLASSIFICATION_COLUMNS},
                 COALESCE((
                   SELECT ev.action = 'review' AND ev.detail = 'true'
                   FROM board_events ev

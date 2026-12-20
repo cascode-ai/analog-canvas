@@ -347,6 +347,13 @@ export function schemaRestore(
           row.open_circuit,
           String(row.id),
         );
+      // A platform classification (#2756) comes back with its entry.
+      if (typeof row.classification_json === "string")
+        sql.exec(
+          "UPDATE gallery_entries SET classification_json=? WHERE id=?",
+          row.classification_json,
+          String(row.id),
+        );
     }
     for (const row of galleryEntryVersions) {
       sql.exec(
