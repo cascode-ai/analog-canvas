@@ -19,6 +19,7 @@ export { BrowserAgentSimulationHost } from "./browser-agent-simulation-host";
 export { BrowserAgentProjectHost } from "./browser-agent-project-host";
 export {
   adapterReadsPublishAdvice,
+  adapterReadsTagResolutions,
   createAgentGalleryPublisher,
   publishAdviceOf,
 } from "./agent-gallery-publish";

@@ -15,6 +15,8 @@ import { AI_ACCOUNT_PROVIDER, AI_SEATS, type AuthNamespaceLike } from "./auth";
 import {
   classifyGalleryEntry,
   galleryAliasTagGroups,
+  GALLERY_MAX_TAGS,
+  normalizeGalleryTag,
   readGalleryPlatformClassification,
   type GalleryClassification,
   type GalleryPlatformClassification,
@@ -93,9 +95,6 @@ export function dailySubmissionLimit(user: { provider: string }): number {
     ? GALLERY_AI_SEAT_DAILY_LIMIT
     : GALLERY_DAILY_SUBMISSION_LIMIT;
 }
-
-const GALLERY_MAX_TAGS = 12;
-const GALLERY_MAX_TAG_LENGTH = 32;
 
 export interface SvgPreviewDimensions {
   width: number;
@@ -282,9 +281,9 @@ export interface GalleryEntrySummary extends GalleryCardFields {
 }
 
 /**
- * One tag normalization for every write and filter: trimmed, lowercased,
- * inner whitespace collapsed, `[a-z0-9 +/-]` only, capped in length and
- * count, deduplicated.
+ * Tags as stored or filtered by, without canonicalizing: each normalized
+ * (`normalizeGalleryTag`), capped in count, deduplicated. Writes store
+ * `canonicalGalleryTags` instead.
  */
 export function sanitizeGalleryTags(
   value: unknown,
@@ -294,13 +293,7 @@ export function sanitizeGalleryTags(
   const tags: string[] = [];
   for (const raw of value) {
     if (typeof raw !== "string") continue;
-    const tag = raw
-      .toLowerCase()
-      .replace(/\s+/gu, " ")
-      .trim()
-      .replace(/[^a-z0-9 +/-]/gu, "")
-      .slice(0, GALLERY_MAX_TAG_LENGTH)
-      .trim();
+    const tag = normalizeGalleryTag(raw);
     if (tag.length === 0 || tags.includes(tag)) continue;
     tags.push(tag);
     if (tags.length === limit) break;
@@ -508,9 +501,7 @@ export function summaryOf(
     tags,
     ...(tagGroups ? { tagGroups } : {}),
     classification: classificationOf(row),
-    ...(details && platformClassification
-      ? { platformClassification }
-      : {}),
+    ...(details && platformClassification ? { platformClassification } : {}),
     netlistable: row.netlistable === 1,
     ...(row.ai_generated === 1 ? { aiGenerated: true } : {}),
     ...(row.component_count_version && row.component_count !== undefined

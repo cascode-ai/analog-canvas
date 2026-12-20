@@ -31,9 +31,9 @@ export function validCurationRequest(
       writableGalleryPlatformClassification(value.classification) !== null) &&
     (value.tags === undefined ||
       (Array.isArray(value.tags) &&
-        value.tags.length <= 12 &&
+        value.tags.length <= 64 &&
         value.tags.every(
-          (tag) => typeof tag === "string" && tag.length <= 32,
+          (tag) => typeof tag === "string" && tag.length <= 256,
         ))) &&
     typeof value.expectedPreviewRevision === "string" &&
     Number.isSafeInteger(value.expectedCurationRevision) &&

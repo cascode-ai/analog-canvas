@@ -22,10 +22,10 @@ import {
   GALLERY_MAX_DESCRIPTION_LENGTH,
   GALLERY_MAX_NAME_LENGTH,
   GALLERY_MAX_PROJECT_BYTES,
-  sanitizeGalleryTags,
   wrapTags,
   type GalleryEnv,
 } from "./gallery-store";
+import { canonicalGalleryTags } from "../apps/editor/src/gallery-concepts";
 import { callGallery, fieldText, renderPreview } from "./gallery-requests";
 import { storedProject } from "./gallery-testbench";
 
@@ -193,7 +193,7 @@ export async function handleSourceImport(
         schemaVersion: CURRENT_PROJECT_FILE_VERSION,
         netlistable: designExtractsNetlist(project) ? 1 : 0,
         componentCount: galleryComponentCount(project),
-        tags: wrapTags(sanitizeGalleryTags(item.tags)),
+        tags: wrapTags(canonicalGalleryTags(item.tags).tags),
         ...(parentEntryId !== undefined ? { parentEntryId } : {}),
       },
     );

@@ -9,7 +9,11 @@ import {
   preview,
 } from "../../open-circuit";
 import { gallerySourceOfEntryId } from "../../gallery-sources";
-import taxonomy from "../../gallery-taxonomy-view.json";
+import {
+  canonicalGalleryTag,
+  GALLERY_MAX_TAGS,
+  suggestGalleryTags,
+} from "../../gallery-concepts";
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { SubmissionGateReport } from "@icm/derived";
@@ -393,20 +397,21 @@ export function PublishGalleryDialog({
     tagDraft.trim().length > 0 ||
     name.trim() !== defaultName.trim();
 
-  const presets = [...new Set(Object.values(taxonomy.tagsByGroup).flat())]
-    .filter(
-      (preset) =>
-        !tags.includes(preset) &&
-        preset.includes(tagDraft.trim().toLowerCase()),
-    )
-    .slice(0, TAG_PRESET_LIMIT);
+  // Suggested from the name and description, or matching the draft through
+  // every alias; the chosen function's implementations first (#2756).
+  const presets = suggestGalleryTags({
+    text: `${name} ${description}`,
+    tags,
+    draft: tagDraft,
+  }).slice(0, TAG_PRESET_LIMIT);
 
+  // A name of a concept is stored as its canonical tag, anything else as typed.
   function addTag(raw: string): void {
-    const tag = raw.replace(/\s+/gu, " ").trim().toLowerCase();
+    const tag = canonicalGalleryTag(raw);
     if (!tag) return;
     setTagsEdited(true);
     setTags((previous) =>
-      previous.includes(tag) || previous.length >= 12
+      previous.includes(tag) || previous.length >= GALLERY_MAX_TAGS
         ? previous
         : [...previous, tag],
     );
@@ -417,9 +422,9 @@ export function PublishGalleryDialog({
     if ((!dataset && !authorized) || checkingReport || blocked || !session?.id)
       return;
     if (publicationLinkLoading || publicationLinkError || linkBusy) return;
-    const pendingTag = tagDraft.replace(/\s+/gu, " ").trim().toLowerCase();
+    const pendingTag = canonicalGalleryTag(tagDraft);
     const submittedTags =
-      pendingTag && !tags.includes(pendingTag) && tags.length < 12
+      pendingTag && !tags.includes(pendingTag) && tags.length < GALLERY_MAX_TAGS
         ? [...tags, pendingTag]
         : tags;
     if (pendingTag) setTagsEdited(true);

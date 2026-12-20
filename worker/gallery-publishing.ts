@@ -56,6 +56,7 @@ import {
   withoutTestbench,
 } from "./gallery-testbench";
 import { withGalleryStore } from "./gallery-datasets";
+import { canonicalGalleryTags } from "../apps/editor/src/gallery-concepts";
 import { gallerySourceOfEntryId, type GallerySource } from "./gallery-sources";
 
 /** Public circuits an account must have published to fix others' drawings. */
@@ -402,6 +403,7 @@ export async function handleSubmission(
     return Response.json({ error: "stale-evidence" }, { status: 409 });
   // The testbench is kept apart from the Project Code readers get (#1545).
   const stored = storedProject(serializeCompactProject(project));
+  const tags = canonicalGalleryTags(body.tags);
   const { status, payload } = await callGallery<{
     id?: string;
     previewRevision?: string;
@@ -444,7 +446,7 @@ export async function handleSubmission(
       // identity that published it even if the account later changes.
       submitter_email: user.email,
       submitter_provider: user.provider,
-      tags: wrapTags(sanitizeGalleryTags(body.tags)),
+      tags: wrapTags(tags.tags),
       project_text: stored.projectText,
       testbench_text: stored.testbench,
       public_simulation: body.publicSimulation === true ? 1 : 0,
@@ -461,6 +463,7 @@ export async function handleSubmission(
       id: payload.id,
       status: "public",
       previewRevision: payload.previewRevision ?? "legacy",
+      tagResolutions: tags.resolutions,
     },
     { status: 201 },
   );
@@ -729,6 +732,8 @@ export async function handleEntryUpdate(
       : undefined;
   // Every republication re-answers this; the badge follows the drawing.
   const netlistable = designExtractsNetlist(project) ? 1 : 0;
+  // A fix keeps the entry's tags as they are; anyone else writes them.
+  const tags = fixing ? null : canonicalGalleryTags(body.tags);
   const { status, payload } = await callGallery(env, "replace-entry", {
     ...binding,
     grant,
@@ -760,7 +765,7 @@ export async function handleEntryUpdate(
     schemaVersion: CURRENT_PROJECT_FILE_VERSION,
     netlistable,
     componentCount: galleryComponentCount(project),
-    tags: wrapTags(sanitizeGalleryTags(fixing ? current?.tags : body.tags)),
+    tags: wrapTags(tags?.tags ?? sanitizeGalleryTags(current?.tags)),
     // Absent leaves the stored mark as it is; an AI account's entry always
     // keeps it, whoever updates it.
     ...(takingOver || isAiSeatEntry(existing.payload.ownerUserId, author)
@@ -774,8 +779,12 @@ export async function handleEntryUpdate(
       : {}),
   });
   return Response.json(
-    takingOver && status === 200
-      ? { ...(payload as object), ownerUserId: user.id, author }
+    status === 200
+      ? {
+          ...(payload as object),
+          ...(takingOver ? { ownerUserId: user.id, author } : {}),
+          ...(tags ? { tagResolutions: tags.resolutions } : {}),
+        }
       : payload,
     { status },
   );

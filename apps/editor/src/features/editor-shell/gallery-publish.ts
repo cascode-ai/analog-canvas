@@ -2,6 +2,7 @@ import { sourceReceipts } from "../../gallery-lineage";
 import { publicationBody } from "../../open-circuit";
 import type { SubmissionGateFailure } from "@icm/derived";
 import type { GalleryRelatedEntry } from "../../gallery-client";
+import type { GalleryTagResolution } from "../../gallery-concepts";
 import type { GalleryEntryContext } from "./gallery-example-commands";
 
 import type { CloudProjectBinding } from "./cloud-projects";
@@ -224,6 +225,8 @@ export type GalleryPublishOutcome =
       /** After a take-over, the entry's new owner and byline. */
       ownerUserId?: string;
       author?: string;
+      /** What became of each tag sent, when the Gallery wrote them (#2756). */
+      tagResolutions?: GalleryTagResolution[];
     }
   | { status: "gate-failed"; failures: readonly SubmissionGateFailure[] }
   | { status: "unauthorized" }
@@ -244,6 +247,23 @@ export function selectPublicTests(
     partial: selected.length !== project?.simulationFolders.length,
   };
 }
+/** Tag resolutions as the Gallery answers them, checked before strict adapters read them. */
+function isTagResolutions(value: unknown): value is GalleryTagResolution[] {
+  return (
+    Array.isArray(value) &&
+    value.every((item: Partial<Record<string, unknown>> | null) =>
+      typeof item?.input !== "string"
+        ? false
+        : item.resolution === "dropped"
+          ? ["empty", "duplicate", "limit"].includes(String(item.reason))
+          : (item.resolution === "canonicalized" ||
+              item.resolution === "custom") &&
+            typeof item.tag === "string" &&
+            item.tag.length > 0,
+    )
+  );
+}
+
 async function sendGalleryProject(
   url: string,
   method: "POST" | "PUT",
@@ -336,6 +356,7 @@ async function sendGalleryProject(
       previewRevision?: unknown;
       ownerUserId?: unknown;
       author?: unknown;
+      tagResolutions?: unknown;
     } | null;
     const previewRevision =
       typeof payload?.previewRevision === "string" &&
@@ -350,6 +371,9 @@ async function sendGalleryProject(
       ...(typeof payload?.ownerUserId === "string" &&
       typeof payload.author === "string"
         ? { ownerUserId: payload.ownerUserId, author: payload.author }
+        : {}),
+      ...(isTagResolutions(payload?.tagResolutions)
+        ? { tagResolutions: payload.tagResolutions }
         : {}),
     };
   }

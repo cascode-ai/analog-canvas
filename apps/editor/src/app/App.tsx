@@ -1244,6 +1244,10 @@ function WorkspaceEditor({
                       ),
                     )
                   : null,
+              readsTagResolutions: () =>
+                agentRuntime.adapterReadsTagResolutions(
+                  agentAdapterVersionRef.current,
+                ),
               // Only while this working copy is the one its tab shows.
               current: () => {
                 const state = agentGalleryPublicationRef.current();

@@ -465,8 +465,19 @@ test("a member publishes from a tab, which then counts as saved and updates its 
   await dialog.getByTestId("publish-preset-amplifier").click();
   await expect(dialog.getByTestId("publish-tag-amplifier")).toBeVisible();
   await expect(dialog.getByTestId("publish-tag-amp")).toHaveCount(0);
-  // A tag still being typed is published with the rest.
-  await addTag.fill("custom label");
+  // Typing matches aliases, Chinese names included, and Enter on one stores
+  // the canonical tag (#2756).
+  await addTag.fill("运放");
+  await expect(presets.first()).toHaveAttribute(
+    "data-testid",
+    "publish-preset-operational-amplifier",
+  );
+  await addTag.press("Enter");
+  await expect(
+    dialog.getByTestId("publish-tag-operational amplifier"),
+  ).toBeVisible();
+  // A tag still being typed is published with the rest, as typed.
+  await addTag.fill("Custom Label");
   // Drawn by hand, so the AI mark starts off; the publisher may still set it.
   await expect(dialog.getByLabel("AI-generated")).not.toBeChecked();
   await dialog.getByLabel("AI-generated").check();
@@ -489,7 +500,7 @@ test("a member publishes from a tab, which then counts as saved and updates its 
       authorization: null,
       hasAuthor: false,
       name: "Session Publish",
-      tags: ["amplifier", "custom label"],
+      tags: ["amplifier", "operational amplifier", "custom label"],
       aiGenerated: true,
       schemaVersion: CURRENT_PROJECT_FILE_VERSION,
     },

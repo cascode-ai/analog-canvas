@@ -1,6 +1,6 @@
 {
   "name": "@icm/mcp-server",
-  "version": "0.17.173",
+  "version": "0.17.174",
   "private": true,
   "type": "module",
   "exports": {

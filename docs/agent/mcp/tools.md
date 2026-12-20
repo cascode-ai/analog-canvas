@@ -319,7 +319,10 @@ Tool descriptions cover each action; these are the extra rules.
 - `publish`/`update` return `galleryEntryId`, `url` (`/g/<id>`) and
   `previewRevision` and bind the copy to the entry, with `advice` when the
   drawing has quality findings (ERC warnings, labels drawn over wires or
-  parts): publication went ahead; fix and `update` if they matter. The AI mark is changed only
+  parts): publication went ahead; fix and `update` if they matter. When it
+  wrote `tags`, `tagResolutions` says what became of each: the concept's
+  canonical tag (`canonicalized`), kept as typed (`custom`) or `dropped`
+  (`empty`, `duplicate`, past 12); no tag is required or refused. The AI mark is changed only
   by its author in the Editor; AI accounts always keep it. A background tab is
   `WORKSPACE_NOT_SHOWN`: activate it. An `update` with `galleryEntryId` and
   only `name`/`description` needs no working copy. The published Project
