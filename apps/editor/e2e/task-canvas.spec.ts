@@ -10,6 +10,8 @@ import type { AgentFileResourceRequest } from "@icm/agent-adapter";
 import { BROWSER_LAUNCH_RENEWAL_PATH } from "@icm/agent-adapter/browser-launch";
 import { AgentHttpClient, AgentSessionClient } from "@icm/agent-client";
 import { parseProject } from "@icm/project-protocol";
+import { runHttpCommand } from "../../mcp-server/src/http-cli.js";
+import { createOperationSession } from "../../mcp-server/src/operation-session.js";
 import { assembleServer } from "../../mcp-server/src/server.js";
 import { openEditor, readAgentClaim } from "./editor-fixtures.js";
 import { clickRoute } from "./canvas-fixtures.js";
@@ -136,6 +138,61 @@ async function prepareReviewSource(rootPath: string) {
     '@RNL(type="header") { @VERSION("0.4"); @PACKAGE(name="fixture",version="0.1"); }\n@RNL { $FIXTURE = @DEFINE(roles=["level"]) {}; }\n';
   return { entryPath, packagePath, packageText };
 }
+
+test("a just-installed CLI opens a Canvas task in one command and works in it from the next", async ({
+  context,
+  baseURL,
+  accountName: _accountName,
+}, testInfo) => {
+  const connectorPath = testInfo.outputPath("cli-connector.json");
+  let canvas: Page | undefined;
+  /** One `--http` command, a short-lived process of its own. */
+  const command = async (name: string, args: object) => {
+    const session = createOperationSession(
+      {
+        apiBaseUrl: baseURL!,
+        connectorPath,
+        openBrowser: async (url) => {
+          canvas = await context.newPage();
+          await canvas.goto(url);
+        },
+      },
+      { shortLived: true },
+    );
+    try {
+      const result = (await runHttpCommand(
+        { toolSession: session },
+        name,
+        JSON.stringify(args),
+      )) as { content: { text: string }[] };
+      return JSON.parse(result.content[0]!.text);
+    } finally {
+      // The command's process exits, and its task lease with it.
+      session.webTasks?.releaseSync();
+      session.updates?.stop();
+    }
+  };
+  const opening = command("open_canvas", {});
+  await expect.poll(() => canvas !== undefined).toBe(true);
+  await canvas!.getByRole("button", { name: allowOnce }).click();
+  const opened = await opening;
+  expect(opened).toMatchObject({
+    ok: true,
+    task: "new",
+    projectRead: "ready",
+  });
+  expect(
+    await command("get_context", { taskRef: opened.taskRef }),
+  ).toMatchObject({ projectId: opened.context.projectId });
+  expect(
+    await command("open_canvas", { taskRef: opened.taskRef }),
+  ).toMatchObject({
+    ok: true,
+    task: "resumed",
+    browser: "reused",
+    taskRef: opened.taskRef,
+  });
+});
 
 test("delivers a local RNL revision into its own Project tab and reuses the edited copy", async ({
   context,

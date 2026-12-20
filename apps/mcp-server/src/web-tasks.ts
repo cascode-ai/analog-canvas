@@ -202,6 +202,8 @@ export class WebTasks {
     private readonly records: TaskRecords,
     private readonly openBrowser: BrowserOpener = openSystemBrowser,
     private readonly deviceKeyPath?: string,
+    /** A one-command CLI process waits for its hand-off page to be taken. */
+    private readonly holdHandOff = false,
   ) {
     this.origin = new URL(apiBaseUrl).origin;
   }
@@ -686,7 +688,13 @@ export class WebTasks {
             launch,
           ).catch(() => undefined)
         : undefined;
-      await handOffToBrowser(this.origin, launch, this.openBrowser, device);
+      await handOffToBrowser(
+        this.origin,
+        launch,
+        this.openBrowser,
+        device,
+        this.holdHandOff,
+      );
     } catch {
       await client.retireDetached().catch(() => undefined);
       throw new CanvasTaskError(

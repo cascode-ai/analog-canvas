@@ -61,10 +61,12 @@ GET  /api/agent/openapi.json
 - The MCP adapter's `x-agent-tool-call` and `x-agent-tool-text` headers are
   [Agent edit statistics](agent-edit-statistics.md#contract); the relay counts
   them and never answers on them.
-- Gallery's **Agent** and the quick tour copy the Claim-free
-  [start message](../agent/entrypoints/start.md), with which the Agent opens
-  its own task through `open_canvas`. Only the Editor's **Agent** issues
-  Claims.
+- Gallery's **Agent** and the quick tour copy the same Claim-free
+  [start message](../agent/entrypoints/start.md). It only connects: the Agent
+  opens its own task through `open_canvas`, after a fresh install through
+  the [CLI](../agent/http-cli.md), and the person then asks for the work. It
+  carries no task or example prompt. Only the Editor's **Agent**
+  issues Claims.
 - `?agent=pair` pairs headlessly: the page creates a connection on load
   (unless it recovered one) without panel or control, exposing the Claim only
   as `window.analogCanvasAgent.claimCode()`. A Claim never enters a URL,

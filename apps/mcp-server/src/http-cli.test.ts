@@ -37,7 +37,7 @@ describe("HTTP executable adapter", () => {
     expect(httpCommandReadsStdin("resource")).toBe(true);
     expect(httpCommandReadsStdin("circuit_place")).toBe(true);
   });
-  it("omits Web task launch from an installed CLI and preserves its offline reference", async () => {
+  it("gives an installed CLI the MCP server's tools, Web task launch included, and its offline reference", async () => {
     const cli = {
       toolSession: createOperationSession(
         { apiBaseUrl: "https://relay.test", connectorPath: "unused.json" },
@@ -47,18 +47,21 @@ describe("HTTP executable adapter", () => {
     const tools = (await runHttpCommand(cli, "list-tools", "")) as {
       name: string;
     }[];
-    expect(tools).toHaveLength(39);
-    expect(JSON.stringify(tools)).not.toMatch(/taskRef|open_canvas/);
-    expect(tools.map((t) => t.name)).not.toContain("open_canvas");
+    const mcp = assembleServer({
+      apiBaseUrl: "https://relay.test",
+      connectorPath: "unused.json",
+    });
+    expect(tools).toEqual(mcp.handler.listTools());
+    expect(tools.map((t) => t.name)).toContain("open_canvas");
+    expect(JSON.stringify(tools)).toContain('"taskRef"');
     const answer = (await runHttpCommand(
       cli,
       "describe_tool",
       '{"tool":"open_canvas"}',
     )) as { content: { text: string }[] };
-    expect(JSON.parse(answer.content[0]!.text)).toMatchObject({
-      available: false,
-      reason: expect.stringContaining("Web MCP"),
-    });
+    const contract = JSON.parse(answer.content[0]!.text);
+    expect(contract).not.toHaveProperty("available");
+    expect(contract.inputSchema.properties).toHaveProperty("newTask");
     expect(
       await runHttpCommand(
         cli,

@@ -1,8 +1,8 @@
 # Shared-client command line
 
-Use for an explicit CLI request or a handoff that permits this verified
-package before sending its Claim. See [connection rules](shared/session.md#connection).
-Use MCP for Web task launch and task references.
+Use for an explicit CLI request, a start message
+right after a fresh install, or a handoff that permits this verified package
+before sending its Claim. See [connection rules](shared/session.md#connection).
 
 The installed adapter runs without an MCP host: run the installer's launch
 (`node <launcher>`, as a host registration does) with `--http <tool>`
@@ -18,8 +18,11 @@ step failures for interactive drivers that inspect every reply (an unread
 paired Project still needs `get_context`, and a refused pairing permits only
 local discovery). Skipped calls return `BATCH_STEP_SKIPPED`.
 Older versions continue after errors, so never queue dependent writes. `--http list-tools` lists
-schemas for this mode. Web task launch and `taskRef` need a running Web
-MCP server. `--http resource` with a URI on
+the MCP server's schemas. `--http open_canvas` opens or resumes a
+[Canvas task](mcp-quickstart.md#open-a-canvas-task); pass its `taskRef` on
+each later call. A task outlives its command: the next command, or the
+host's MCP once it loads, takes it over without approval, so a start
+message's commands keep the returned launch's default paths. `--http resource` with a URI on
 stdin reads `analog-canvas://contract/tools/{name}`, the quickstart and other
 references. It is the same AgentSessionClient, operation registry, validation,
 error classification and download logic as MCP, with JSON content-block output
@@ -35,8 +38,8 @@ HTTP contract. Request the full delta to keep cleared findings.
 Each invocation is a new process: connector credentials persist, process-local
 context does not. Set `ANALOG_CANVAS_API_URL` to the exact server. The
 connector file is per origin; `ANALOG_CANVAS_MCP_CONNECTOR` overrides its path
-(never a token). Legacy commands can share the default file without taking a lease. For
-handoff use, always set this override to a fresh private absolute file and
+(never a token). Legacy commands can share the default file without taking a lease. For a
+Claim handoff, always set this override to a fresh private absolute file and
 `ANALOG_CANVAS_TASK_DIR` to a separate private absolute directory per origin
 and task. Never borrow another connector.
 

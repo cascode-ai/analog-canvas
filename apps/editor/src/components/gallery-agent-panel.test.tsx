@@ -29,19 +29,19 @@ afterEach(() => {
 });
 
 describe("Gallery Agent panel", () => {
-  it("copies the Claim-free start message with the task, and forgets Copied on close", async () => {
+  it("copies the Claim-free start message without a task, and forgets Copied on close", async () => {
     const writeText = vi.fn(async (_text: string) => {});
     useClipboard(writeText);
     const { host, root, button } = await renderPanel();
     await act(async () => button("Copy message").click());
     const message = writeText.mock.calls[0]![0];
     const origin = window.location.origin;
-    expect(message).toContain(`Work in Analog Canvas at ${origin}.`);
+    expect(message).toContain(`Connect to Analog Canvas at ${origin}.`);
     expect(message).toContain("open_canvas({})");
     expect(message).toContain(`${origin}/api/agent/mcp-manifest.json`);
-    expect(message).toMatch(
-      /Task: Find SKY130 OTAs with a public AC Testbench and link the sources\.$/u,
-    );
+    expect(message).toContain("--http open_canvas");
+    expect(message).toMatch(/wait for my request\.$/u);
+    expect(message).not.toMatch(/Task:/u);
     expect(message).not.toMatch(/Claim:|claimCode/u);
     expect(host.querySelector('[role="status"]')!.textContent).toBe("Copied");
     await act(async () => root.render(<GalleryAgentPanel open={false} />));
@@ -61,7 +61,6 @@ describe("Gallery Agent panel", () => {
     )!;
     expect(text.readOnly).toBe(true);
     expect(text.value).toContain("open_canvas({})");
-    expect(text.value).toMatch(/Task: Find SKY130 OTAs/u);
     expect([text.selectionStart, text.selectionEnd]).toEqual([
       0,
       text.value.length,

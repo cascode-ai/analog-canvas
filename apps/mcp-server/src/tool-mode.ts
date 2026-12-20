@@ -1,14 +1,15 @@
 import type { OperationSession } from "./operation-session.js";
 
-export type ToolMode = "web" | "cli" | "local";
+export type ToolMode = "web" | "local";
 
 export function toolMode(session: OperationSession): ToolMode {
-  return session.localMode ? "local" : session.webTasks ? "web" : "cli";
+  return session.localMode ? "local" : "web";
 }
 
 // Only stable execution constraints belong here. Session grants, ownership,
 // editor state and approval are checked at the resource on every call.
 const WEBSITE_ONLY: Record<string, string> = {
+  open_canvas: "Opening a browser task",
   project_cells: "Cloud Projects and browser tabs",
   review_delivery: "Reviewing a delivery in its Canvas tab",
   gallery_circuits: "The Gallery",
@@ -25,8 +26,6 @@ export function unavailableReason(
   name: string,
   operation?: string,
 ): string | undefined {
-  if (name === "open_canvas" && mode !== "web")
-    return "Opening a browser task requires Web MCP. Use connect for an approved pairing or the current local Project.";
   if (mode !== "local") return;
   if (Object.hasOwn(WEBSITE_ONLY, name))
     return WEBSITE_ONLY[name] + " requires the website.";
@@ -55,16 +54,6 @@ export function toolDescription(
   name: string,
   description: string,
 ) {
-  if (mode === "cli") {
-    switch (name) {
-      case "disconnect":
-        return "Revoke the paired browser session and forget its connector. To pair again use a fresh Claim.";
-      case "review_delivery":
-        return "Compare the imported netlist with the live drawing in the paired Canvas tab. Report unresolved Cells, differences and notes.";
-      case "import_file":
-        return "Use open-local with rootPath and entryPath to open a Project or netlist in the paired browser. Supply modelTypes for external model cards. Other actions stage, inspect or discard a candidate, import a Cell, open a new tab or request human approval for replacement.";
-    }
-  }
   if (mode !== "local") return description;
   switch (name) {
     case "connect":

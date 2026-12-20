@@ -401,7 +401,7 @@ test("paired MCP reads the Netlist panel's RNL export in both dialects", async (
   }
 });
 
-test("Gallery Agent copies the Claim-free start message with its edited task", async ({
+test("Gallery Agent and the quick tour copy the same Claim-free message, with no task", async ({
   page,
   context,
 }) => {
@@ -414,45 +414,27 @@ test("Gallery Agent copies the Claim-free start message with its edited task", a
   await page.goto("/");
   await page.getByRole("button", { name: "Agent", exact: true }).click();
   const panel = page.getByRole("group", { name: "Use an Agent" });
-  const task = panel.getByRole("textbox", { name: "Task for your Agent" });
-  await expect(task).toHaveValue(/SKY130 OTAs/u);
-  await task.fill("List public bandgaps with a Sim badge.");
   await panel.getByRole("button", { name: "Copy message" }).click();
   await expect(panel.getByRole("status")).toHaveText("Copied");
+  await expect(panel.getByRole("textbox")).toHaveCount(0);
   const message = await page.evaluate(() => navigator.clipboard.readText());
   const origin = new URL(page.url()).origin;
-  expect(message).toContain(`Work in Analog Canvas at ${origin}.`);
+  expect(message).toContain(`Connect to Analog Canvas at ${origin}.`);
   expect(message).toContain("open_canvas({})");
   expect(message).toContain(`${origin}/api/agent/mcp-manifest.json`);
-  expect(message).toMatch(/Task: List public bandgaps with a Sim badge\.$/u);
-  expect(message).not.toMatch(/claim/iu);
-  // Copying is the whole handoff: no session or Agent runtime is created.
-  expect(agentRequests).toEqual([]);
-});
+  expect(message).toContain("--http open_canvas");
+  expect(message).not.toMatch(/claim|Task:/iu);
 
-test("the quick tour's Agent setup copies the start message with the 5T OTA download", async ({
-  page,
-  context,
-}) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/new");
   await page.getByRole("button", { name: "Agent setup", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Copy message" }).click();
-  await expect(dialog.getByRole("status")).toHaveText(
-    "Copied. Review it before sending.",
-  );
-  const message = await page.evaluate(() => navigator.clipboard.readText());
-  expect(message).toContain("open_canvas({})");
-  expect(message).not.toMatch(/claim/iu);
-  const project = /project from (\S+), save it as (\S+) and open it/u.exec(
+  await expect(dialog.getByRole("status")).toHaveText("Copied");
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     message,
   );
-  if (!project) throw new Error("The task names no project download");
-  // import_file opens only a name ending in .icproj or .icproj.json.
-  expect(project[2]).toMatch(/\.icproj(?:\.json)?$/u);
-  const download = await page.request.get(project[1]!);
-  expect(download.ok()).toBe(true);
-  expect(JSON.stringify(await download.json())).toContain("AC response (TT)");
+  // Copying is the whole handoff: no session or Agent runtime is created.
+  expect(agentRequests).toEqual([]);
 });

@@ -106,7 +106,7 @@ describe("on-demand tool contracts", () => {
         if (page.nextOffset === undefined) break;
         expect(page.nextOffset).toBe(data.length);
       }
-      expect(data).toBe(readResourceContent(resource, "cli").text);
+      expect(data).toBe(readResourceContent(resource, "web").text);
     }
     for (const query of [
       { resource: "https://other.test" },

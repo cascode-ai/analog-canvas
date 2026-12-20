@@ -10,7 +10,6 @@ import {
 } from "../../components/site-resource-links";
 import { Icon } from "./icon";
 import { Projects } from "./references";
-import baseline from "./projects/5t-1pf.icproj.json?url";
 import {
   BlockedMessage,
   useAgentStartMessage,
@@ -103,27 +102,14 @@ export function Resources({
     </>
   );
 }
-/**
- * The tour's Agent task names the 5T OTA download and a file name import_file
- * accepts: the asset's own name carries a hash after `.icproj`.
- */
-const agentTask = (project: string) =>
-  `Download the SKY130 5T OTA project from ${project}, save it as 5t-1pf.icproj.json and open it with import_file. Check its saved AC test and run it at CL = 1 pF. In a separate copy change only CL to 2 pF, save and rerun. Plot both AC gain curves in one SVG. Compare gain at 1 kHz and the first falling 0 dB crossing. Keep the original Specs and show both run IDs. Do not publish.`;
 function AgentDraft() {
-  const start = useAgentStartMessage(
-    agentTask(new URL(baseline, window.location.href).href),
-  );
+  const start = useAgentStartMessage();
   return (
     <>
       <p>
-        Paste this message into Claude Code, Codex or another Agent that runs
-        tools. It opens the editor with the 5T OTA and asks you to approve once.
+        Paste this into Claude Code, Codex or another Agent that runs tools. It
+        connects to Canvas; you approve once in the browser.
       </p>
-      <textarea
-        aria-label="Editable draft"
-        value={start.task}
-        onChange={(event) => start.edit(event.target.value)}
-      />
       <div className="launch">
         <button className="btn" onClick={() => void start.copyMessage()}>
           <Icon name="copy" />
@@ -140,7 +126,7 @@ function AgentDraft() {
       </div>
       {start.copy === "blocked" && <BlockedMessage message={start.message} />}
       <p className="note" role="status">
-        {start.copy === "copied" ? "Copied. Review it before sending." : ""}
+        {start.copy === "copied" ? "Copied" : ""}
       </p>
     </>
   );

@@ -1021,7 +1021,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
       if (!session.webTasks)
         throw new CanvasTaskError(
           "CANVAS_TASK_UNAVAILABLE",
-          "Automatic browser launch needs a running Web MCP server.",
+          unavailableReason("local", "open_canvas")!,
         );
       return session.webTasks.open(options);
     },
