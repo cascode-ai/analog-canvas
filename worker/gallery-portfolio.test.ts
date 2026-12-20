@@ -374,6 +374,7 @@ it("ranks visible contributors across pages with handle ties and a separate seat
   }
   // Searching must not claim unrelated GitHub handles. A user can still
   // claim that name explicitly before the unfiltered directory is opened.
+  // A search finds anyone, even without the credit it ranks by.
   expect(await read("q=REVIEWER27")).toMatchObject({
     total: 1,
     rows: [{ username: "reviewer27" }],
@@ -388,9 +389,10 @@ it("ranks visible contributors across pages with handle ties and a separate seat
       )
     ).status,
   ).toBe(404);
-  // No one has reuses or fixes, so neither is a column; every group has someone.
+  // No one has reuses or fixes, so neither is a column; every group has
+  // someone. Ranking by Circuits lists only the two with circuits.
   expect(await read("limit=1")).toMatchObject({
-    total: 30,
+    total: 2,
     rows: [{ rank: 1, username: "alpha", circuits: 1 }],
     metrics: ["circuits", "reviews"],
     groups: ["people", "ai", "datasets"],
@@ -400,16 +402,18 @@ it("ranks visible contributors across pages with handle ties and a separate seat
   });
   // Pagination is a partition of one deterministic eligible set. Repeating
   // a page or crossing its boundary must not duplicate a credited account.
-  const pageOne = (await read("limit=25")).rows as { username: string }[];
-  const pageTwo = (await read("offset=25&limit=25")).rows as {
+  const pageOne = (await read("sort=reviews&limit=25")).rows as {
+    username: string;
+  }[];
+  const pageTwo = (await read("sort=reviews&offset=25&limit=25")).rows as {
     username: string;
   }[];
   expect(pageOne).toHaveLength(25);
-  expect(pageTwo).toHaveLength(5);
+  expect(pageTwo).toHaveLength(3);
   expect(
     new Set([...pageOne, ...pageTwo].map((row) => row.username)).size,
-  ).toBe(30);
-  expect((await read("limit=25")).rows).toEqual(pageOne);
+  ).toBe(28);
+  expect((await read("sort=reviews&limit=25")).rows).toEqual(pageOne);
   expect((await read("sort=reviews")).rows[0]).toMatchObject({
     rank: 1,
     username: "reviewer00",
@@ -420,9 +424,9 @@ it("ranks visible contributors across pages with handle ties and a separate seat
     (await read("sort=reviews&offset=25")).rows.map(
       (r: { username: string }) => r.username,
     ),
-  ).toEqual(["reviewer25", "reviewer26", "reviewer27", "alpha", "zeta"]);
-  expect((await read("direction=asc")).rows[0].username).toBe("reviewer00");
-  expect((await read("limit=1234")).rows).toHaveLength(25);
+  ).toEqual(["reviewer25", "reviewer26", "reviewer27"]);
+  expect((await read("direction=asc")).rows[0].username).toBe("alpha");
+  expect((await read("sort=reviews&limit=1234")).rows).toHaveLength(25);
   expect(await read("group=ai")).toMatchObject({
     total: 1,
     rows: [{ circuits: 1 }],
@@ -439,7 +443,8 @@ it("ranks visible contributors across pages with handle ties and a separate seat
     edit(a, { account: actor, username: "zeta", visible: false, version: 1 }),
   );
   expect(await read("q=zeta")).toMatchObject({ total: 0, rows: [] });
-  expect((await read("")).total).toBe(29);
+  // Hidden zeta leaves alpha alone among those with circuits.
+  expect((await read("")).total).toBe(1);
   // Additions can lag until the next ten-minute boundary.
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
@@ -715,8 +720,13 @@ it("keeps the creator and historical contributor separate from the new AI seat",
     two = await handle(second);
   expect(one).not.toBe(two);
   expect((await read("portfolio/" + one)).circuits).toEqual([id]);
-  expect(await read("contributors?group=ai&sort=reuses")).toMatchObject({
+  expect(await read("contributors?group=ai")).toMatchObject({
     rows: [{ username: one, circuits: 1 }],
+  });
+  // No seat has reuses, so ranking by them lists no one.
+  expect(await read("contributors?group=ai&sort=reuses")).toMatchObject({
+    total: 0,
+    rows: [],
   });
   expect((await read("bylines?ids=" + id)).cards[0]).not.toHaveProperty(
     "opens",

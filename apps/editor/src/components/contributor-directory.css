@@ -2,11 +2,10 @@
   text-decoration: underline;
 }
 .credit-directory {
-  width: min(720px, calc(100vw - 24px));
+  --directory-row: 52px;
+  width: min(640px, calc(100vw - 24px));
   max-width: none;
-  /* One height from the first frame: rows arriving never move the dialog. */
-  height: min(760px, 90dvh);
-  max-height: none;
+  max-height: 92dvh;
   box-sizing: border-box;
   padding: 0 22px;
   color: var(--icm-text);
@@ -34,12 +33,18 @@
   flex-shrink: 0;
 }
 .credit-directory header {
-  padding: 14px 0 10px;
+  align-items: flex-start;
+  padding: 16px 0 12px;
 }
 .credit-directory h2 {
   font-size: 21px;
   letter-spacing: -0.03em;
   margin: 0;
+}
+.credit-directory header p {
+  margin: 2px 0 0;
+  color: var(--icm-text-muted);
+  font-size: 13px;
 }
 .credit-directory button,
 .directory-tools input {
@@ -51,39 +56,82 @@
   padding: 8px 12px;
   cursor: pointer;
 }
-.credit-directory button:hover:not(:disabled),
-.credit-directory button[aria-pressed="true"] {
-  background: #e1f3ed;
-  color: #135a49;
-}
 .credit-directory button:disabled {
   opacity: 0.5;
   cursor: default;
 }
+.credit-directory :is(header, footer) button:hover:not(:disabled) {
+  background: var(--icm-surface-hover);
+}
 .credit-directory header button {
   font-size: 24px;
   line-height: 1;
+  padding: 4px 10px;
 }
 .directory-tools {
-  padding-bottom: 14px;
+  padding-bottom: 10px;
 }
 .directory-tools input {
   border: 1px solid var(--icm-border);
   cursor: text;
   min-width: 0;
-  width: 244px;
+  width: 220px;
 }
+/* People, AI and Datasets: one segmented control. */
 .directory-tools div {
   display: flex;
   gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--icm-surface-muted);
   font-size: 13px;
   font-weight: 550;
 }
+.directory-tools div button {
+  padding: 6px 12px;
+  color: var(--icm-text-muted);
+}
+.directory-tools div button[aria-pressed="true"] {
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  box-shadow: 0 1px 2px #0e27371f;
+}
+/* Rank by: the Gallery's filter pills. */
+.directory-sort {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding-bottom: 8px;
+}
+.credit-directory .directory-sort button {
+  padding: 5px 11px;
+  border: 1px solid var(--icm-border);
+  border-radius: 999px;
+  color: var(--icm-text-muted);
+  background: var(--icm-surface);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.credit-directory .directory-sort button:hover {
+  border-color: var(--icm-accent);
+  color: var(--icm-text);
+  background: var(--icm-surface-hover);
+}
+.credit-directory .directory-sort button[aria-pressed="true"] {
+  border-color: var(--icm-accent);
+  color: var(--icm-accent);
+  background: var(--icm-accent-soft);
+  font-weight: 600;
+}
+/* The group's rows set the height; the list never scrolls inside itself
+   unless the screen is shorter than ten rows. */
 .directory-table {
-  flex: 1;
+  min-height: calc(var(--directory-rows, 10) * var(--directory-row));
   overflow: auto;
   overscroll-behavior: contain;
-  min-height: 120px;
 }
 .directory-table[aria-busy="true"] tbody {
   opacity: 0.55;
@@ -92,105 +140,103 @@
   width: 100%;
   border-spacing: 0;
   table-layout: fixed;
-  text-align: right;
 }
-.directory-table tr > :first-child {
-  width: 6%;
-  text-align: left;
-  color: var(--icm-text-muted);
-}
-.directory-table tr > :nth-child(2) {
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.directory-table tr > :nth-child(n + 3) {
-  width: 15%;
-}
-.directory-table thead th {
-  position: sticky;
-  top: 0;
-  background: var(--icm-surface, white);
-  font-size: 12px;
-  color: var(--icm-text-muted);
-  font-weight: 500;
-}
-.directory-table thead button {
-  padding: 10px 2px;
-}
-.directory-table [aria-sort]:not([aria-sort="none"]) button {
-  color: var(--icm-accent);
-  font-weight: 650;
+.directory-table tr {
+  height: var(--directory-row);
 }
 .directory-table :is(td, th) {
-  padding: 0 3px;
+  padding: 0 4px;
   border-bottom: 1px solid var(--icm-border);
   box-sizing: border-box;
 }
-.directory-table a {
-  display: inline-block;
+.directory-table tr > :first-child {
+  width: 40px;
+  color: var(--icm-text-muted);
+  font-size: 12px;
+}
+.directory-table th {
+  text-align: left;
+  font-weight: 500;
+  overflow: hidden;
+}
+.directory-table th > a,
+.directory-table small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: inherit;
   text-decoration: none;
-  padding: 9px 1px;
-}
-.directory-table td a {
-  color: var(--icm-accent);
-  min-width: 75%;
-  overflow-wrap: anywhere;
-}
-.directory-table tbody tr:hover {
-  background: #f5f9f8;
 }
 .directory-table small {
+  margin-top: 1px;
   font-size: 12px;
   font-weight: 400;
   color: var(--icm-text-muted);
-  display: block;
 }
 .directory-table small a {
-  padding: 0 0 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.directory-table tr > :last-child {
+  width: 88px;
+  text-align: right;
+}
+.directory-table td:last-child a {
+  color: var(--icm-text);
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.directory-table tbody tr:not(.directory-skeleton):hover {
+  background: var(--icm-surface-hover);
+}
+.directory-skeleton i {
+  display: block;
+  height: 10px;
+  width: 46%;
+  border-radius: 5px;
+  background: var(--icm-surface-muted);
+}
+.directory-skeleton th i + i {
+  width: 28%;
+  margin-top: 7px;
+  height: 8px;
+}
+.directory-skeleton td:last-child i {
+  width: 32px;
+  margin-left: auto;
+  height: 14px;
 }
 .directory-table p {
   text-align: center;
   color: var(--icm-text-muted);
 }
+/* One height with or without the pager, and before the count arrives. */
 .credit-directory footer {
+  box-sizing: border-box;
   color: var(--icm-text-muted);
-  padding: 10px 0;
+  padding: 8px 0;
   font-size: 12px;
-  min-height: 32px;
+  min-height: 52px;
 }
 @media (max-width: 560px) {
   .credit-directory {
-    padding: 0 10px;
+    --directory-row: 50px;
+    padding: 0 12px;
     width: calc(100vw - 12px);
     font-size: 13px;
-  }
-  .directory-tools {
-    padding-bottom: 6px;
   }
   .directory-tools input {
     width: 100%;
   }
   .directory-table tr > :first-child {
-    width: 7%;
+    width: 28px;
   }
-  .directory-table tr > :nth-child(n + 3) {
-    width: 16%;
-  }
-  .directory-table thead th,
-  .directory-table small {
-    font-size: 11px;
-  }
-  .directory-table :is(td, th),
-  .directory-table thead button {
-    padding-inline: 0;
+  .directory-table tr > :last-child {
+    width: 64px;
   }
   .credit-directory footer button {
-    padding-inline: 5px;
-  }
-}
-@media (max-width: 370px) {
-  .directory-table thead th {
-    font-size: 10px;
+    padding-inline: 6px;
   }
 }

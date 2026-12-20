@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
   creditLabel,
   creditLabels,
   creditMetrics,
-  contributorsPerPage,
   directoryGroups,
+  directoryRowsShown,
   type CreditMetric,
 } from "../gallery-contributors";
 import type { GallerySource } from "../gallery-sources";
@@ -27,6 +27,23 @@ export type DirectoryPage = {
   groups?: Group[];
 };
 const groupNames = { people: "People", ai: "AI", datasets: "Datasets" };
+// A handle the site allocated, not one its owner chose.
+const PLACEHOLDER_HANDLE = /^maker-[0-9a-f]{8}$/;
+// A row's other credits, beneath its name: "59 circuits · 15 fixes".
+function otherCredits(
+  row: Person,
+  metrics: readonly CreditMetric[],
+  sort: CreditMetric,
+) {
+  return metrics
+    .filter((key) => key !== sort && row[key] > 0)
+    .map(
+      (key) =>
+        row[key].toLocaleString() +
+        " " +
+        creditLabel(key, row[key]).toLowerCase(),
+    );
+}
 function remember(state?: DirectoryFilter, focus?: string) {
   const url = new URL(location.href);
   const p = url.searchParams;
@@ -70,7 +87,7 @@ export default function ContributorDirectory({
   const search = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const restore = useRef<string | null>(null);
-  const { group, sort, ascending, q, offset } = filter;
+  const { group, sort, q, offset } = filter;
   const datasets = group === "datasets";
   useEffect(() => {
     const dialog = modal.current;
@@ -78,7 +95,9 @@ export default function ContributorDirectory({
     // The page can already be ready when this dialog (re)opens.
     restore.current = new URLSearchParams(location.search).get("record");
     dialog.showModal();
-    search.current?.focus();
+    // A touch screen would raise its keyboard over the list.
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches)
+      search.current?.focus();
     return () => dialog.close();
   }, []);
   useEffect(() => {
@@ -125,18 +144,30 @@ export default function ContributorDirectory({
     (key) =>
       key === group || (known.current.groups ?? directoryGroups).includes(key),
   );
+  // The rows a group's first page held set the list's height for that group,
+  // so a sort, search or page never resizes the dialog.
+  const heights = useRef<Partial<Record<Group, number>>>({});
+  if (page && heights.current[group] === undefined)
+    heights.current[group] = q
+      ? directoryRowsShown
+      : Math.max(1, Math.min(directoryRowsShown, page.total));
+  const height = heights.current[group] ?? directoryRowsShown;
   return createPortal(
     <dialog
       ref={modal}
       className="credit-directory"
       aria-labelledby="directory-title"
+      style={{ "--directory-rows": height } as CSSProperties}
       onCancel={(event) => {
         event.preventDefault();
         close();
       }}
     >
       <header>
-        <h2 id="directory-title">Contributors</h2>
+        <div>
+          <h2 id="directory-title">All contributors</h2>
+          <p>Whole Gallery, all time</p>
+        </div>
         <button type="button" aria-label="Close contributors" onClick={close}>
           ×
         </button>
@@ -174,186 +205,198 @@ export default function ContributorDirectory({
           }
         />
       </div>
+      {/* Held open while a group's credits are unknown, so they arrive
+          without moving the list. */}
+      {!metrics && !datasets && <div className="directory-sort" />}
+      {metrics && metrics.length > 1 && (
+        <div className="directory-sort" role="group" aria-label="Rank by">
+          {metrics.map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={sort === key}
+              onClick={() =>
+                setFilter({ ...filter, sort: key, ascending: false, offset: 0 })
+              }
+            >
+              {creditLabels[key][1]}
+            </button>
+          ))}
+        </div>
+      )}
       <div ref={body} className="directory-table" aria-busy={pending}>
-        {metrics && (
-          <table>
-            <thead>
-              <tr>
-                <th scope="col" aria-label="Rank">
-                  #
-                </th>
-                <th scope="col">{datasets ? "Dataset" : "Name"}</th>
-                {metrics.map((key) => (
-                  <th
-                    scope="col"
-                    key={key}
-                    aria-sort={
-                      sort === key
-                        ? ascending
-                          ? "ascending"
-                          : "descending"
-                        : "none"
-                    }
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFilter({
-                          ...filter,
-                          sort: key,
-                          ascending: sort === key && !ascending,
-                          offset: 0,
-                        })
-                      }
-                    >
-                      {creditLabels[key][1]}
-                      {sort === key ? (
-                        <span aria-hidden="true">{ascending ? "↑" : "↓"}</span>
-                      ) : null}
-                    </button>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {page?.rows.map((row) => {
-                function backTo(key: string) {
-                  const record = [
-                    group,
-                    "key" in row ? row.key : row.username,
-                    key,
-                  ].join(":");
-                  return {
-                    "data-record": record,
-                    onClick: () => {
-                      restore.current = record;
-                      remember(filter, record);
-                    },
-                  };
-                }
-                if ("key" in row) {
-                  const link = "/?source=" + row.key + "&tier=all";
+        <table aria-label={datasets ? "Datasets" : "Contributors"}>
+          <tbody>
+            {page === undefined
+              ? Array.from({ length: height }, (_, i) => (
+                  <tr key={i} className="directory-skeleton" aria-hidden="true">
+                    <td />
+                    <th>
+                      <i />
+                      <i />
+                    </th>
+                    <td>
+                      <i />
+                    </td>
+                  </tr>
+                ))
+              : page?.rows.map((row) => {
+                  function backTo(key: string) {
+                    const record = [
+                      group,
+                      "key" in row ? row.key : row.username,
+                      key,
+                    ].join(":");
+                    return {
+                      "data-record": record,
+                      onClick: () => {
+                        restore.current = record;
+                        remember(filter, record);
+                      },
+                    };
+                  }
+                  if ("key" in row) {
+                    const link = "/?source=" + row.key + "&tier=all";
+                    return (
+                      <tr key={row.key}>
+                        <td>{row.rank}</td>
+                        <th scope="row">
+                          <a href={link} {...backTo("name")}>
+                            {row.name}
+                          </a>
+                          <small>
+                            <a
+                              href={row.homepage}
+                              rel="noreferrer"
+                              {...backTo("terms")}
+                            >
+                              {row.license} ↗
+                            </a>
+                            {row.paper && (
+                              <>
+                                {" "}
+                                ·{" "}
+                                <a
+                                  href={row.paper}
+                                  rel="noreferrer"
+                                  {...backTo("paper")}
+                                >
+                                  Paper ↗
+                                </a>
+                              </>
+                            )}
+                          </small>
+                        </th>
+                        <td>
+                          <a
+                            href={link}
+                            {...backTo("circuits")}
+                            aria-label={
+                              row.circuits.toLocaleString() +
+                              " " +
+                              creditLabel(
+                                "circuits",
+                                row.circuits,
+                              ).toLowerCase() +
+                              " from " +
+                              row.name
+                            }
+                          >
+                            {row.circuits.toLocaleString()}
+                          </a>
+                        </td>
+                      </tr>
+                    );
+                  }
+                  const url = "/@" + row.username;
+                  const value = row[sort];
+                  const detail = [
+                    ...(PLACEHOLDER_HANDLE.test(row.username)
+                      ? []
+                      : ["@" + row.username]),
+                    ...otherCredits(row, metrics ?? creditMetrics, sort),
+                  ];
                   return (
-                    <tr key={row.key}>
+                    <tr key={row.username}>
                       <td>{row.rank}</td>
                       <th scope="row">
-                        <a href={link} {...backTo("name")}>
-                          {row.name}
+                        <a href={url} {...backTo("name")}>
+                          {row.displayName}
                         </a>
-                        <small>
-                          <a
-                            href={row.homepage}
-                            rel="noreferrer"
-                            {...backTo("terms")}
-                          >
-                            {row.license} ↗
-                          </a>
-                          {row.paper && (
-                            <>
-                              {" "}
-                              ·{" "}
-                              <a
-                                href={row.paper}
-                                rel="noreferrer"
-                                {...backTo("paper")}
-                              >
-                                Paper ↗
-                              </a>
-                            </>
-                          )}
-                        </small>
+                        {detail.length > 0 && (
+                          <small>{detail.join(" · ")}</small>
+                        )}
                       </th>
                       <td>
-                        <a href={link} {...backTo("circuits")}>
-                          {row.circuits.toLocaleString()}
-                        </a>
-                      </td>
-                    </tr>
-                  );
-                }
-                const url = "/@" + row.username;
-                return (
-                  <tr key={row.username}>
-                    <td>{row.rank}</td>
-                    <th scope="row">
-                      <a href={url} {...backTo("name")}>
-                        {row.displayName}
-                        <small>@{row.username}</small>
-                      </a>
-                    </th>
-                    {metrics.map((key) => (
-                      <td key={key}>
-                        {row[key] ? (
+                        {value ? (
                           <a
-                            href={url + "#" + key}
-                            {...backTo(key)}
+                            href={url + "#" + sort}
+                            {...backTo(sort)}
                             aria-label={
-                              row[key] +
+                              value.toLocaleString() +
                               " " +
-                              creditLabel(key, row[key]).toLowerCase() +
+                              creditLabel(sort, value).toLowerCase() +
                               " by " +
                               row.displayName
                             }
                           >
-                            {row[key].toLocaleString()}
+                            {value.toLocaleString()}
                           </a>
                         ) : null}
                       </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-        {!page?.rows.length && (
+                    </tr>
+                  );
+                })}
+          </tbody>
+        </table>
+        {page !== undefined && !page?.rows.length && (
           <p role="status">
-            {page === undefined
-              ? "Loading contributors…"
-              : page === null
-                ? "Contributors unavailable."
-                : "No matches"}
+            {page === null ? "Contributors unavailable." : "No matches"}
           </p>
         )}
       </div>
       <footer>
-        <span>
-          {page
-            ? page.rows.length > 0
-              ? offset +
-                1 +
-                "–" +
-                (offset + page.rows.length) +
-                " of " +
-                page.total
-              : "0 results"
-            : ""}
-          {!datasets && " · All-time public credit"}
-        </span>
-        {(offset > 0 || (!!page && page.total > contributorsPerPage)) && (
-          <div>
-            <button
-              type="button"
-              disabled={offset === 0}
-              onClick={() =>
-                setFilter({
-                  ...filter,
-                  offset: Math.max(0, offset - contributorsPerPage),
-                })
-              }
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={!page || offset + contributorsPerPage >= page.total}
-              onClick={() =>
-                setFilter({ ...filter, offset: offset + contributorsPerPage })
-              }
-            >
-              Next
-            </button>
-          </div>
+        {page && (
+          <>
+            <span>
+              {page.rows.length > 0
+                ? offset +
+                  1 +
+                  "–" +
+                  (offset + page.rows.length) +
+                  " of " +
+                  page.total.toLocaleString()
+                : ""}
+            </span>
+            {(offset > 0 || page.total > directoryRowsShown) && (
+              <div>
+                <button
+                  type="button"
+                  disabled={offset === 0}
+                  onClick={() =>
+                    setFilter({
+                      ...filter,
+                      offset: Math.max(0, offset - directoryRowsShown),
+                    })
+                  }
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={offset + directoryRowsShown >= page.total}
+                  onClick={() =>
+                    setFilter({
+                      ...filter,
+                      offset: offset + directoryRowsShown,
+                    })
+                  }
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </>
         )}
       </footer>
     </dialog>,
