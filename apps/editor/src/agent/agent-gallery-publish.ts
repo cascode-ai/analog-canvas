@@ -46,23 +46,40 @@ export interface AgentGalleryPublication {
   cloudBinding: CloudProjectBinding | null;
 }
 
+/** Whether the adapter at `version` is `release` or later. */
+function adapterAtLeast(
+  version: string | null | undefined,
+  release: readonly [number, number, number],
+): boolean {
+  const parts = /^(\d+)\.(\d+)\.(\d+)/u.exec(version ?? "");
+  if (!parts) return false;
+  for (const [index, wanted] of release.entries()) {
+    const part = Number(parts[index + 1]);
+    if (part !== wanted) return part > wanted;
+  }
+  return true;
+}
+
 /**
- * The first MCP release whose parser reads `advice` on a publish response.
- * Adapters parse strictly, so an older one is never sent it.
+ * The first MCP releases whose parsers read a publish response's `advice`
+ * and `tagResolutions`. Adapters parse strictly, so an older one is never
+ * sent them.
  */
 const PUBLISH_ADVICE_ADAPTER_VERSION = [0, 17, 128] as const;
+const TAG_RESOLUTIONS_ADAPTER_VERSION = [0, 17, 174] as const;
 
 /** Whether the adapter at `version` reads a publish response's `advice`. */
 export function adapterReadsPublishAdvice(
   version: string | null | undefined,
 ): boolean {
-  const parts = /^(\d+)\.(\d+)\.(\d+)/u.exec(version ?? "");
-  if (!parts) return false;
-  for (const [index, wanted] of PUBLISH_ADVICE_ADAPTER_VERSION.entries()) {
-    const part = Number(parts[index + 1]);
-    if (part !== wanted) return part > wanted;
-  }
-  return true;
+  return adapterAtLeast(version, PUBLISH_ADVICE_ADAPTER_VERSION);
+}
+
+/** Whether the adapter at `version` reads a publish response's `tagResolutions`. */
+export function adapterReadsTagResolutions(
+  version: string | null | undefined,
+): boolean {
+  return adapterAtLeast(version, TAG_RESOLUTIONS_ADAPTER_VERSION);
 }
 
 /** The Publish dialog's advice, in the response's own shape. */
@@ -97,6 +114,8 @@ export interface AgentGalleryPublisherOptions<
    * connected adapter cannot read it (`adapterReadsPublishAdvice`).
    */
   advice?: (state: State) => readonly AgentGalleryPublishAdvice[] | null;
+  /** Whether the connected adapter reads `tagResolutions` (`adapterReadsTagResolutions`). */
+  readsTagResolutions?: () => boolean;
   latestAuthorReport?: () => Promise<GalleryPublishFields["authorReport"]>;
   confirmEffect?: ConfirmEffect;
   fetch?: typeof fetch;
@@ -469,12 +488,18 @@ export function createAgentGalleryPublisher<
             ? "retry"
             : "fix-input",
       );
+    // The tags as the Gallery stored them, canonicalized (#2756).
+    const tags = outcome.tagResolutions
+      ? outcome.tagResolutions.flatMap((each) =>
+          "tag" in each ? [each.tag] : [],
+        )
+      : fields.tags;
     options.published(
       {
         id: outcome.id,
         name: fields.name.trim(),
         description: fields.description.trim(),
-        tags: fields.tags,
+        tags,
         aiGenerated: true,
         ...(request.publicSimulation && partial ? { partialTests: true } : {}),
         updated: target !== null,
@@ -503,6 +528,9 @@ export function createAgentGalleryPublisher<
         ? {}
         : { previewRevision: outcome.previewRevision }),
       ...(advice?.length ? { advice: [...advice] } : {}),
+      ...(outcome.tagResolutions && options.readsTagResolutions?.()
+        ? { tagResolutions: outcome.tagResolutions }
+        : {}),
     };
   };
 }

@@ -235,7 +235,10 @@ sequence numbers are local to each reader.
     to the copy's source entry and keeps unnamed fields; both answer
     `galleryEntryId`, `url`, `previewRevision`, and for an adapter that reads
     it the Publish dialog's quality
-    [advice](community-gallery.md#submission-quality-advice) (never a refusal).
+    [advice](community-gallery.md#submission-quality-advice) (never a refusal)
+    and each tag's
+    [`tagResolutions`](community-gallery.md#classification-and-attention)
+    (MCP 0.17.174 and later).
     An AI account's
     `takeOver: true` republishes another AI account's entry under its name
     ([take-over](community-gallery.md)), never a person's.

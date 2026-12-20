@@ -437,6 +437,9 @@ describe("Gallery visual curation", () => {
       { ...platform, function: "sar" },
       { ...platform, implementations: ["adc"] },
       { ...platform, taxonomyVersion: GALLERY_TAXONOMY_VERSION + 1 },
+      // `by` is public: never a person.
+      { ...platform, by: "agent:someone@example.com" },
+      { ...platform, source: "curator", by: "someone@example.com" },
     ])
       expect(
         (await update(env, id, cookie, { ...only, classification })).status,

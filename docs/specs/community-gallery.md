@@ -509,6 +509,21 @@ Neither loads the editor or preloads it. "Open the editor anyway" opens it for t
   only) and may name one of them it `implies`. Every concept change bumps the
   integer `version`. ≤12 tags per circuit; a tag naming no concept stays
   browsable under Custom & legacy.
+- Every tag write (publish, update, the API, MCP, curation and dataset
+  imports) stores `canonicalGalleryTags`: each tag normalized (NFKC,
+  lowercase, inner whitespace collapsed; letters, marks and digits of any
+  script plus space, `+`, `/` and `-`; ≤32 code points), a concept's name or
+  alias as its canonical tag, other text as typed; empty ones, repeats and
+  any past 12 dropped. No tag is required and none is refused. Filters match
+  stored text normalized the same way. Publish and update answer
+  `tagResolutions`, input by input: `{input, tag, resolution}` with
+  `canonicalized` or `custom`, or `{input, resolution: "dropped", reason}`
+  with `empty`, `duplicate` or `limit`. A fix of someone else's drawing keeps
+  the tags and answers none.
+- The publish dialog keeps its one tag field. Its suggestions come from the
+  name and description, or while typing from every name and alias, the chosen
+  function's implementations first. Enter, and a draft left at submit, store
+  a concept name as its canonical tag and other text as typed.
 - [`gallery-concepts.ts`](../../apps/editor/src/gallery-concepts.ts) is the
   only rule set: it resolves a tag by name, label or alias (ignoring case,
   spaces, `-` and `_`), classifies an entry and expands a query. The
@@ -526,7 +541,10 @@ Neither loads the editor or preloads it. "Open the editor anyway" opens it for t
 - The platform classification is one replicated entry field, written only at
   the owning region through curation. It records `function`,
   `implementations`, `source` (`agent` or `curator`), `reviewed`, `by`, `at`,
-  `taxonomyVersion` and `receipt`. Details return it as
+  `taxonomyVersion` and `receipt`. `by` is public, so it names no person:
+  `agent:<model>@<prompt version>` (lowercase; the version starts with a
+  digit, optionally after `v`) or the role `curator`; who curated stays in the
+  private curation record. Details return it as
   `platformClassification`. Writing it never changes author tags. Senders omit
   it while unset, so a release that predates it still reads their changes.
 - Each store derives effective classifications locally, and its concept
@@ -572,14 +590,14 @@ Neither loads the editor or preloads it. "Open the editor anyway" opens it for t
 - `POST /api/gallery/submissions` (same-origin session, or the Owner's
   `Authorization: Bearer <Owner token>` without the same-origin check; 403
   `owner-only` for non-Owner tokens) publishes immediately as
-  `public`: `name` (trimmed, ≤120), `description` (≤1000), `tags` (lowercase
-  `[a-z0-9 +/-]`, ≤32 chars, ≤12, deduplicated; `sanitizeGalleryTags` is the one
-  normalization), `projectText` (≤2 MiB), optional boolean `aiGenerated` (else
+  `public`: `name` (trimmed, ≤120), `description` (≤1000), `tags`
+  ([canonicalized](#classification-and-attention)), `projectText` (≤2 MiB), optional boolean `aiGenerated` (else
   `invalid-fields`), optional community `parentEntryId` (public, top-level
   community parent; requires owning the parent or curator/Owner privileges,
   else 403 `forbidden`, and inherits the parent's `author`, `owner_user_id`
   and default `aiGenerated`; unknown, non-community or nested parent answers
-  400 `invalid-parent`). Answers 201 `{id, status, previewRevision}`.
+  400 `invalid-parent`). Answers 201 with `id`, `status`, `previewRevision`
+  and `tagResolutions`.
 - A session is the whole gate; quality advice never vetoes. `author` is the
   session display name; updates never re-attribute except AI take-over.
 - One veto: drafting in the white sheet's own color (stroke or fill, every
@@ -712,8 +730,8 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   changes, the fixer's Shelf draft stays unlinked, and anyone but the owner
   changing the drawing is an `edit` fix shown as "fixed by" ([Fixes](#fixes)).
   Byline and status are kept; the preview and marks are recomputed; 200
-  `{id, status, previewRevision}`. `aiGenerated` sets the mark, omission keeps
-  it (seat entries always keep it); the mark belongs to the entry, not a
+  `{id, status, previewRevision}`, with `tagResolutions` unless it was a
+  fix. `aiGenerated` sets the mark, omission keeps it (seat entries always keep it); the mark belongs to the entry, not a
   version. Optional `parentEntryId` (`null` to detach, or a public top-level
   community parent id) is accepted from the entry's owner (who must also own
   the target parent) or a curator/Owner, preserving the stored parent when

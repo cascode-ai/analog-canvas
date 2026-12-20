@@ -60,6 +60,77 @@ export function resolveGalleryTag(tag: string): GalleryConcept | null {
   return key ? (BY_KEY.get(key) ?? null) : null;
 }
 
+/** The most tags an entry keeps. */
+export const GALLERY_MAX_TAGS = 12;
+/** The longest tag, in code points. */
+const GALLERY_MAX_TAG_LENGTH = 32;
+
+/**
+ * One tag's stored text: compatibility-normalized, lowercased, inner
+ * whitespace collapsed, letters, marks and digits of any script plus space,
+ * `+`, `/` and `-`, capped in length. Empty when nothing is left.
+ */
+export function normalizeGalleryTag(raw: string): string {
+  const text = raw
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replace(/[^\p{L}\p{M}\p{N} +/-]/gu, "");
+  return Array.from(text).slice(0, GALLERY_MAX_TAG_LENGTH).join("").trim();
+}
+
+/** What one written tag is stored as: its concept's canonical tag, else its own text. Empty when nothing is left. */
+export function canonicalGalleryTag(raw: string): string {
+  const tag = normalizeGalleryTag(raw);
+  return tag && (resolveGalleryTag(tag)?.tag ?? tag);
+}
+
+/** What became of one tag a write sent. */
+export type GalleryTagResolution =
+  | { input: string; tag: string; resolution: "canonicalized" | "custom" }
+  | {
+      input: string;
+      resolution: "dropped";
+      reason: "empty" | "duplicate" | "limit";
+    };
+
+/**
+ * The tags every write stores (#2756): each canonicalized through its
+ * concept, or kept as typed when it names none; empty ones, repeats and any
+ * past the limit dropped. `resolutions` says which, input by input; nothing
+ * is refused.
+ */
+export function canonicalGalleryTags(value: unknown): {
+  tags: string[];
+  resolutions: GalleryTagResolution[];
+} {
+  const tags: string[] = [];
+  const resolutions: GalleryTagResolution[] = [];
+  for (const input of Array.isArray(value) ? value : []) {
+    if (typeof input !== "string") continue;
+    const tag = canonicalGalleryTag(input);
+    const dropped = !tag
+      ? "empty"
+      : tags.includes(tag)
+        ? "duplicate"
+        : tags.length === GALLERY_MAX_TAGS
+          ? "limit"
+          : null;
+    if (dropped) {
+      resolutions.push({ input, resolution: "dropped", reason: dropped });
+      continue;
+    }
+    tags.push(tag);
+    resolutions.push({
+      input,
+      tag,
+      resolution: resolveGalleryTag(tag) ? "canonicalized" : "custom",
+    });
+  }
+  return { tags, resolutions };
+}
+
 /** The most concept ids of one kind a request keeps. */
 const REQUESTED_CONCEPTS = 64;
 
@@ -91,7 +162,11 @@ export interface GalleryPlatformClassification {
   implementations: string[];
   source: "agent" | "curator";
   reviewed: boolean;
-  /** Who wrote it, such as `agent:<model>@<prompt version>` or a curator. */
+  /**
+   * Who wrote it, public: `agent:<model>@<prompt version>`, or the role
+   * `curator`. Never a person; which curator stays in the private curation
+   * record and the receipt.
+   */
   by: string;
   at: string;
   taxonomyVersion: number;
@@ -161,15 +236,25 @@ const ofKind = (id: string, kind: GalleryConceptKind) =>
   BY_ID.get(id)?.kind === kind;
 
 /**
+ * The public `by` a source may write: `curator`, or an Agent's model and a
+ * numeric prompt version (`3`, `v2.1`, `2026-12-20`), so no address fits.
+ */
+const PUBLIC_AUTHOR = {
+  curator: /^curator$/u,
+  agent: /^agent:[a-z0-9][a-z0-9._-]{0,79}@v?\d{1,10}(?:[.-]\d{1,10}){0,3}$/u,
+} as const;
+
+/**
  * A platform classification a curation may write: well formed, naming a
  * function and implementations of the current taxonomy, made under it or an
- * earlier version. Null otherwise.
+ * earlier version, by a public author. Null otherwise.
  */
 export function writableGalleryPlatformClassification(
   value: unknown,
 ): GalleryPlatformClassification | null {
   const record = readGalleryPlatformClassification(value);
   return record &&
+    PUBLIC_AUTHOR[record.source].test(record.by) &&
     ofKind(record.function, "function") &&
     record.implementations.every((id) => ofKind(id, "implementation")) &&
     record.taxonomyVersion >= 1 &&
@@ -326,4 +411,58 @@ export function expandGalleryQuery(query: string): string[] {
     if (!advanced) start++;
   }
   return found;
+}
+
+/** Keys in a script written without spaces, found inside running text. */
+const UNSPACED_KEYS = [...BY_KEY].filter(([key]) => /[^\p{ASCII}]/u.test(key));
+
+/** The concepts a circuit's name and description name, in order. */
+function namedInText(text: string): GalleryConcept[] {
+  const words = text.normalize("NFKC").replace(/[^\p{L}\p{M}\p{N}+]+/gu, " ");
+  const compact = galleryTagKey(words);
+  return [
+    ...expandGalleryQuery(words).flatMap((id) => BY_ID.get(id) ?? []),
+    ...UNSPACED_KEYS.filter(([key]) => compact.includes(key)).map(
+      ([, concept]) => concept,
+    ),
+  ];
+}
+
+/**
+ * The publish dialog's tag suggestions (#2756): canonical tags the entry
+ * does not name yet. While typing, the concepts one of whose names contains
+ * the draft, those starting with it first; otherwise the concepts its name
+ * and description name, then the rest of the taxonomy. Either way the
+ * implementations of the entry's function come first.
+ */
+export function suggestGalleryTags(entry: {
+  text: string;
+  tags: readonly string[];
+  draft: string;
+}): string[] {
+  const named = new Set(
+    entry.tags.flatMap((tag) => resolveGalleryTag(tag)?.id ?? []),
+  );
+  const chosen = classifyGalleryEntry(entry.tags).function;
+  const draft = galleryTagKey(entry.draft);
+  const candidates = draft
+    ? [
+        ...GALLERY_CONCEPTS.filter((concept) =>
+          galleryConceptKeys(concept).some((key) => key.startsWith(draft)),
+        ),
+        ...GALLERY_CONCEPTS.filter((concept) =>
+          galleryConceptKeys(concept).some((key) => key.includes(draft)),
+        ),
+      ]
+    : [...namedInText(entry.text), ...GALLERY_CONCEPTS];
+  const serves = (concept: GalleryConcept) =>
+    chosen !== null &&
+    concept.kind === "implementation" &&
+    concept.appliesTo?.includes(chosen) === true;
+  const ordered = [...new Set(candidates)].filter(
+    (concept) => !named.has(concept.id),
+  );
+  return [...ordered.filter(serves), ...ordered.filter((c) => !serves(c))].map(
+    (concept) => concept.tag,
+  );
 }

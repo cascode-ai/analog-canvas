@@ -19,6 +19,7 @@ import {
   route,
   submissionRequest,
 } from "./gallery.test-support";
+import { sanitizeGalleryTags, wrapTags } from "./gallery-store";
 
 const FIXTURES = [
   ["Op amp A", ["op amp", "folded cascode"]],
@@ -49,6 +50,12 @@ async function wall() {
     );
     expect(response.status).toBe(201);
     ids[name] = ((await response.json()) as { id: string }).id;
+    // Stored as written before publishing canonicalized tags, as legacy rows are.
+    env.gallerySql.exec(
+      "UPDATE gallery_entries SET tags = ? WHERE id = ?",
+      wrapTags(sanitizeGalleryTags(tags)),
+      ids[name],
+    );
   }
   return { env, cookie, ids };
 }
@@ -327,4 +334,103 @@ it("reclassifies every entry after a taxonomy change without writing to the entr
   expect(await names(env, "functions=ota")).toEqual(["OTA D"]);
   expect(await names(env, "functions=operational-amplifier")).toHaveLength(3);
   expect(await changes()).toBe(latest);
+});
+
+it("canonicalizes tags on publish, update and curation, keeps any other text and reports each", async () => {
+  const env = environment();
+  const cookie = await adminOf(env);
+  const published = await route(
+    env,
+    submissionRequest(
+      {
+        name: "Written tags",
+        tags: ["运放", "自制基准板", "OPA", "!!!"],
+        projectText: extractableProjectText("Written tags"),
+      },
+      { cookie },
+    ),
+  );
+  expect(published.status).toBe(201);
+  const { id, tagResolutions } = (await published.json()) as {
+    id: string;
+    tagResolutions: unknown[];
+  };
+  expect(tagResolutions).toEqual([
+    {
+      input: "运放",
+      tag: "operational amplifier",
+      resolution: "canonicalized",
+    },
+    { input: "自制基准板", tag: "自制基准板", resolution: "custom" },
+    { input: "OPA", resolution: "dropped", reason: "duplicate" },
+    { input: "!!!", resolution: "dropped", reason: "empty" },
+  ]);
+  const read = async () =>
+    (
+      (await (
+        await route(
+          env,
+          new Request(`${ORIGIN}/api/gallery/${id}?summary=1`, {
+            headers: cookieHeaders(cookie),
+          }),
+        )
+      ).json()) as {
+        entry: {
+          tags: string[];
+          previewRevision: string;
+          curationRevision: number;
+        };
+      }
+    ).entry;
+  expect((await read()).tags).toEqual(["operational amplifier", "自制基准板"]);
+  // A custom tag in any script filters by its text.
+  expect(await names(env, `tags=${encodeURIComponent("自制基准板")}`)).toEqual([
+    "Written tags",
+  ]);
+
+  const updated = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/${id}`, {
+      method: "PUT",
+      headers: {
+        ...cookieHeaders(cookie),
+        "content-type": "application/json",
+        Origin: ORIGIN,
+      },
+      body: JSON.stringify({
+        name: "Written tags",
+        description: "",
+        tags: ["BGR", "my bench"],
+        projectText: extractableProjectText("Written tags"),
+      }),
+    }),
+  );
+  expect(updated.status).toBe(200);
+  expect(
+    ((await updated.json()) as { tagResolutions: unknown[] }).tagResolutions,
+  ).toEqual([
+    { input: "BGR", tag: "bandgap", resolution: "canonicalized" },
+    { input: "my bench", tag: "my bench", resolution: "custom" },
+  ]);
+  expect((await read()).tags).toEqual(["bandgap", "my bench"]);
+
+  const current = await read();
+  const curated = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery/${id}/curation`, {
+      method: "PATCH",
+      headers: {
+        ...cookieHeaders(cookie),
+        "content-type": "application/json",
+        Origin: ORIGIN,
+      },
+      body: JSON.stringify({
+        tags: ["op-amp", "bandgap"],
+        expectedPreviewRevision: current.previewRevision,
+        expectedCurationRevision: current.curationRevision,
+      }),
+    }),
+  );
+  expect(curated.status).toBe(200);
+  expect((await read()).tags).toEqual(["operational amplifier", "bandgap"]);
 });

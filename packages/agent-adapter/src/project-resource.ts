@@ -102,7 +102,8 @@ export const AgentGalleryEntryFields = z.strictObject({
   simulationFolderIds: z.array(StableIdSchema).min(1).max(64).optional(),
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().max(1000).optional(),
-  tags: z.array(z.string().min(1).max(32)).max(12).optional(),
+  /** Canonicalized by the Gallery, kept as typed or dropped; never refused (#2756). */
+  tags: z.array(z.string().max(256)).max(64).optional(),
 }).shape;
 const CopyPlacementResultSchema = z.strictObject({
   structureRevision: z.number().int().nonnegative(),
@@ -645,6 +646,23 @@ export type AgentGalleryPublishAdvice = z.infer<
   typeof AgentGalleryPublishAdviceSchema
 >;
 
+/**
+ * What the Gallery made of one tag a publish or update sent (#2756): its
+ * concept's canonical tag, kept as typed, or dropped.
+ */
+const AgentGalleryTagResolutionSchema = z.union([
+  z.strictObject({
+    input: z.string(),
+    tag: z.string().min(1),
+    resolution: z.enum(["canonicalized", "custom"]),
+  }),
+  z.strictObject({
+    input: z.string(),
+    resolution: z.literal("dropped"),
+    reason: z.enum(["empty", "duplicate", "limit"]),
+  }),
+]);
+
 const ProjectResponseBaseSchema = z.strictObject({
   apiVersion: z.literal(AGENT_API_VERSION),
   requestId: StableIdSchema,
@@ -772,6 +790,8 @@ export const AgentProjectResourceResponseSchema = z.union([
     url: z.string().min(1),
     previewRevision: z.string().min(1).optional(),
     advice: z.array(AgentGalleryPublishAdviceSchema).optional(),
+    /** For an adapter that reads it; absent when the tags were not written. */
+    tagResolutions: z.array(AgentGalleryTagResolutionSchema).optional(),
   }),
   ProjectResponseBaseSchema.extend({
     operation: z.literal("read-gallery-revision"),

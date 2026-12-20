@@ -13,6 +13,7 @@ import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 
 import {
   adapterReadsPublishAdvice,
+  adapterReadsTagResolutions,
   createAgentGalleryPublisher,
   publishAdviceOf,
   type AgentGalleryPublisherOptions,
@@ -58,6 +59,19 @@ function galleryServer(status = 201) {
         ...(body.takeOver
           ? { ownerUserId: "seat-1", author: "Claude Opus 5.5" }
           : {}),
+        // How the Gallery stored written tags (#2756).
+        ...(Array.isArray(body.tags) && body.tags.includes("运放")
+          ? {
+              tagResolutions: [
+                {
+                  input: "运放",
+                  tag: "operational amplifier",
+                  resolution: "canonicalized",
+                },
+                { input: "", resolution: "dropped", reason: "empty" },
+              ],
+            }
+          : {}),
       },
       { status: method === "POST" ? status : status === 201 ? 200 : status },
     );
@@ -71,6 +85,7 @@ function editorWith(
   advice?: AgentGalleryPublisherOptions<AgentGalleryPublication>["advice"],
   confirmEffect: (message: string) => boolean = () => true,
   project = emptyAgentProject("Folded cascode"),
+  readsTagResolutions = true,
 ) {
   const recorded: GalleryPublicationRecord[] = [];
   const editor = liveAgentEditor({
@@ -88,6 +103,7 @@ function editorWith(
             : null,
         published: (outcome) => recorded.push(outcome),
         ...(advice ? { advice } : {}),
+        readsTagResolutions: () => readsTagResolutions,
         fetch: server.fetch,
       }),
     },
@@ -616,5 +632,56 @@ describe("an Agent's publish answers the Publish dialog's advice (#2619)", () =>
         "1.0.0",
       ].map(adapterReadsPublishAdvice),
     ).toEqual([false, false, false, false, true, true, true, true]);
+  });
+});
+
+describe("an Agent's publish reports how the Gallery stored its tags (#2756)", () => {
+  const publish = async (readsTagResolutions: boolean) => {
+    const server = galleryServer();
+    const editor = editorWith(
+      server,
+      true,
+      undefined,
+      () => true,
+      emptyAgentProject("Folded cascode"),
+      readsTagResolutions,
+    );
+    await editor.client.connect("session-1.code");
+    const result = await editor.client.projectResource({
+      ...envelope,
+      operation: "publish-gallery-entry",
+      tags: ["运放", ""],
+    });
+    return { result, recorded: editor.recorded, server };
+  };
+
+  it("sends any tag as written, reports each resolution and records the stored tags", async () => {
+    const { result, recorded, server } = await publish(true);
+    expect(server.sent[0]?.body.tags).toEqual(["运放", ""]);
+    expect(result).toMatchObject({
+      ok: true,
+      tagResolutions: [
+        {
+          input: "运放",
+          tag: "operational amplifier",
+          resolution: "canonicalized",
+        },
+        { input: "", resolution: "dropped", reason: "empty" },
+      ],
+    });
+    expect(recorded[0]?.tags).toEqual(["operational amplifier"]);
+  });
+
+  it("leaves the resolutions out for an older adapter", async () => {
+    const { result, recorded } = await publish(false);
+    expect(result).toMatchObject({ ok: true });
+    expect(result).not.toHaveProperty("tagResolutions");
+    expect(recorded[0]?.tags).toEqual(["operational amplifier"]);
+  });
+
+  it("sends resolutions only to MCP 0.17.174 and later", () => {
+    expect(
+      [null, "0.17.173", "0.17.174", "0.18.0"].map(adapterReadsTagResolutions),
+    ).toEqual([false, false, true, true]);
   });
 });

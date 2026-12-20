@@ -17,11 +17,13 @@ import {
   type EntryRow,
   type SqlStorage,
   isRecord,
-  sanitizeGalleryTags,
   summaryOf,
   wrapTags,
 } from "./gallery-store";
-import { writableGalleryPlatformClassification } from "../apps/editor/src/gallery-concepts";
+import {
+  canonicalGalleryTags,
+  writableGalleryPlatformClassification,
+} from "../apps/editor/src/gallery-concepts";
 import { forgetProfileByline } from "./gallery-store-bylines";
 
 /**
@@ -85,7 +87,7 @@ export function curate(
     tags:
       body.tags === undefined
         ? row.tags
-        : wrapTags(sanitizeGalleryTags(body.tags)),
+        : wrapTags(canonicalGalleryTags(body.tags).tags),
     curation_json: JSON.stringify(curation),
     classification_json:
       body.classification === undefined

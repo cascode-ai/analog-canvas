@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import v1TagsByGroup from "../../../fixtures/gallery-taxonomy/v1-tags.json";
 import {
+  canonicalGalleryTags,
   classifyGalleryEntry,
   expandGalleryQuery,
   GALLERY_CONCEPTS,
@@ -16,6 +17,8 @@ import {
   readGalleryPlatformClassification,
   requestedGalleryConcepts,
   resolveGalleryTag,
+  suggestGalleryTags,
+  writableGalleryPlatformClassification,
 } from "./gallery-concepts";
 import { galleryTagGroup } from "./gallery-taxonomy";
 import aliasChunk from "./gallery-taxonomy-aliases.json";
@@ -266,6 +269,119 @@ describe("platform classification records", () => {
       { ...platform(), receipt: undefined },
     ])
       expect(readGalleryPlatformClassification(bad)).toBeNull();
+  });
+
+  it("writes only a public author: an Agent's model and prompt version, or the curator role", () => {
+    for (const by of [
+      "agent:claude-haiku-5-5@3",
+      "agent:model@v2.1",
+      "agent:model@2026-12-20",
+    ])
+      expect(
+        writableGalleryPlatformClassification(platform({ by })),
+      ).not.toBeNull();
+    expect(
+      writableGalleryPlatformClassification(
+        platform({ source: "curator", reviewed: true, by: "curator" }),
+      ),
+    ).not.toBeNull();
+    for (const fields of [
+      { by: "agent:someone@example.com" },
+      { by: "agent:zhang@163.com" },
+      { by: "user-1234" },
+      { by: "curator" },
+      { source: "curator" as const, by: "someone@example.com" },
+      { source: "curator" as const, by: "curator:user-1234" },
+    ])
+      expect(
+        writableGalleryPlatformClassification(platform(fields)),
+        JSON.stringify(fields),
+      ).toBeNull();
+  });
+});
+
+describe("tag writes and suggestions", () => {
+  it("stores a concept's name as its canonical tag and anything else as typed, in any script", () => {
+    expect(
+      canonicalGalleryTags([
+        "运放",
+        "OPA",
+        "自制 基准板",
+        "  My   Tag! ",
+        "op-amp",
+        "!!!",
+        7,
+      ]),
+    ).toEqual({
+      tags: ["operational amplifier", "自制 基准板", "my tag"],
+      resolutions: [
+        {
+          input: "运放",
+          tag: "operational amplifier",
+          resolution: "canonicalized",
+        },
+        { input: "OPA", resolution: "dropped", reason: "duplicate" },
+        { input: "自制 基准板", tag: "自制 基准板", resolution: "custom" },
+        { input: "  My   Tag! ", tag: "my tag", resolution: "custom" },
+        { input: "op-amp", resolution: "dropped", reason: "duplicate" },
+        { input: "!!!", resolution: "dropped", reason: "empty" },
+      ],
+    });
+    const many = canonicalGalleryTags(
+      Array.from({ length: 13 }, (_, index) => `tag ${index}`),
+    );
+    expect(many.tags).toHaveLength(12);
+    expect(many.resolutions.at(-1)).toEqual({
+      input: "tag 12",
+      resolution: "dropped",
+      reason: "limit",
+    });
+    expect(canonicalGalleryTags(undefined)).toEqual({
+      tags: [],
+      resolutions: [],
+    });
+  });
+
+  it("suggests the concepts a circuit's name and description name, then the rest", () => {
+    const suggested = suggestGalleryTags({
+      text: "A folded cascode with a bandgap; 一个运放",
+      tags: [],
+      draft: "",
+    });
+    expect(suggested.slice(0, 3)).toEqual([
+      "folded cascode",
+      "bandgap",
+      "operational amplifier",
+    ]);
+    expect(new Set(suggested).size).toBe(GALLERY_CONCEPTS.length);
+  });
+
+  it("ranks the chosen function's implementations first and leaves out what the entry names", () => {
+    const suggested = suggestGalleryTags({
+      text: "a bandgap",
+      tags: ["opamp", "folded cascode"],
+      draft: "",
+    });
+    expect(suggested).not.toContain("operational amplifier");
+    expect(suggested).not.toContain("folded cascode");
+    const serving = GALLERY_CONCEPTS.filter(
+      (concept) =>
+        concept.kind === "implementation" &&
+        concept.appliesTo?.includes("operational-amplifier") &&
+        concept.tag !== "folded cascode",
+    ).map((concept) => concept.tag);
+    expect(suggested.slice(0, serving.length)).toEqual(serving);
+    expect(suggested[serving.length]).toBe("bandgap");
+  });
+
+  it("matches a draft through aliases, Chinese names and abbreviations included", () => {
+    for (const draft of ["运放", "OPA", "op-a"])
+      expect(suggestGalleryTags({ text: "", tags: [], draft })[0], draft).toBe(
+        "operational amplifier",
+      );
+    expect(suggestGalleryTags({ text: "", tags: [], draft: "bgr" })).toEqual([
+      "bandgap",
+    ]);
   });
 });
 

@@ -77,6 +77,13 @@ export default defineConfig({
                     test: /[/\\](?:gallery-contributors|components[/\\](?:dismiss-details|gallery-reading-entry|portfolio-visibility))\.ts$/u,
                     includeDependenciesRecursively: false,
                   },
+                  // The taxonomy view with its first-paint reader, not a
+                  // request of its own.
+                  {
+                    name: "gallery-taxonomy",
+                    test: /[/\\]gallery-taxonomy(?:-view\.json|\.ts)$/u,
+                    includeDependenciesRecursively: false,
+                  },
                 ],
               },
             },
