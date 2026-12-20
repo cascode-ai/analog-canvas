@@ -3118,6 +3118,7 @@ test("tag categories select all children, retain other groups and expose mixed s
       );
     return route.fulfill({ json: { entries: [], nextCursor: null } });
   });
+  // Buffers holds more tags than `buffer`, so that group stays partly selected.
   await page.goto("/?tags=buffer");
   const sidebar = page.getByTestId("gallery-tag-sidebar");
   const category = sidebar.getByRole("checkbox", {
@@ -3132,7 +3133,7 @@ test("tag categories select all children, retain other groups and expose mixed s
     has: page.getByRole("checkbox", { name: "Amplifiers", exact: true }),
   });
   await expect(category).toHaveAttribute("aria-checked", "false");
-  await expect(buffer).toHaveAttribute("aria-checked", "true");
+  await expect(buffer).toHaveAttribute("aria-checked", "mixed");
   await category.click();
   await expect(category).toHaveAttribute("aria-checked", "true");
   const children = group.locator(".gallery-sidebar-tag");
@@ -3165,7 +3166,7 @@ test("tag categories select all children, retain other groups and expose mixed s
   await expect(category).toHaveAttribute("aria-checked", "true");
   await category.press("Enter");
   await expect(category).toHaveAttribute("aria-checked", "false");
-  await expect(buffer).toHaveAttribute("aria-checked", "true");
+  await expect(buffer).toHaveAttribute("aria-checked", "mixed");
   await expect.poll(() => queries.at(-1)).toEqual(["buffer"]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: /^Search & filters/ }).click();
@@ -3173,7 +3174,7 @@ test("tag categories select all children, retain other groups and expose mixed s
   await expect(category).toHaveAttribute("aria-checked", "true");
   await category.click();
   await expect(category).toHaveAttribute("aria-checked", "false");
-  await expect(buffer).toHaveAttribute("aria-checked", "true");
+  await expect(buffer).toHaveAttribute("aria-checked", "mixed");
 });
 
 test("the tag sidebar resizes by dragging and keyboard, remembers width and adapts to narrow windows", async ({
