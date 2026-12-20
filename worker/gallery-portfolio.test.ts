@@ -73,8 +73,9 @@ it("counts Insights views over inclusive UTC days from the day counting began", 
   try {
     const env = environment(),
       cookie = await makerOf(env);
-    const id = await submitOne(env, "Earlier", { cookie }),
-      fresh = await submitOne(env, "New", { cookie });
+    const id = await submitOne(env, "Earlier", { cookie });
+    // A second circuit that never gets views: counted in `quiet` only.
+    await submitOne(env, "New", { cookie });
     const read = async (key: string) =>
       (await route(env, new Request(ORIGIN + "/api/gallery/" + key))).json();
     const card = (await read("bylines?ids=" + id)).cards[0];
@@ -85,7 +86,9 @@ it("counts Insights views over inclusive UTC days from the day counting began", 
       since: VIEWS_SINCE,
       daily: [],
       views: 0,
-      entries: [{ views: 0 }, { views: 0 }],
+      // Circuits without views in the period are counted, not listed.
+      entries: [],
+      quiet: 2,
       reused: false,
     });
     const day = (n: number) =>
@@ -112,10 +115,8 @@ it("counts Insights views over inclusive UTC days from the day counting began", 
         { day: day(29), views: 5 },
         { day: day(0), views: 2 },
       ],
-      entries: [
-        { id, views: 7, likes: 0, reuses: 0 },
-        { id: fresh, views: 0 },
-      ],
+      entries: [{ id, views: 7, likes: 0, reuses: 0 }],
+      quiet: 1,
     });
     expect(await read(path + 7)).toMatchObject({ views: 2 });
     // Ninety days reach past the first counted day; older rows stay out.
@@ -142,7 +143,8 @@ it("counts Insights views over inclusive UTC days from the day counting began", 
     expect(await read(path + 30)).toMatchObject({
       daily: [],
       views: 0,
-      entries: [{ id: fresh, views: 0 }],
+      entries: [],
+      quiet: 1,
     });
   } finally {
     vi.useRealTimers();
@@ -269,13 +271,12 @@ it("credits each direct pair once, across placements and kinds, without exposing
     id: B,
     sourceName: expect.any(String),
   });
+  // No circuit has views, so none is listed; the Reuses column still shows.
   expect(await read("portfolio/" + handle + "?insights=30")).toMatchObject({
-    entries: expect.arrayContaining([
-      expect.objectContaining({ id: A, reuses: 2 }),
-    ]),
+    entries: [],
+    quiet: 4,
     reused: true,
   });
-  // A page without the reused circuit still shows the Reuses column.
   expect(
     await read("portfolio/" + handle + "?insights=30&offset=30"),
   ).toMatchObject({ entries: [], reused: true });
@@ -405,9 +406,9 @@ it("ranks visible contributors across pages with handle ties and a separate seat
   }[];
   expect(pageOne).toHaveLength(25);
   expect(pageTwo).toHaveLength(5);
-  expect(new Set([...pageOne, ...pageTwo].map((row) => row.username)).size).toBe(
-    30,
-  );
+  expect(
+    new Set([...pageOne, ...pageTwo].map((row) => row.username)).size,
+  ).toBe(30);
   expect((await read("limit=25")).rows).toEqual(pageOne);
   expect((await read("sort=reviews")).rows[0]).toMatchObject({
     rank: 1,

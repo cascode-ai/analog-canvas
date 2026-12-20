@@ -886,9 +886,10 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   Never cache identity responses.
 - `GET /api/gallery/portfolio/<username>?insights=30` returns `since` (the
   first counted day), `start` (never before it), `end`, daily and total views
-  of currently public works, and 30 circuits from `offset` by period views
-  with cumulative likes and direct public reuses as on the wall; `reused`
-  says whether any of them, on any page, was reused. Allow 7, 30
+  of currently public works, and 30 circuits with period views from `offset`
+  by period views, with cumulative likes and direct public reuses as on the
+  wall; `quiet` counts the public works without period views and `reused`
+  says whether any public work was reused. Allow 7, 30
   or 90 UTC days including today. Return 404 when unavailable. A missing day
   has no views. Profile, directory and Insights reads add none. Views never
   contribute to credit. The owner's Insights add their circuits' statistics
