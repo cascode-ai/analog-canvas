@@ -186,8 +186,14 @@ export async function contributorNames(env: GalleryEnv) {
   const counts = await directoryCounts(wallStoresOf(env, null, false));
   const actors = [...counts]
     .filter(([, c]) => c.circuits || c.fixes || c.reviews)
-    .map(([actor]) => actor)
-    .sort();
+    .sort(
+      ([leftActor, left], [rightActor, right]) =>
+        right.circuits - left.circuits ||
+        right.fixes - left.fixes ||
+        right.reviews - left.reviews ||
+        leftActor.localeCompare(rightActor),
+    )
+    .map(([actor]) => actor);
   if (!actors.length) return [];
   // Walk the identity ring in equal turns, independent of credit totals.
   // One directory batch includes reserves for hidden and nonhuman accounts.

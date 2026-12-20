@@ -127,9 +127,9 @@ Link reports, proposals, reproductions and reviews or thank their contributors b
 
 Thank you to everyone who shares circuits, fixes drawings or reviews public work.
 
-[![This week’s Gallery contributors. Open the full directory.](https://analog-canvas.tokenzhang.com/contributors.svg)](https://analog-canvas.tokenzhang.com/contributors)
+<a href="https://analog-canvas.tokenzhang.com/contributors" target="_blank" rel="noopener noreferrer"><img src="https://analog-canvas.tokenzhang.com/contributors.svg" alt="This week’s Gallery contributors. Open the full directory."></a>
 
-[Browse all Gallery contributors](https://analog-canvas.tokenzhang.com/contributors)
+<a href="https://analog-canvas.tokenzhang.com/contributors" target="_blank" rel="noopener noreferrer">Browse all Gallery contributors</a>
 
 Software contributors · [Canvas](https://github.com/cascode-ai/analog-canvas/graphs/contributors) ·
 [PDKs](https://github.com/cascode-ai/analog-canvas-pdks/graphs/contributors) ·
