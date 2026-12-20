@@ -311,11 +311,12 @@ export function portfolioInsights(
       end,
     )
     .toArray();
+  // Only circuits viewed in the period are listed; `quiet` counts the rest.
   const rows = sql
     .exec<{ id: string; name: string; views: number; likes: number }>(
-      `SELECT e.id,e.name,${PERIOD_VIEWS} AS views,
+      `SELECT id,name,views,likes FROM (SELECT e.id,e.name,e.created_at,${PERIOD_VIEWS} AS views,
      (SELECT COALESCE(SUM(hearts),0) FROM gallery_likes WHERE entry_id=e.id) AS likes
-     ${authored} ORDER BY views DESC,e.created_at DESC,e.id LIMIT 31 OFFSET ?`,
+     ${authored}) WHERE views>0 ORDER BY views DESC,created_at DESC,id LIMIT 31 OFFSET ?`,
       start,
       end,
       actor,
@@ -325,10 +326,16 @@ export function portfolioInsights(
     .toArray();
   // The Reuses column shows when any of the author's circuits was reused,
   // whichever page is shown; the cached map covers every source.
-  const works = sql
-    .exec<{ id: string }>(`SELECT e.id ${authored}`, actor, actor)
-    .toArray()
-    .map((row) => row.id);
+  const viewed = sql
+    .exec<{ id: string; views: number }>(
+      `SELECT e.id,${PERIOD_VIEWS} AS views ${authored}`,
+      start,
+      end,
+      actor,
+      actor,
+    )
+    .toArray();
+  const works = viewed.map((row) => row.id);
   const reuses = reuseCounts(sql, works, cache);
   return {
     since: VIEWS_SINCE,
@@ -340,6 +347,7 @@ export function portfolioInsights(
       .slice(0, 30)
       .map((row) => ({ ...row, reuses: reuses[row.id] ?? 0 })),
     more: rows.length > 30,
+    quiet: viewed.filter((row) => !row.views).length,
     reused: works.some((id) => (reuses[id] ?? 0) > 0),
   };
 }

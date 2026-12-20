@@ -4120,6 +4120,8 @@ test.describe("Contributor portfolio", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    // Ninety days of counting, so every period shows different days.
+    await page.clock.setFixedTime(new Date("2027-04-01T12:00:00Z"));
     const work = { ...ENTRY, reuseCount: 3, likes: 2, views: 11 };
     await mockGallery(page, [work]);
     await mockPreviews(page);
@@ -4174,6 +4176,7 @@ test.describe("Contributor portfolio", () => {
               },
             ],
             more: false,
+            quiet: 2,
             reused: true,
           },
         });
@@ -4219,6 +4222,9 @@ test.describe("Contributor portfolio", () => {
     const insights = page.getByRole("region", { name: "Views" });
     await expect(insights).toContainText("Nov 20");
     await expect(insights.getByRole("row").last()).toContainText("11");
+    await expect(insights).toContainText(
+      "2 other circuits had no views in this period.",
+    );
     // Reuses is a column only because this circuit has some.
     await expect(
       insights.getByRole("columnheader", { name: "Reuses" }),
@@ -4261,6 +4267,122 @@ test.describe("Contributor portfolio", () => {
     );
     await expect.poll(() => overviews).toBe(2);
     await expect(insights).toContainText("Nov 20");
+  });
+  test("Insights draw the whole week before counting reaches a week, with no period to choose", async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date("2026-12-21T12:00:00Z"));
+    await mockGallery(page, [ENTRY]);
+    await mockPreviews(page);
+    await page.route("**/api/gallery/portfolio/kai_1?*", (r) => {
+      const params = new URL(r.request().url()).searchParams;
+      if (params.get("insights") === "7")
+        return r.fulfill({
+          json: {
+            since: "2026-12-20",
+            start: "2026-12-20",
+            end: "2026-12-21",
+            views: 3,
+            daily: [{ day: "2026-12-21", views: 3 }],
+            entries: [],
+            more: false,
+            quiet: 1,
+            reused: false,
+          },
+        });
+      return r.fulfill({
+        json: {
+          username: "kai_1",
+          displayName: "Kai",
+          insights: true,
+          pins: [],
+          entries: [ENTRY],
+          counts: { circuits: 1, reuses: 0, reviews: 0, fixes: 0 },
+        },
+      });
+    });
+    await page.goto("/@kai_1#insights");
+    const insights = page.getByRole("region", { name: "Views" });
+    await expect(insights).toContainText("Last 7 days");
+    await expect(insights.getByRole("combobox")).toHaveCount(0);
+    // Seven days, the five before counting began shaded.
+    await expect(insights.locator(".insights-trend span")).toHaveCount(7);
+    await expect(insights.locator(".insights-trend .uncounted")).toHaveCount(5);
+    await expect(insights).toContainText("Dec 15");
+    await expect(insights).toContainText("Counting began Dec 20.");
+    await expect(insights.getByRole("table")).toHaveCount(0);
+    await expect(insights).toContainText(
+      "No circuit had views in this period.",
+    );
+  });
+  test("Contributions fold a day's fixes into one row, drop a repeated dataset byline and clamp long notes", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 860, height: 900 });
+    await mockGallery(page, [ENTRY]);
+    await mockPreviews(page);
+    const fix = (n: number, at: string, name = "Stage " + n) => ({
+      id: "w" + n,
+      name,
+      author: "AnalogRetriever (redrawn)",
+      at,
+      recordId: "f" + n,
+    });
+    await page.route("**/api/gallery/portfolio/kai_1?*", (r) => {
+      if (new URL(r.request().url()).searchParams.has("records"))
+        return r.fulfill({
+          json: {
+            reuses: [],
+            fixes: [
+              fix(1, "2026-12-15T10:00:00Z", "AnalogRetriever #5050 · BJT"),
+              fix(2, "2026-12-15T09:00:00Z"),
+              fix(3, "2026-12-15T08:00:00Z"),
+              fix(4, "2026-12-10T08:00:00Z", "AnalogRetriever #12 · OTA"),
+            ],
+            reviews: [
+              {
+                id: "w9",
+                name: "Bandgap",
+                author: "Mira",
+                at: "2026-12-12T08:00:00Z",
+                recordId: "r9",
+                kind: "pass",
+                note: "Looks right. ".repeat(80),
+              },
+            ],
+          },
+        });
+      return r.fulfill({
+        json: {
+          username: "kai_1",
+          displayName: "Kai",
+          insights: true,
+          pins: [],
+          entries: [ENTRY],
+          counts: { circuits: 1, reuses: 0, reviews: 1, fixes: 4 },
+        },
+      });
+    });
+    await page.goto("/@kai_1#contributions");
+    const rows = page.locator(".portfolio-records > ol > li");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toContainText("Fixed 3 circuits");
+    await expect(rows.nth(0).getByRole("link")).toHaveCount(0);
+    await rows.nth(0).getByText("Fixed 3 circuits").click();
+    await expect(rows.nth(0).getByRole("link")).toHaveCount(3);
+    // The dataset already names the circuit; others keep the byline.
+    await expect(rows.nth(0).getByRole("listitem").first()).toHaveText(
+      "AnalogRetriever #5050 · BJT",
+    );
+    await expect(rows.nth(0).getByRole("listitem").nth(1)).toContainText(
+      "by AnalogRetriever (redrawn)",
+    );
+    await expect(rows.nth(2)).toHaveText(/^Fixed AnalogRetriever #12 · OTA/);
+    const note = rows.nth(1).locator(".record-note p");
+    const clamped = (await note.boundingBox())?.height ?? 0;
+    expect(clamped).toBeLessThan(60);
+    await rows.nth(1).getByRole("button", { name: "Show more" }).click();
+    expect((await note.boundingBox())?.height ?? 0).toBeGreaterThan(clamped);
   });
   test("circuit tree opens direct reuses by keyboard, steps back and follows a public portfolio on desktop and phone", async ({
     page,

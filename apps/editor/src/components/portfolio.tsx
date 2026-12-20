@@ -1,4 +1,11 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import "../styles/gallery-entry.css";
 import "./portfolio.css";
 import { GalleryChrome } from "./gallery-chrome";
@@ -48,6 +55,24 @@ function Pin() {
     </svg>
   );
 }
+function LinkIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+      <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+    </svg>
+  );
+}
 type Work = { id: string; name: string; author: string; at: string };
 export type Records = {
   reuses: (Work & { sourceId: string; sourceName: string; revision: string })[];
@@ -83,21 +108,44 @@ type Row = {
   action: ReactNode;
   work: Work;
   note?: string;
+  /** Fixes of one day, shown as one expandable row. */
+  group?: Records["fixes"];
 };
-function rowsOf(records: Records, kind: ContributionKind | "all"): Row[] {
+// Fixes made the same day collapse into one row, so a bulk pass of many
+// fixes reads as one line instead of a page of them. Days are the reader's,
+// as the row's date label is.
+function fixRows(fixes: Records["fixes"]): Row[] {
+  const days = new Map<string, Records["fixes"]>();
+  for (const fix of fixes) {
+    const key = new Date(fix.at).toDateString();
+    const day = days.get(key);
+    if (day) day.push(fix);
+    else days.set(key, [fix]);
+  }
   const rows: Row[] = [];
-  if (kind === "all" || kind === "fixes")
-    for (const row of records.fixes)
-      rows.push({
-        key: "f" + row.recordId,
-        at: row.at,
-        action: (
-          <a className="record-action" href={"/review?id=" + row.id}>
+  for (const day of days.values()) {
+    const [first] = day;
+    if (!first) continue;
+    rows.push({
+      key: "f" + first.recordId,
+      at: first.at,
+      action:
+        day.length > 1 ? (
+          <span className="record-action">Fixed</span>
+        ) : (
+          <a className="record-action" href={"/review?id=" + first.id}>
             Fixed
           </a>
         ),
-        work: row,
-      });
+      work: first,
+      ...(day.length > 1 ? { group: day } : {}),
+    });
+  }
+  return rows;
+}
+function rowsOf(records: Records, kind: ContributionKind | "all"): Row[] {
+  const rows: Row[] = [];
+  if (kind === "all" || kind === "fixes") rows.push(...fixRows(records.fixes));
   if (kind === "all" || kind === "reviews")
     for (const row of records.reviews)
       rows.push({
@@ -135,6 +183,38 @@ function rowsOf(records: Records, kind: ContributionKind | "all"): Row[] {
         work: row,
       });
   return rows.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+// A byline adds nothing when it is the profile's own name, or a dataset
+// whose name already starts the circuit's ("AnalogRetriever #5050 · …").
+function Byline({ work, profile }: { work: Work; profile: Portfolio }) {
+  const source = work.author.replace(/\s*\(.*\)$/, "");
+  const repeated = source.length > 2 && work.name.startsWith(source + " ");
+  return work.author === profile.displayName || repeated ? null : (
+    <small> by {work.author}</small>
+  );
+}
+// A review note shows two lines until its reader opens the rest.
+function Note({ text }: { text: string }) {
+  const note = useRef<HTMLParagraphElement>(null);
+  const [long, measure] = useState(false);
+  const [open, toggle] = useState(false);
+  useLayoutEffect(() => {
+    const node = note.current;
+    if (node) measure(node.scrollHeight > node.clientHeight + 1);
+  }, [text]);
+  return (
+    <div className="record-note">
+      <p ref={note} className={open ? undefined : "clamped"}>
+        {text}
+      </p>
+      {(long || open) && (
+        <button type="button" onClick={() => toggle(!open)}>
+          {open ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
+  );
 }
 
 function Contributions({
@@ -184,14 +264,29 @@ function Contributions({
           <ol>
             {rowsOf(records, kind).map((row) => (
               <li key={row.key}>
-                <span>
-                  {row.action} <a href={"/g/" + row.work.id}>{row.work.name}</a>
-                  {row.work.author !== profile.displayName && (
-                    <small> by {row.work.author}</small>
-                  )}
-                </span>
+                {row.group ? (
+                  <details className="record-group">
+                    <summary>
+                      {row.action} {row.group.length.toLocaleString()} circuits
+                    </summary>
+                    <ol>
+                      {row.group.map((work) => (
+                        <li key={work.recordId}>
+                          <a href={"/g/" + work.id}>{work.name}</a>
+                          <Byline work={work} profile={profile} />
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                ) : (
+                  <span>
+                    {row.action}{" "}
+                    <a href={"/g/" + row.work.id}>{row.work.name}</a>
+                    <Byline work={row.work} profile={profile} />
+                  </span>
+                )}
                 <time dateTime={row.at}>{dateLabel(row.at)}</time>
-                {row.note && <p>{row.note}</p>}
+                {row.note && <Note text={row.note} />}
               </li>
             ))}
           </ol>
@@ -321,7 +416,28 @@ export default function PortfolioPage({
         </div>
         <div>
           <Name>{profile.displayName}</Name>
-          <span className="portfolio-handle">@{profile.username}</span>
+          {/* A handle the site allocated means nothing to visitors. */}
+          {(owner || !PLACEHOLDER_HANDLE.test(profile.username)) && (
+            <span className="portfolio-handle">
+              @{profile.username}
+              <button
+                type="button"
+                className="portfolio-copy"
+                title="Copy profile link"
+                aria-label="Copy profile link"
+                onClick={() =>
+                  void navigator.clipboard
+                    .writeText(location.origin + "/@" + profile.username)
+                    .then(
+                      () => report("Profile link copied."),
+                      () => report("Copy the link from the address bar."),
+                    )
+                }
+              >
+                <LinkIcon />
+              </button>
+            </span>
+          )}
           {profile.affiliation && <span> · {profile.affiliation}</span>}
           {profile.bio && <p>{profile.bio}</p>}
           <div className="portfolio-links">
@@ -337,30 +453,19 @@ export default function PortfolioPage({
             )}
           </div>
         </div>
-        <div className="portfolio-actions">
-          {owner &&
-            (onEditProfile ? (
-              <button type="button" onClick={onEditProfile}>
-                Edit profile
-              </button>
-            ) : (
-              <a href="/account?tab=settings">Edit profile</a>
-            ))}
-          <button
-            type="button"
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(location.origin + "/@" + profile.username)
-                .then(
-                  () => report("Profile link copied."),
-                  () => report("Copy the link from the address bar."),
-                )
-            }
-          >
-            Copy link
-          </button>
-          {embedded && <a href={"/@" + profile.username}>Public view ↗</a>}
-        </div>
+        {(owner || embedded) && (
+          <div className="portfolio-actions">
+            {owner &&
+              (onEditProfile ? (
+                <button type="button" onClick={onEditProfile}>
+                  Edit profile
+                </button>
+              ) : (
+                <a href="/account?tab=settings">Edit profile</a>
+              ))}
+            {embedded && <a href={"/@" + profile.username}>Public view ↗</a>}
+          </div>
+        )}
       </section>
       {owner && PLACEHOLDER_HANDLE.test(profile.username) && (
         <p className="portfolio-hint">

@@ -1766,6 +1766,11 @@ test("the account opens on its own profile, which manages its submissions there 
   await expect(
     panel.getByRole("link", { name: "Public view ↗" }),
   ).toHaveAttribute("href", "/@" + handle);
+  // Its owner sees the allocated handle, with the link to copy beside it.
+  await expect(panel.locator(".portfolio-handle")).toHaveText("@" + handle);
+  await expect(
+    panel.getByRole("button", { name: "Copy profile link" }),
+  ).toBeVisible();
   await panel.getByRole("button", { name: "Manage" }).click();
   await expect(panel.getByTestId("mine-content")).toBeVisible();
   await expect(page).toHaveURL(/\/account\?tab=circuits#manage$/);
@@ -1775,4 +1780,25 @@ test("the account opens on its own profile, which manages its submissions there 
   // The public address offers its owner the same Manage section.
   await page.goto("/@" + handle + "#manage");
   await expect(page.getByTestId("mine-content")).toBeVisible();
+  // A visitor sees neither the allocated handle nor a link to copy.
+  await page.unroute(`**/api/gallery/portfolio/${handle}?*`);
+  await page.route(`**/api/gallery/portfolio/${handle}?*`, (route) =>
+    route.fulfill({
+      json: {
+        username: handle,
+        displayName: "Ada",
+        mine: false,
+        insights: true,
+        pins: [],
+        entries: [{ ...ENTRY, author: "Ada", canPin: false }],
+        counts: { circuits: 1, reuses: 0, fixes: 0, reviews: 0 },
+      },
+    }),
+  );
+  await page.goto("/@" + handle);
+  await expect(page.getByRole("heading", { name: "Ada" })).toBeVisible();
+  await expect(page.locator(".portfolio-handle")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Copy profile link" }),
+  ).toHaveCount(0);
 });
