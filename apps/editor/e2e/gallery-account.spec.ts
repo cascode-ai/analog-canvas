@@ -1398,10 +1398,7 @@ test("a reader copies a circuit's SPICE netlist from its ⋯ (#2758)", async ({
   await page.keyboard.press("Escape");
 
   // A circuit the card does not mark Netlist offers none.
-  await menu(drawing).click();
-  await expect(
-    page.getByTestId(`gallery-copy-address-${drawing.id}`),
-  ).toBeVisible();
+  await expect(menu(drawing)).toHaveCount(0);
   await expect(
     page.getByTestId(`gallery-copy-netlist-${drawing.id}`),
   ).toHaveCount(0);
@@ -1416,6 +1413,7 @@ test("a member withdraws their own entry from its tile, then restores or deletes
     ...ENTRY,
     id: "g-other",
     name: "Someone else's",
+    netlistable: true,
     ownerUserId: "member-2",
   };
   await mockGallery(page, [mine, theirs]);
@@ -1486,7 +1484,7 @@ test("a member withdraws their own entry from its tile, then restores or deletes
   await expect(
     page.getByTestId(`gallery-author-menu-${theirs.id}`),
   ).toHaveCount(0);
-  // Anyone else's tile still offers its address, behind a ⋯ that a pointer
+  // A netlist remains available, behind a ⋯ that a pointer
   // or the keyboard on the tile brings up.
   const more = page
     .getByTestId(`gallery-reader-menu-${theirs.id}`)
@@ -1501,8 +1499,8 @@ test("a member withdraws their own entry from its tile, then restores or deletes
   await expect(more).toHaveCSS("opacity", "1");
   await more.click();
   await expect(
-    page.getByTestId(`gallery-copy-address-${theirs.id}`),
-  ).toHaveAttribute("title", new RegExp(`/g/${theirs.id}$`));
+    page.getByTestId(`gallery-copy-netlist-${theirs.id}`),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId(`gallery-owner-reject-${mine.id}`)).toHaveCount(
     0,
@@ -1801,4 +1799,122 @@ test("the account opens on its own profile, which manages its submissions there 
   await expect(
     page.getByRole("button", { name: "Copy profile link" }),
   ).toHaveCount(0);
+});
+test("signed-out tile copies the latest public link without opening the circuit", async ({
+  page,
+}) => {
+  await mockGallery(page, [ENTRY]);
+  await mockPreviews(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.title = text;
+        },
+      },
+    });
+  });
+  await page.goto("/?utm_source=ignored#private");
+  const tile = page.getByTestId("gallery-tile-g-ring");
+  const copy = page.getByRole("button", { name: "Copy link", exact: true });
+  await expect(copy).toBeVisible();
+  const before = await tile.boundingBox();
+  const requests: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/gallery/g-ring?")) requests.push(r.url());
+  });
+  await tile.focus();
+  for (
+    let i = 0;
+    i < 12 && !(await copy.evaluate((el) => el === document.activeElement));
+    i++
+  )
+    await page.keyboard.press("Tab");
+  await expect(copy).toBeFocused();
+  await expect(copy).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveTitle(
+    "https://analog-canvas.tokenzhang.com/g/g-ring",
+  );
+  await expect(page.getByText("Link copied")).toBeVisible();
+  await expect(copy).toBeFocused();
+  expect(await tile.boundingBox()).toEqual(before);
+  expect(requests).toEqual([]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.evaluate(() =>
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      value: async () => {
+        throw new Error("denied");
+      },
+    }),
+  );
+  await copy.click();
+  await expect(page.getByRole("textbox", { name: "Public link" })).toHaveValue(
+    "https://analog-canvas.tokenzhang.com/g/g-ring",
+  );
+  await expect(page.getByText("Link copied")).toHaveCount(0);
+});
+test("a reading card shares public credit and handles cancellation and manual sharing", async ({
+  page,
+}) => {
+  const name = "Ω [Amp](bad) @everyone";
+  await page.route("**/api/gallery/bylines?*", (route) =>
+    route.fulfill({
+      json: { cards: [{ id: ENTRY.id, author: "Credited", fixers: [] }] },
+    }),
+  );
+  await mockGallery(page, [{ ...ENTRY, name }]);
+  await mockPreviews(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (data: ShareData) => {
+        document.title = JSON.stringify(data);
+        throw new DOMException("cancelled", "AbortError");
+      },
+    });
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.title = text;
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByTestId("gallery-tile-g-ring").click();
+  const card = page.getByTestId("gallery-reading-g-ring");
+  const x = card.getByRole("link", { name: "Post on X" });
+  await expect(x).toBeVisible();
+  await expect(x).toHaveAttribute("href", /Credited/);
+  const draft = new URL((await x.getAttribute("href"))!);
+  const url = "https://analog-canvas.tokenzhang.com/g/g-ring";
+  expect(draft.origin).toBe("https://twitter.com");
+  expect(draft.searchParams.get("url")).toBe(url);
+  expect(draft.searchParams.get("text")).toBe(name + " — Credited");
+  await card.getByRole("button", { name: "Discord" }).click();
+  await expect(card.getByText("Copied for Discord")).toBeVisible();
+  expect(await page.title()).toBe(
+    "Ω \\[Amp\\](bad) @\u200beveryone — Credited " + url,
+  );
+  const share = card.getByRole("button", { name: "Share", exact: true });
+  await share.click();
+  await expect(page).toHaveTitle(
+    JSON.stringify({ title: name, text: name + " — Credited", url }),
+  );
+  await expect(card.getByRole("dialog")).toHaveCount(0);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "share", { value: undefined });
+  });
+  await share.click();
+  await expect(card.getByLabel("Public link")).toHaveValue(url);
+  await expect(card.getByLabel("Markdown")).toHaveValue(
+    "[Ω \\[Amp\\](bad) @\u200beveryone — Credited](" + url + ")",
+  );
+  await expect(card.getByRole("link", { name: "Email" })).toHaveAttribute(
+    "href",
+    /^mailto:\?subject=/,
+  );
+  await page.keyboard.press("Escape");
+  await expect(share).toBeFocused();
 });

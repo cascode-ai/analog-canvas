@@ -4,6 +4,7 @@
  * request, and its link to open elsewhere. Neither page loads the editor;
  * someone who wants it anyway opens it for this tab.
  */
+import { GalleryShare } from "./gallery-share";
 import { PhoneCircuitTree } from "./gallery-circuit-tree";
 import { useByline, AuthorLink, Fixers, Views } from "./gallery-credit";
 import { recordGalleryView } from "../gallery-views";
@@ -128,15 +129,11 @@ function PhoneFeedback({ entry }: { entry: PhoneEntry }) {
 export function PhoneCircuitView({
   entry,
   netlist,
-  copied,
   onShowNetlist,
-  onCopyLink,
 }: {
   entry: PhoneEntry;
   netlist: PhoneNetlist | null;
-  copied: boolean;
   onShowNetlist: () => void;
-  onCopyLink: () => void;
 }) {
   // The wall's date, "Oct 19, 2026" (#2164).
   const day = dateLabel(entry.createdAt);
@@ -197,6 +194,7 @@ export function PhoneCircuitView({
           alt={`Schematic of ${entry.name}`}
         />
       </div>
+      <GalleryShare entry={entry} credit={credit} />
       {entry.description ? (
         <p className="phone-circuit-description">{entry.description}</p>
       ) : null}
@@ -246,9 +244,6 @@ export function PhoneCircuitView({
       <div className="phone-circuit-actions">
         <CiteLink entry={entry} />
         <a href="/">Back to the Gallery</a>
-        <button type="button" onClick={onCopyLink}>
-          {copied ? "Link copied" : "Copy link"}
-        </button>
         {netlist === null ? (
           <button
             type="button"
@@ -290,7 +285,6 @@ export function PhoneCircuitPage({
 }) {
   const state = initial ? use(initial) : null;
   const [netlist, setNetlist] = useState<PhoneNetlist | null>(null);
-  const [copied, setCopied] = useState(false);
   usePageTitle(
     state ? (state.status === "ready" ? state.entry.name : "Circuit") : null,
   );
@@ -333,12 +327,6 @@ export function PhoneCircuitPage({
       }))
       .then(setNetlist);
   };
-  const copyLink = () => {
-    void navigator.clipboard
-      ?.writeText(window.location.href)
-      .then(() => setCopied(true))
-      .catch(() => undefined);
-  };
   return (
     <div className="review-shell">
       <GalleryChrome subtitle="Circuit" visitStats={visitStats} />
@@ -346,9 +334,7 @@ export function PhoneCircuitPage({
         <PhoneCircuitView
           entry={state.entry}
           netlist={netlist}
-          copied={copied}
           onShowNetlist={showNetlist}
-          onCopyLink={copyLink}
         />
       ) : (
         <main className="phone-circuit">

@@ -321,9 +321,15 @@ restrictive CSP.
   comments alone. Tapping it opens Feedback on the card or at
   `/g/<id>#feedback` on a phone. Where a pointer hovers, a tile's ⋯ (and the
   Owner's reject ×) shows while the pointer or keyboard focus is on the tile;
-  a touch screen always shows it. It opens with **Copy address**, then, on a
-  tile marked Netlist, **Copy SPICE netlist** (the netlist alone, as
+  a touch screen always shows it. Signed-in readers can **Copy SPICE netlist**
+  there on a tile marked Netlist (the netlist alone, as
   [Entry and preview](#entry-and-preview) reads it).
+- Every public tile keeps **Copy link** visible. It copies the latest
+  HTTPS `/g/<id>` on the current public site without opening the tile.
+  Confirm success briefly or offer the selectable link on failure.
+  The opened card and phone page also offer **Post on X** (editable draft),
+  **Discord** (copy text) and **Share** (system sheet or link, Markdown and
+  email). Use the public title and credit. Only **Cite** pins a revision.
 - A click opens a tile into itself over the dimmed wall: the same card with
   its drawing large, its text in full, its description, every tag and
   **Open in editor** (`/g/<id>`). It fits the window: the drawing gives way,
@@ -489,7 +495,7 @@ A phone (`(max-width: 700px) and (pointer: coarse)`,
 `apps/editor/src/phone-viewing.ts`) browses the Gallery and views circuits;
 drawing needs a computer or a tablet. `/g/<id>` shows the circuit's preview,
 Feedback with the same reading and posting rules as the opened tile,
-facts, description, tags, its SPICE netlist on request and its link.
+facts, description, tags, its SPICE netlist on request and the card’s sharing actions.
 `/editor` says to draw on a computer or a tablet and links the Gallery.
 Neither loads the editor or preloads it. "Open the editor anyway" opens it for that tab
 (`icm.phone-editor` in sessionStorage).
