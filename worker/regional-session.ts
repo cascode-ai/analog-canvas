@@ -66,8 +66,8 @@ type SessionRow = {
   generation: number;
   actor_id: string | null;
 };
-const SESSION_SECONDS = 30 * 86400;
-const LOGIN_SECONDS = 600;
+export const REGIONAL_SESSION_SECONDS = 30 * 86400;
+export const REGIONAL_LOGIN_SECONDS = 600;
 
 /** Bind this store as AUTH in an isolated region; it never allocates users. */
 export class RegionalSessionDO {
@@ -493,7 +493,7 @@ export class RegionalSessionDO {
       "INSERT INTO regional_pending (state_hash, verifier, expires_at, return_path) VALUES (?, ?, ?, ?)",
       await digest(state),
       verifier,
-      this.now() + LOGIN_SECONDS * 1000,
+      this.now() + REGIONAL_LOGIN_SECONDS * 1000,
       returnPath(url.searchParams.get("return"), config.clientOrigin),
     );
     const target = new URL(REGIONAL_PREFIX + "authorize", config.origin);
@@ -511,7 +511,7 @@ export class RegionalSessionDO {
         "icm_regional_login",
         state,
         config.clientOrigin,
-        LOGIN_SECONDS,
+        REGIONAL_LOGIN_SECONDS,
       ),
     );
     return response;
@@ -567,7 +567,7 @@ export class RegionalSessionDO {
         JSON.stringify(lease.user),
         grant,
         lease.expiresAt,
-        this.now() + SESSION_SECONDS * 1000,
+        this.now() + REGIONAL_SESSION_SECONDS * 1000,
         this.now() + REGIONAL_REFRESH_MS,
         stateHash,
         lease.user.switchedFrom?.id ?? lease.user.id,
@@ -597,7 +597,7 @@ export class RegionalSessionDO {
         REGIONAL_SESSION_COOKIE,
         token,
         config.clientOrigin,
-        SESSION_SECONDS,
+        REGIONAL_SESSION_SECONDS,
       ),
     );
     response.headers.append(

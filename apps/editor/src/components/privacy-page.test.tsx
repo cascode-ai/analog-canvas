@@ -1,13 +1,20 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
   AUTH_HANDOFF_COOKIE,
   AUTH_HANDOFF_TTL_MS,
+  AUTH_OWNER_COOKIE,
   AUTH_SESSION_COOKIE,
   AUTH_SESSION_TTL_SECONDS,
-  AUTH_STATE_COOKIE,
 } from "../../../../worker/auth-do";
+import { REGIONAL_SESSION_COOKIE } from "../../../../worker/regional-auth-contract";
+import {
+  REGIONAL_LOGIN_SECONDS,
+  REGIONAL_SESSION_SECONDS,
+} from "../../../../worker/regional-session";
 import {
   AGENT_HASH_RETENTION_DAYS,
   ANALYTICS_OPT_OUT_COOKIE,
@@ -21,17 +28,49 @@ import { PrivacyPage, SITE_COOKIES } from "./privacy-page";
 const lifetime = (name: string) =>
   SITE_COOKIES.find((cookie) => cookie.name === name)?.lifetime;
 
+/**
+ * The name of every cookie the Worker and its analytics write, read from
+ * where each one is written: `cookie(NAME, …)`, `setCookie(NAME, …)` or a
+ * `${NAME}=…; Path=` template. A name that cannot be read fails the test.
+ */
+function cookiesTheCodeSets(): string[] {
+  const root = join(import.meta.dirname, "../../../..");
+  const source = ["worker", "apps/editor/analytics"]
+    .flatMap((directory) =>
+      readdirSync(join(root, directory))
+        .filter((name) => /(?<!\.test|test-support)\.ts$/u.test(name))
+        .map((name) => readFileSync(join(root, directory, name), "utf8")),
+    )
+    .join("\n");
+  const text = (expression: string): string => {
+    const literal = /^"([^"]+)"$/u.exec(expression)?.[1];
+    if (literal) return literal;
+    const name = expression.split(".").at(-1)!;
+    const value = new RegExp(
+      `\\b${name}(?:: string)?(?: =|:)\\s*("[^"]+"|[A-Z][\\w.]+)`,
+      "u",
+    ).exec(source)?.[1];
+    if (!value) throw new Error(`Unreadable cookie name ${expression}`);
+    return text(value);
+  };
+  const written = [
+    ...source.matchAll(/\b(?:setCookie|cookie)\(\s*("[^"]+"|[A-Z][A-Z_]+)/gu),
+    ...source.matchAll(/`\$\{([A-Z][A-Z_]+)\}=[^`]*; Path=/gu),
+  ];
+  return [...new Set(written.map((match) => text(match[1]!)))].sort();
+}
+
 describe("privacy notice", () => {
   it("lists every cookie the site sets, with the lifetimes the code uses", () => {
-    // A new cookie in the Worker without a row here fails this test.
     expect(SITE_COOKIES.map((cookie) => cookie.name).sort()).toEqual(
-      [
-        AUTH_SESSION_COOKIE,
-        AUTH_STATE_COOKIE,
-        AUTH_HANDOFF_COOKIE,
-        ANALYTICS_PERSISTENCE_IDENTITY.visitorCookie,
-        ANALYTICS_OPT_OUT_COOKIE,
-      ].sort(),
+      cookiesTheCodeSets(),
+    );
+    expect(lifetime(AUTH_OWNER_COOKIE)).toBe(lifetime(AUTH_SESSION_COOKIE));
+    expect(lifetime(REGIONAL_SESSION_COOKIE)).toBe(
+      `${REGIONAL_SESSION_SECONDS / 86_400} days`,
+    );
+    expect(lifetime("icm_regional_login")).toBe(
+      `${REGIONAL_LOGIN_SECONDS / 60} minutes`,
     );
     expect(lifetime(AUTH_SESSION_COOKIE)).toBe(
       `${AUTH_SESSION_TTL_SECONDS / 86_400} days`,
@@ -51,6 +90,17 @@ describe("privacy notice", () => {
       expect(markup).toContain(`<code>${cookie.name}</code>`);
     for (const retired of RETIRED_ANALYTICS_COOKIES)
       expect(markup).not.toContain(retired);
+  });
+
+  it("names the Hangzhou server and where simulations run", () => {
+    const markup = renderToStaticMarkup(<PrivacyPage />);
+    expect(markup).toContain(
+      "<strong>A server in Hangzhou, China</strong>, runs the same site",
+    );
+    expect(markup).toContain(
+      "<strong>Simulations</strong> run in your own browser",
+    );
+    expect(markup).not.toContain("run on the site’s servers");
   });
 
   it("says what an Agent's edits leave, kept as long as the code keeps them (#2793)", () => {
