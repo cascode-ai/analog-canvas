@@ -785,7 +785,8 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   server's answer (provider `ai` and a listed seat).
 - Owners may recycle and restore voluntary withdrawals, but not Owner-rejected
   entries or ones the Owner withdrew (`withdrawnByCurator`, 409
-  `invalid-status`). Owners may `DELETE` directly (entry, versions, likes).
+  `invalid-status`). Owners may `DELETE` directly (entry, versions, likes,
+  reference image).
 - The bin keeps each account's 25 newest recycled entries (older ones go when the
   account next publishes or recycles); ownerless legacy entries and Owner
   rejections or withdrawals are exempt.
@@ -1566,7 +1567,7 @@ tokens and codes are stored.
 - `POST /api/auth/profile` (1–40 chars) and `/logout` are same-origin.
 - `POST /api/auth/account/delete` `{confirm: "delete-account"}` (same-origin):
   an AI seat gets 409 `ai-account`. GalleryDO deletes the account's circuits,
-  versions, likes and Cloud Projects;
+  versions, reference images, likes and Cloud Projects;
   ComponentLibraryDO its components; AnalogArena unlinks its Voter
   ([Account deletion](analog-arena.md#account-deletion)); AuthDO last removes
   sessions, Owner tokens, codes, counters and the row. A failing step answers 503 leaving the

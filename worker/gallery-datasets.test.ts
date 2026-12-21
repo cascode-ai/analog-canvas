@@ -905,6 +905,28 @@ describe("reference datasets in stores of their own (#1510)", () => {
       id: "ag-309",
       sourceNetlist: "",
     });
+
+    // No route deletes a dataset's entry. Were one deleted in its store, the
+    // figure a redraw starts from stays, and shows again with the next import.
+    const refused = await call("/api/gallery/ag-308", { method: "DELETE" });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "dataset-read-only" });
+    const removed = await env.GALLERY.getByName("source:analoggenie").fetch(
+      "https://gallery/delete",
+      {
+        method: "POST",
+        body: JSON.stringify({ id: "ag-308", requireRecycled: false }),
+      },
+    );
+    expect(await removed.json()).toEqual({ id: "ag-308", deleted: true });
+    await post("/api/gallery/sources/analoggenie/entries", {
+      entries: [
+        { id: "ag-308", name: "Redrawn", projectText: projectText("Redrawn") },
+      ],
+    });
+    const again = await call(`${comparisons}/ag-308/figure`);
+    expect(again.status).toBe(200);
+    expect(Buffer.from(await again.arrayBuffer())).toEqual(png);
   });
 
   it("imports dataset subcomponents, links parents bidirectionally, and merges counts (#2658)", async () => {
