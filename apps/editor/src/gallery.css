@@ -962,16 +962,18 @@
   object-fit: contain;
 }
 
+/* A long name or measurement wraps or shortens; it never widens the column
+   past the card, which would clip every line on the right. */
 .gallery-tile-copy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   padding: 10px 12px 12px;
 }
 
-/* A long circuit name must not widen the column used to fit tag chips. */
+/* The column the tag chips are measured in. */
 .gallery-tile-copy:has(> .gallery-tile-tags) {
   position: relative;
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .gallery-tile-kicker {
@@ -1220,6 +1222,21 @@
 .gallery-tile-subcomponent {
   color: #4c3a8a;
   background: #ede9fa;
+}
+
+/* "Oct 1" stays on one line. */
+.gallery-tile-date {
+  white-space: nowrap;
+}
+
+/* A finger needs more room than the heart; the line keeps its height. */
+@media (pointer: coarse) {
+  .gallery-tile-like {
+    min-width: 32px;
+    min-height: 32px;
+    margin-block: -8px;
+    justify-content: center;
+  }
 }
 
 .gallery-tile-like {
@@ -2662,6 +2679,7 @@ div.gallery-contributor-status {
 
 .gallery-tile-facts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   font-size: 11px;
   line-height: 1.35;
