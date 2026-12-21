@@ -15,7 +15,7 @@ import {
 } from "./printers.js";
 import { designNodeLocations } from "./node-location.js";
 import type { NetlistPortCase } from "./net-name-codec.js";
-import { sourceModelCards } from "./source-model-cards.js";
+import { addCellModelCards, sourceModelCards } from "./source-model-cards.js";
 
 import type { DesignNetlistLocations } from "./printed-netlist.js";
 import {
@@ -355,6 +355,7 @@ export function createDesignNetlistExport(
   // question, and `unfinishedDrawingDiagnostics` is how a caller asks it.
   const deadEnds = deadEndNodeDiagnostics(project, ir, analysis.diagnostics);
   if (options.portCase) applyPortCase(ir, options.portCase);
+  addCellModelCards(project, ir, format);
   const printedIr = options.bodyPortOrder
     ? withBodyPortOrder(ir, options.bodyPortOrder)
     : ir;

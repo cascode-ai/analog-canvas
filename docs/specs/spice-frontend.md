@@ -46,6 +46,8 @@ adapter.
   foundry's models): kept as written, never read, a located warning
   (`SPICE_SOURCE_INCLUDE_EXTERNAL`). A model it would define has no card in
   the sources, so its device type comes from the caller.
+- A subcircuit's own `.model` card types only its own parts and precedes the
+  file's card of its name; another subcircuit's never counts.
 - A device naming a model no card declares records `importProvenance.status`
   `missing`; a type from the caller or an exact
   [ICS55 or GPDK045 MOS binding](netlist-export.md#process-configuration) supplies its

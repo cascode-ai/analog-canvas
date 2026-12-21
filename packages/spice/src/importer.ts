@@ -1885,7 +1885,12 @@ function importCircuitIR(
   options: SpiceImportOptions = {},
 ): { project: CircuitProject; diagnostics: SpiceDiagnostic[] } {
   const diagnostics = [...inputDiagnostics];
-  const modelTypeByName = new Map([
+  // A Cell reads its own cards, then the file's; never another Cell's.
+  const cardsRead = (cellName: string) => [
+    ...ir.models.filter((model) => model.cell === undefined),
+    ...ir.models.filter((model) => model.cell === cellName),
+  ];
+  const typesElsewhere = [
     ...[ICS55_MOS_MODELS, GPDK045_MOS_MODELS].flatMap((models) =>
       Object.entries(models).flatMap(
         ([type, names]: [string, readonly string[]]) =>
@@ -1895,19 +1900,24 @@ function importCircuitIR(
     ...[...(options.modelTypes ?? [])].map(
       ([name, type]) => [name.toLowerCase(), type.toLowerCase()] as const,
     ),
-    ...ir.models.map(
-      (model) =>
-        [model.name.toLowerCase(), model.modelType.toLowerCase()] as const,
-    ),
-  ]);
+  ];
+  const modelTypesOf = (cellName: string) =>
+    new Map([
+      ...typesElsewhere,
+      ...cardsRead(cellName).map(
+        (model) =>
+          [model.name.toLowerCase(), model.modelType.toLowerCase()] as const,
+      ),
+    ]);
   // A card declares a model, a binned `nch.1` its group `nch` too; a type
   // from elsewhere only draws it.
-  const declaredModels = new Set(
-    [
-      ...ir.models.map((model) => model.name),
-      ...(options.declaredModelNames ?? []),
-    ].flatMap((name) => modelGroupNames(name.toLowerCase())),
-  );
+  const declaredModelsOf = (cellName: string) =>
+    new Set(
+      [
+        ...cardsRead(cellName).map((model) => model.name),
+        ...(options.declaredModelNames ?? []),
+      ].flatMap((name) => modelGroupNames(name.toLowerCase())),
+    );
   const builtInBodies = new Map<string, ImportedBody>([
     // A call the sources give no definition for is all a called block's
     // calls are; a Cell of that name is the author's own.
@@ -2033,8 +2043,8 @@ function importCircuitIR(
         ? { ...cell, nets: [...cell.nets, ...additionalGlobals] }
         : cell,
       diagnostics,
-      modelTypeByName,
-      declaredModels,
+      modelTypesOf(cell.name),
+      declaredModelsOf(cell.name),
       options,
       builtInBodies,
       spectreFileIds,

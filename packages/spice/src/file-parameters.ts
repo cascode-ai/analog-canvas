@@ -20,8 +20,8 @@ function namesRead(text: string): string[] {
  * top Cell of the file's cards holds them: a file of subcircuits alone, whose
  * `.param` the netlist written again would otherwise lose. Each comes with
  * those it reads in turn, a name before what reads it, ahead of the Cell's
- * own. One that cannot keep its meaning there, or that a called model's card
- * reads, is reported.
+ * own. One that cannot keep its meaning there, or that a called file-level
+ * model's card reads, is reported.
  */
 export function withFileParameters(
   ir: CircuitIR,
@@ -62,6 +62,9 @@ export function withFileParameters(
       [
         ...cell.parameters,
         ...cell.instances.flatMap((item) => Object.values(item.parameters)),
+        ...ir.models
+          .filter((model) => model.cell === cell.name)
+          .map((model) => ({ rawText: model.rawParameters })),
       ].flatMap((parameter) => namesRead(parameter.rawText)),
     );
     for (const name of read) {
@@ -94,7 +97,7 @@ export function withFileParameters(
     ),
   );
   for (const model of ir.models) {
-    if (!called.has(folded(model.name))) continue;
+    if (model.cell !== undefined || !called.has(folded(model.name))) continue;
     for (const name of new Set(namesRead(model.rawParameters))) {
       const parameter = byName.get(name);
       if (parameter)

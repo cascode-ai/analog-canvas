@@ -127,6 +127,8 @@ export const ModelDeclarationIRSchema = z.strictObject({
   modelType: z.string().min(1),
   rawParameters: z.string(),
   sourceRef: SourceSpanSchema,
+  /** The cell whose body holds the card, which only that cell reads. */
+  cell: z.string().min(1).optional(),
 });
 export const OpaqueStatementSchema = z.strictObject({
   kind: z.literal("opaque"),
