@@ -65,6 +65,12 @@ describe("Cloudflare deploy workflow", () => {
     }
   });
 
+  it("serves Production on its own domains alone", () => {
+    const config = readFileSync("wrangler.jsonc", "utf8");
+    expect(config).toMatch(/"workers_dev": false/u);
+    expect(config).toMatch(/"preview_urls": false/u);
+  });
+
   it("publishes regional approval only after all live checks, using the protected CI credential", () => {
     const approval = step("Publish regional verification receipt");
     expect(workflow.indexOf(approval)).toBeGreaterThan(
