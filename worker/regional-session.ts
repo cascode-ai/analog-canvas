@@ -15,9 +15,11 @@ import { coordinatesProjectDeletion } from "./project-region-scope";
 import {
   ACCOUNT_DELETE_PATH,
   ACCOUNT_DELETION_TICK,
+  ACCOUNT_DELETIONS_PER_TICK,
   purgeAccountResources,
   type AccountResourceBindings,
 } from "./account-deletions";
+import { deliveryBudget } from "./regional-action-budget";
 import {
   installRetiredAccounts,
   retireAccount,
@@ -750,39 +752,82 @@ export class RegionalSessionDO {
     });
   }
 
+  /**
+   * Every account in the feed first loses what one pass can remove, so a long
+   * Project journal holds back only the ordered receipts behind it.
+   */
   private async tickAccountDeletion(config: RegionalConfig): Promise<Response> {
-    const after = this.sql
+    const start = this.sql
       .exec<{ sequence: number }>(
         "SELECT sequence FROM regional_deletion_cursor WHERE singleton=1",
       )
       .one().sequence;
-    const result = await this.authority("deletions", { after });
-    // Compatible with the authority release before this endpoint was added.
-    if (result.status === 404 && config.accountDeletion !== true)
-      return answer({ status: "disabled" });
-    const job = result.body?.job as
-      { sequence?: unknown; userId?: unknown } | null | undefined;
-    if (result.body?.version !== 1) return answer({ status: "retry" }, 503);
-    if (job === null) return answer({ status: "caught-up" });
-    if (!job || !validAccountId(job.userId) || job.sequence !== after + 1)
-      return answer({ status: "retry" }, 503);
-    this.revokeAccount(job.userId);
-    if (
-      !(await purgeAccountResources(this.env, job.userId, {
+    let erasing: { sequence: number; userId: string } | undefined;
+    let interrupted = false;
+    for (
+      let after = start;
+      after < start + ACCOUNT_DELETIONS_PER_TICK;
+      after++
+    ) {
+      const result = await this.authority("deletions", { after });
+      // Compatible with the authority release before this endpoint was added.
+      if (result.status === 404 && config.accountDeletion !== true)
+        return answer({ status: "disabled" });
+      const job = result.body?.job as
+        { sequence?: unknown; userId?: unknown } | null | undefined;
+      if (result.body?.version === 1 && job === null) {
+        if (after === start) return answer({ status: "caught-up" });
+        break;
+      }
+      if (
+        result.body?.version !== 1 ||
+        !job ||
+        !validAccountId(job.userId) ||
+        job.sequence !== after + 1
+      ) {
+        interrupted = true;
+        break;
+      }
+      const accepted = { sequence: job.sequence, userId: job.userId };
+      this.revokeAccount(accepted.userId);
+      const cleaned = await purgeAccountResources(this.env, accepted.userId, {
         site: config.clientOrigin,
-      }))
+      });
+      if (!cleaned) erasing ??= accepted;
+      // Receipts stay in the feed's order; a later one is confirmed next time.
+      else if (
+        !erasing &&
+        !(await this.acknowledgeDeletion(accepted.sequence))
+      ) {
+        interrupted = true;
+        break;
+      }
+    }
+    if (
+      erasing &&
+      !(
+        (await purgeAccountResources(this.env, erasing.userId, {
+          site: config.clientOrigin,
+          budget: deliveryBudget(),
+        })) && (await this.acknowledgeDeletion(erasing.sequence))
+      )
     )
-      return answer({ status: "retry" }, 503);
+      interrupted = true;
+    return interrupted
+      ? answer({ status: "retry" }, 503)
+      : answer({ status: "sent" });
+  }
+
+  private async acknowledgeDeletion(sequence: number): Promise<boolean> {
     const acknowledgement = await this.authority("deletions", {
-      acknowledge: job.sequence,
+      acknowledge: sequence,
     });
-    if (acknowledgement.body?.acknowledged !== job.sequence)
-      return answer({ status: "retry" }, 503);
+    if (acknowledgement.body?.acknowledged !== sequence) return false;
     this.sql.exec(
       "UPDATE regional_deletion_cursor SET sequence=MAX(sequence,?)",
-      job.sequence,
+      sequence,
     );
-    return answer({ status: "sent" });
+    return true;
   }
 
   private async applyByline(job: ProfileByline): Promise<boolean> {

@@ -10,9 +10,12 @@ import type { AgentSessionNamespaceLike } from "./agent-session-runtime";
 import { GALLERY_SOURCES, galleryStoreName } from "./gallery-sources";
 import type { GalleryNamespaceLike, SqlStorage } from "./gallery-store";
 import { answer, digest } from "./regional-auth-contract";
+import { deliveryBudget, type DeliveryBudget } from "./regional-action-budget";
 
 export const ACCOUNT_DELETE_PATH = "/api/auth/account/delete";
 export const ACCOUNT_DELETION_TICK = "/internal/account-deletion-tick";
+/** The accounts one tick clears before it erases any account's Project journal. */
+export const ACCOUNT_DELETIONS_PER_TICK = 20;
 
 export type AccountResourceBindings = AgentRegionalEnv & {
   GALLERY?: GalleryNamespaceLike;
@@ -140,41 +143,74 @@ export class AccountDeletions {
     return answer({ version: 1, job });
   }
 
+  /**
+   * Every waiting account first loses what one pass can remove, so a long
+   * Project journal delays only its own account's completion.
+   */
   async tick(
     env: AccountResourceBindings & { ARENA?: ArenaService },
     origin: string,
   ): Promise<Response> {
-    const job = this.sql
+    const jobs = this.sql
       .exec<Job>(
-        "SELECT * FROM account_deletions WHERE overseas_done=0 ORDER BY sequence LIMIT 1",
+        "SELECT * FROM account_deletions WHERE overseas_done=0 ORDER BY sequence LIMIT ?",
+        ACCOUNT_DELETIONS_PER_TICK,
       )
-      .toArray()[0];
-    if (!job) return answer({ status: "caught-up" });
-    const cleaned = await purgeAccountResources(env, job.user_id, {
-      site: origin,
-    });
+      .toArray();
+    if (!jobs.length) return answer({ status: "caught-up" });
+    const erasing: Job[] = [];
+    let pending = false;
+    const finish = async (job: Job) => {
+      if (!(await this.finish(env, job, origin))) pending = true;
+    };
+    for (const job of jobs)
+      if (await purgeAccountResources(env, job.user_id, { site: origin }))
+        await finish(job);
+      else erasing.push(job);
+    const budget = deliveryBudget();
+    for (const job of erasing)
+      if (
+        await purgeAccountResources(env, job.user_id, { site: origin, budget })
+      )
+        await finish(job);
+      else pending = true;
+    return pending
+      ? answer({ status: "retry" }, 503)
+      : answer({ status: "sent" });
+  }
+
+  private async finish(
+    env: { ARENA?: ArenaService },
+    job: Job,
+    origin: string,
+  ): Promise<boolean> {
     if (
-      !cleaned ||
-      (job.arena_account &&
-        !(await unlinkArenaVoter(env.ARENA, job.arena_account, origin)))
+      job.arena_account &&
+      !(await unlinkArenaVoter(env.ARENA, job.arena_account, origin))
     )
-      return answer({ status: "retry" }, 503);
+      return false;
     this.sql.exec(
       "UPDATE account_deletions SET overseas_done=1, arena_account=NULL WHERE sequence=?",
       job.sequence,
     );
-    return answer({ status: "sent" });
+    return true;
   }
 }
 
 /**
  * These targets are bindings, so the browser cannot supply a store or owner.
  * A site's own deletion also forgets the devices the account trusted there.
+ * One pass clears everything but a long Project journal, which its store
+ * erases a batch at a time; a `budget` repeats that store until it is done.
  */
 export async function purgeAccountResources(
   env: AccountResourceBindings,
   userId: string,
-  { replay = false, site }: { replay?: boolean; site?: string } = {},
+  {
+    replay = false,
+    site,
+    budget,
+  }: { replay?: boolean; site?: string; budget?: DeliveryBudget } = {},
 ): Promise<boolean> {
   const gallery = ["gallery", ...GALLERY_SOURCES.map(galleryStoreName)].map(
     (name) => env.GALLERY?.getByName(name),
@@ -190,11 +226,21 @@ export async function purgeAccountResources(
   const clean = async (target: (typeof targets)[number]) => {
     if (!target) return true;
     try {
-      const result = await target.fetch("https://resources/retire-account", {
-        method: "POST",
-        body: JSON.stringify({ userId, ...(replay ? { replay } : {}) }),
-      });
-      return result.ok;
+      for (;;) {
+        const result = await target.fetch("https://resources/retire-account", {
+          method: "POST",
+          body: JSON.stringify({ userId, ...(replay ? { replay } : {}) }),
+        });
+        if (result.ok) return true;
+        const { complete } = (await result.json()) as { complete?: boolean };
+        if (
+          complete !== false ||
+          !budget ||
+          budget.remaining-- <= 0 ||
+          Date.now() >= budget.until
+        )
+          return false;
+      }
     } catch {
       return false;
     }

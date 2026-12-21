@@ -16,6 +16,7 @@ import {
   submitOne,
 } from "./gallery.test-support";
 import { GalleryDO } from "./gallery-do";
+import { GalleryDO as DeployedGalleryDO } from "./index";
 import { RegionalProjectDO } from "./regional-projects";
 import { accounts, config, secret } from "./regional-auth.test-support";
 import { sha256Text } from "./sha256-text";
@@ -490,3 +491,141 @@ it("keeps overseas local deletion available outside the trial cohort", async () 
     deleted: { circuits: 0, likes: 0, projects: 0, components: 0 },
   });
 });
+
+it.each([
+  ["overseas", undefined],
+  ["overseas", "overseas"],
+  ["cn", "cn"],
+] as const)(
+  "clears every waiting account's public work in the first %s tick while a long Project journal is erased (publication replicas: %s)",
+  async (site, replicas) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const enabled = JSON.stringify({
+        ...JSON.parse(config),
+        accountDeletion: true,
+      });
+      const state = sqliteState();
+      // Both regions' stores erase through the same journal code; a source
+      // store fills it without the China store's quota grants.
+      const store = new DeployedGalleryDO(state, {
+        PROJECT_REGION: "overseas",
+        ...(replicas
+          ? { RESOURCE_REGION: replicas, RESOURCE_WRITES_ENABLED: "true" }
+          : {}),
+      });
+      const GALLERY = {
+        getByName: (name: string) => ({
+          fetch: async (url: string, init?: RequestInit) => {
+            // Each erased batch costs a tick six of its twenty seconds.
+            if (name === "gallery" && url.endsWith("/retire-account"))
+              vi.setSystemTime(Date.now() + 6_000);
+            return name === "gallery"
+              ? store.fetch(new Request(url, init))
+              : h.source.GALLERY.getByName(name).fetch(url, init);
+          },
+        }),
+      };
+      const h = accounts(
+        {
+          AUTH_REGIONAL_AUTHORITY: enabled,
+          ...(site === "overseas" ? { GALLERY } : {}),
+        },
+        {
+          AUTH_REGIONAL_CLIENT: enabled,
+          ...(site === "cn" ? { GALLERY } : {}),
+        },
+      );
+      const env = { ...h.source, PROJECT_REGION: "overseas" as const, GALLERY };
+      const heavy = await makerOf(h.source);
+      const next = await signIn(h.source.authDurable, "next@example.com");
+      const kept = await signIn(h.source.authDurable, "kept@example.com");
+      const drawing = async (cookie: string, name: string) =>
+        submitOne(env, name, { cookie });
+      const theirs = [
+        await drawing(heavy, "Heavy drawing"),
+        await drawing(next, "Next drawing"),
+      ];
+      const other = await drawing(kept, "Kept drawing");
+      const projects = 60;
+      for (let index = 0; index < projects; index++)
+        expect(
+          (await route(env, saveRequest(heavy, "Private " + index))).status,
+        ).toBe(201);
+      const like = await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${other}/like`, {
+          method: "POST",
+          headers: { origin: ORIGIN, cookie: heavy },
+          body: "{}",
+        }),
+      );
+      expect(await like.json()).toMatchObject({ likes: 1 });
+
+      const requestIds: string[] = [];
+      for (const cookie of [heavy, next]) {
+        const requestId = crypto.randomUUID();
+        requestIds.push(requestId);
+        const removal = await h.source.authDurable.fetch(
+          new Request(ORIGIN + "/api/auth/account/delete", {
+            method: "POST",
+            headers: { origin: ORIGIN, cookie },
+            body: JSON.stringify({ confirm: "delete-account", requestId }),
+          }),
+        );
+        expect(removal.status).toBe(202);
+      }
+      const progress = async (requestId: string) => {
+        const response = await h.source.authDurable.fetch(
+          new Request(ORIGIN + "/api/auth/account/delete", {
+            method: "POST",
+            headers: { origin: ORIGIN },
+            body: JSON.stringify({ requestId, statusOnly: true }),
+          }),
+        );
+        return (await response.json()).deletion[site];
+      };
+      const tick = () =>
+        (site === "cn" ? h.region : h.source.authDurable).fetch(
+          new Request("https://auth/internal/account-deletion-tick", {
+            method: "POST",
+          }),
+        );
+      const read = async (id: string) =>
+        (await route(env, new Request(`${ORIGIN}/api/gallery/${id}`))).status;
+      const journalled = () =>
+        state.storage.sql
+          .exec<{ payloads: number }>(
+            "SELECT COUNT(DISTINCT head) AS payloads FROM project_sync_payloads",
+          )
+          .one().payloads;
+      expect(journalled()).toBe(projects);
+
+      expect((await tick()).status).toBe(503);
+      expect(await Promise.all(theirs.map(read))).toEqual([404, 404]);
+      expect(await read(other)).toBe(200);
+      expect(
+        state.storage.sql.exec("SELECT 1 FROM gallery_likes").toArray(),
+      ).toEqual([]);
+      expect(await progress(requestIds[0]!)).toBe("pending");
+      // The authority finishes a cleared account at once; China confirms its
+      // receipts in the feed's order.
+      expect(await progress(requestIds[1]!)).toBe(
+        site === "overseas" ? "complete" : "pending",
+      );
+      const afterFirst = journalled();
+      expect(afterFirst).toBeGreaterThan(0);
+      expect(afterFirst).toBeLessThanOrEqual(projects - 32);
+
+      expect((await tick()).status).toBe(200);
+      expect(journalled()).toBe(0);
+      expect(await progress(requestIds[0]!)).toBe("complete");
+      await tick();
+      expect(await progress(requestIds[1]!)).toBe("complete");
+      expect((await tick()).status).toBe(200);
+      expect(await read(other)).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

@@ -811,11 +811,21 @@ export class GalleryDO {
       if (!validAccountId(body.userId))
         return Response.json({ error: "invalid-user" }, { status: 400 });
       const userId = body.userId;
+      // The Projects go first: their store notes the retired Project ids that
+      // deleteAccount's own rows would take with them. Journal events still
+      // to be erased then keep the job open, not the rest of the account.
+      let erasing: Response | undefined;
       if (this.regionalProjects) {
         const projects = await this.regionalProjects.handle(operation, body);
-        if (!projects.ok) return projects;
+        if (!projects.ok) {
+          const { complete } = (await projects.clone().json()) as {
+            complete?: boolean;
+          };
+          if (complete !== false) return projects;
+          erasing = projects;
+        }
       }
-      return this.state.storage.transactionSync(() => {
+      const deleted = this.state.storage.transactionSync(() => {
         retireAccount(this.sql, userId);
         this.sql.exec("DELETE FROM gallery_copies WHERE user_id=?", userId);
         forgetBoardAccount(this.sql, userId);
@@ -827,6 +837,7 @@ export class GalleryDO {
         );
         return deleteAccount(this.state, userId);
       });
+      return erasing ?? deleted;
     }
     const actor = isRecord(body.actor) ? body.actor.id : undefined;
     const submitting = isRecord(body.entry)
