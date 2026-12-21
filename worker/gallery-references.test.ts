@@ -95,4 +95,49 @@ describe("reference images", () => {
     expect((await call(reader)).status).toBe(404);
     expect(await entry()).not.toHaveProperty("hasReference");
   });
+
+  it("go with their entry and with their author's account", async () => {
+    const env = environment();
+    const maker = await makerOf(env);
+    const call = (path: string, method: string, body?: object) =>
+      route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${path}`, {
+          method,
+          headers: { Origin: ORIGIN, Cookie: maker },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        }),
+      );
+    const data = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 1, 2]);
+    const image = { type: "image/png", data: data.toString("base64") };
+    const publish = async (name: string) => {
+      const id = await submitOne(env, name, { cookie: maker });
+      expect(
+        (await call(`${id}/reference`, "PUT", { image, rights: true })).status,
+      ).toBe(200);
+      return id;
+    };
+    const kept = () =>
+      env.gallerySql
+        .exec<{ entry_id: string }>("SELECT entry_id FROM entry_references")
+        .toArray()
+        .map((row) => row.entry_id);
+
+    const first = await publish("Deleted alone");
+    const second = await publish("Deleted with its author");
+    expect((await call(first, "DELETE")).status).toBe(200);
+    expect(kept()).toEqual([second]);
+
+    const { owner_user_id: userId } = env.gallerySql
+      .exec<{
+        owner_user_id: string;
+      }>("SELECT owner_user_id FROM gallery_entries WHERE id = ?", second)
+      .one();
+    const deleted = await env.GALLERY.getByName("gallery").fetch(
+      "https://gallery/delete-account",
+      { method: "POST", body: JSON.stringify({ userId }) },
+    );
+    expect(await deleted.json()).toMatchObject({ entries: 1 });
+    expect(kept()).toEqual([]);
+  });
 });

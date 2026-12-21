@@ -18,25 +18,6 @@
     "typescript/no-misused-promises": "error",
     "typescript/switch-exhaustiveness-check": "error",
     "react-hooks/rules-of-hooks": "error",
-    "react-hooks/exhaustive-deps": "warn",
-    "typescript/no-non-null-assertion": "warn"
-  },
-  "overrides": [
-    {
-      "files": [
-        "**/*.test.ts",
-        "**/*.test.tsx",
-        "**/*.test.mjs",
-        "**/*.test-support.ts",
-        "**/*.test-fixture.ts",
-        "**/test-support/**",
-        "**/test-fixtures/**",
-        "**/e2e/**",
-        "apps/editor/census/**"
-      ],
-      "rules": {
-        "typescript/no-non-null-assertion": "off"
-      }
-    }
-  ]
+    "react-hooks/exhaustive-deps": "warn"
+  }
 }

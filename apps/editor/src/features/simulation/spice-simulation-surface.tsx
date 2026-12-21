@@ -845,12 +845,9 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
       );
       return;
     }
-    setArchives((current) =>
-      [
-        saved.value,
-        ...current.filter((item) => item.id !== saved.value.id),
-      ].slice(0, 10),
-    );
+    // Saving one can retire the oldest: show what the store holds now.
+    const listed = await archiveStore.list(project.id);
+    if (listed.ok) setArchives(listed.value);
   };
   const openArchivedRun = async (archiveId: string) => {
     setArtifactBusy(`archive:open:${archiveId}`);

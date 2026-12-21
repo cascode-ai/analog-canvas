@@ -180,6 +180,11 @@ function updateWallTiles(
   };
 }
 
+/** A circuit's likes as the server answers a thumb. */
+export type GalleryLike = Required<
+  Pick<GalleryFeedEntry, "likes" | "likedByViewer">
+>;
+
 /**
  * The wall once the server answered a thumb: the entry's own count, or,
  * when Liked narrows the wall and the like was taken back, the wall without
@@ -640,9 +645,12 @@ export function useGalleryWall({
    * One thumb per account, taken back by pressing again; the Owner's
    * accounts add a heart each press and `take` one back. The server owns the
    * count; this applies what it returns rather than guessing, so two tabs
-   * cannot drift apart.
+   * cannot drift apart, and answers it for a card the wall does not hold.
    */
-  async function toggleLike(entryId: string, take = false): Promise<void> {
+  async function toggleLike(
+    entryId: string,
+    take = false,
+  ): Promise<GalleryLike | undefined> {
     const failure = "Could not confirm the like. Try again.";
     reportLikeFailure(null);
     let response: Response;
@@ -663,10 +671,9 @@ export function useGalleryWall({
       reportLikeFailure((await requestFailureOf(response, failure)).message);
       return;
     }
-    const result = (await response.json().catch(() => null)) as {
-      likes?: number;
-      likedByViewer?: boolean;
-    } | null;
+    const result = (await response
+      .json()
+      .catch(() => null)) as GalleryLike | null;
     if (!result) {
       reportLikeFailure(failure);
       return;
@@ -676,6 +683,7 @@ export function useGalleryWall({
     );
     if (likedOnly) setTagCountsRefresh((previous) => previous + 1);
     announceGalleryChange({ entryId });
+    return result;
   }
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);

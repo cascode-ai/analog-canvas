@@ -115,6 +115,8 @@ const kinds = {
 export type ResourceKind = keyof typeof kinds;
 /** Figures may precede a drawing; review and fix history may outlive it. */
 const ROOTLESS = ["dataset_comparisons", "entry_references", "entry_fixes"];
+/** Of those, what a deleted account's entry leaves behind: never its picture. */
+const RETAINED = ["dataset_comparisons", "entry_fixes"];
 const fail = (error: string, status = 409) =>
   Response.json({ error }, { status });
 const metaTable = (prefix: string) =>
@@ -589,7 +591,7 @@ export class ResourceReplica {
 
   private clearRows(id: string, keepAudit = false) {
     const tables = keepAudit
-      ? this.tables.filter((t) => !ROOTLESS.includes(t.name))
+      ? this.tables.filter((t) => !RETAINED.includes(t.name))
       : this.tables;
     for (const table of [...tables].reverse())
       this.sql.exec(
@@ -1086,7 +1088,7 @@ export class ResourceReplica {
       if (event.retiredPublication === true)
         this.retirePublication(event.id, true);
       for (const [i, table] of this.tables.entries()) {
-        if (retiredLike || (erased && !ROOTLESS.includes(table.name))) continue;
+        if (retiredLike || (erased && !RETAINED.includes(table.name))) continue;
         const columns = schema[i]?.columns ?? [];
         for (const row of event.rows[i])
           this.sql.exec(

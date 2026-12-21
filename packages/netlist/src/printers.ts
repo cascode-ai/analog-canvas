@@ -104,6 +104,10 @@ function spiceModels(cell: DesignNetlistCell): string[] {
     .map(spiceModelCard);
 }
 
+/** The cards the imported subcircuit holds for the Cell, as they print. */
+const sourceModels = (cell: DesignNetlistCell): string[] =>
+  (cell.sourceModels ?? []).map(({ card }) => card);
+
 function globalModels(
   ir: DesignNetlistIR,
 ): NonNullable<DesignNetlistCell["models"]> {
@@ -190,7 +194,7 @@ function spiceCell(
       : []),
   ]);
   // Inside the body, so each Cell stays whole wherever it is included.
-  lines.push(...spiceModels(cell));
+  lines.push(...spiceModels(cell), ...sourceModels(cell));
   let offset = lines.join("\n").length + 1;
   for (const instance of cell.instances) {
     const card = printInstanceCard(
@@ -309,7 +313,7 @@ function renderSpice(
         ]),
       );
     if (root) {
-      append(...spiceModels(root));
+      append(...spiceModels(root), ...sourceModels(root));
       for (const instance of root.instances) {
         const card = printInstanceCard(
           instance,
@@ -395,6 +399,7 @@ function spectreCell(
     const card = spectreModelCard(model);
     if (card) lines.push(card);
   }
+  lines.push(...sourceModels(cell));
   let offset = lines.length ? lines.join("\n").length + 1 : 0;
   for (const instance of cell.instances) {
     const card = printInstanceCard(

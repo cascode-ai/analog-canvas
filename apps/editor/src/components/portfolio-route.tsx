@@ -39,7 +39,9 @@ export default function PortfolioRoute({
   onEditProfile?: () => void;
 }) {
   const epoch = useProfileEpoch();
-  const [profile, set] = useState<Portfolio | null>();
+  // The profile and the page of circuits it came with: the page asked for
+  // changes before its answer arrives.
+  const [answer, set] = useState<{ profile: Portfolio; page: number } | null>();
   const [{ view, kind }, select] = useState(() =>
     portfolioViewFromHash(location.hash),
   );
@@ -54,6 +56,10 @@ export default function PortfolioRoute({
     set(undefined);
     go(0);
   }, [username]);
+  // Overview and Contributions describe the profile from its first page.
+  useEffect(() => {
+    if (view === "overview" || view === "contributions") go(0);
+  }, [view]);
   useEffect(
     () =>
       readCredit<Portfolio>(
@@ -65,7 +71,7 @@ export default function PortfolioRoute({
               "",
               "/@" + data.username + location.search + location.hash,
             );
-          set(settle(data, status));
+          set(settle(data && { profile: data, page }, status));
         },
       ),
     [page, refresh, username, epoch, embedded],
@@ -88,8 +94,9 @@ export default function PortfolioRoute({
     <Suspense fallback={<p role="status">Loading profile…</p>}>
       <PortfolioPage
         visitStats={visitStats}
-        profile={profile}
+        profile={answer && answer.profile}
         page={page}
+        loadedPage={answer?.page ?? page}
         go={go}
         view={view}
         kind={kind}

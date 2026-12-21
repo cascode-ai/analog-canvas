@@ -288,17 +288,39 @@ function PortfolioRecentRow({ entry }: { entry: GalleryFeedEntry }) {
   );
 }
 
+/**
+ * When the newest circuit was published, or null when the loaded page cannot
+ * say: pins lead the first page, then the others, newest first.
+ */
+function latestPublished(profile: Portfolio, loadedPage: number) {
+  const { entries, pins } = profile;
+  const known =
+    loadedPage === 0 &&
+    (entries.length >= count(profile, "circuits") ||
+      entries.some((entry) => !pins.includes(entry.id)));
+  return known
+    ? entries.reduce<string | null>(
+        (newest, { createdAt }) =>
+          newest && newest >= createdAt ? newest : createdAt,
+        null,
+      )
+    : null;
+}
+
 function PortfolioOverview({
   profile,
+  loadedPage,
   onPin,
   onLike,
   show,
 }: {
   profile: Portfolio;
+  loadedPage: number;
   onPin: (entry: GalleryFeedEntry & { canPin: boolean }) => void;
   onLike: (id: string, take: boolean) => void;
   show: (view: Category) => void;
 }) {
+  const latest = latestPublished(profile, loadedPage);
   const pinned = profile.entries.filter((entry) =>
     profile.pins.includes(entry.id),
   );
@@ -339,7 +361,7 @@ function PortfolioOverview({
                 />
               ))}
             </div>
-          ) : (
+          ) : profile.pins.length ? null : (
             <div className="portfolio-empty">
               No pinned circuits yet. Pin up to six circuits from the Circuits
               tab.
@@ -394,10 +416,10 @@ function PortfolioOverview({
                 : "Not grouped yet"}
             </span>
           </div>
-          {profile.entries[0] && (
+          {latest && (
             <div className="portfolio-snapshot-row">
               <span>Latest published</span>
-              <strong>{dateLabel(profile.entries[0].createdAt)}</strong>
+              <strong>{dateLabel(latest)}</strong>
             </div>
           )}
           <div className="portfolio-snapshot-row">
@@ -434,7 +456,7 @@ function PortfolioCircuits({
   onLike: (id: string, take: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [group, setGroup] = useState("all");
+  const [chosenGroup, setGroup] = useState("all");
   const [sort, setSort] = useState<"newest" | "views" | "likes" | "reuses">(
     "newest",
   );
@@ -447,6 +469,8 @@ function PortfolioCircuits({
       ),
     [profile.entries],
   );
+  // The filters cover the loaded page: a group it has none of filters nothing.
+  const group = groups.includes(chosenGroup) ? chosenGroup : "all";
   const entries = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     const filtered = profile.entries.filter((entry) => {
@@ -497,10 +521,7 @@ function PortfolioCircuits({
           <select
             aria-label="Filter by group"
             value={group}
-            onChange={(event) => {
-              setGroup(event.currentTarget.value);
-              go(0);
-            }}
+            onChange={(event) => setGroup(event.currentTarget.value)}
           >
             <option value="all">All groups</option>
             {groups.map((item) => (
@@ -710,6 +731,7 @@ export default function PortfolioPage({
   visitStats,
   profile,
   page,
+  loadedPage,
   go,
   view: selected,
   show,
@@ -722,6 +744,8 @@ export default function PortfolioPage({
   records?: Records | null | undefined;
   profile: Portfolio | null | undefined;
   page: number;
+  /** The page `profile.entries` came with, until the page asked for arrives. */
+  loadedPage: number;
   go: (page: number) => void;
   view: Category;
   kind?: ContributionKind | "all";
@@ -933,6 +957,7 @@ export default function PortfolioPage({
       {view === "overview" ? (
         <PortfolioOverview
           profile={profile}
+          loadedPage={loadedPage}
           onPin={(entry) => void pin(entry)}
           onLike={(id, take) => void like(id, take)}
           show={(next) => show(next)}

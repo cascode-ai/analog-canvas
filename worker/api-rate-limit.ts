@@ -1,3 +1,4 @@
+import { addressNetwork } from "./agent-session-limits";
 import { bearerMatches } from "./bearer";
 import { SITE_USAGE_NOTE } from "../apps/editor/src/usage-policy-note";
 
@@ -35,13 +36,12 @@ export async function refuseApiFlood(
     return null;
   const address = request.headers.get("cf-connecting-ip");
   if (!address) return null;
-  const ownerJob = [
-    env.GALLERY_BACKUP_TOKEN,
-    env.STORE_BACKUP_TOKEN,
-  ].some((token) => bearerMatches(request, token));
+  const ownerJob = [env.GALLERY_BACKUP_TOKEN, env.STORE_BACKUP_TOKEN].some(
+    (token) => bearerMatches(request, token),
+  );
   if (ownerJob) return null;
   const allowed = await limiter
-    .limit({ key: address })
+    .limit({ key: addressNetwork(address) })
     .then(({ success }) => success)
     .catch(() => true);
   if (allowed) return null;

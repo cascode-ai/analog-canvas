@@ -1076,6 +1076,8 @@ export async function routeGalleryMaintenance(
     segments[1] === "schema-current" &&
     request.method === "POST"
   ) {
+    if (!sameOrigin(request))
+      return Response.json({ error: "forbidden" }, { status: 403 });
     if (!(await isAdmin(request, env))) {
       return Response.json({ error: "unauthorized" }, { status: 401 });
     }
@@ -1096,6 +1098,8 @@ export async function routeGalleryMaintenance(
     segments[1] === "netlist-badges" &&
     request.method === "POST"
   ) {
+    if (!sameOrigin(request))
+      return Response.json({ error: "forbidden" }, { status: 403 });
     if (!(await isAdmin(request, env))) {
       return Response.json({ error: "unauthorized" }, { status: 401 });
     }

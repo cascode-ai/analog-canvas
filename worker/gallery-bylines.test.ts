@@ -20,6 +20,34 @@ import {
 } from "./gallery.test-support";
 
 describe("AI account bylines", () => {
+  it("looks for renamed seats at start without reading a circuit's row", () => {
+    const queries: string[] = [];
+    const state = sqliteState(queries);
+    new GalleryDO(state);
+    queries.length = 0;
+    new GalleryDO(state);
+    const seats = queries.filter(
+      (query) =>
+        /^\s*UPDATE gallery_entr/u.test(query) &&
+        query.includes("owner_user_id = ?"),
+    );
+    expect(seats).toHaveLength(AI_SEATS.length * 2);
+    for (const query of seats) {
+      const plan = state.storage.sql
+        .exec<{ detail: string }>(
+          `EXPLAIN QUERY PLAN ${query}`,
+          ...Array.from(query.matchAll(/\?/gu), () => ""),
+        )
+        .toArray()
+        .map(({ detail }) => detail);
+      expect(plan).toContainEqual(
+        expect.stringContaining("COVERING INDEX idx_gallery_entries_card"),
+      );
+      // Nor is any version looked up by its key, which compares whole rows.
+      expect(plan.join("\n")).not.toContain("SEARCH gallery_entry_versions");
+    }
+  });
+
   it("gives an AI account's circuits and versions its listed name and the AI mark when the Gallery starts", () => {
     const state = sqliteState();
     new GalleryDO(state);

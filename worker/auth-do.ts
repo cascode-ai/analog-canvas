@@ -1,3 +1,5 @@
+import { addressNetwork } from "./agent-session-limits";
+import { sameOrigin } from "./same-origin";
 import { SiteOwners } from "./site-owner";
 import type { AgentRegionalEnv } from "./agent-regional-routing";
 import {
@@ -30,6 +32,7 @@ import {
   ACCOUNT_DELETION_TICK,
   AccountDeletions,
   deletionRequestId,
+  purgeAccountResources,
 } from "./account-deletions";
 import {
   MAX_DEVICE_ACCOUNTS,
@@ -395,20 +398,6 @@ function stateCookie(value: string, secure: boolean, maxAge: number): string {
     `${AUTH_STATE_COOKIE}=${value}; Path=/api/auth; HttpOnly; ` +
     `SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`
   );
-}
-
-// Same policy as the gallery's POST gate (duplicated to keep this module
-// free of the gallery's rendering imports): the browser's own metadata
-// must not contradict a same-origin request.
-function sameOrigin(request: Request): boolean {
-  const expected = new URL(request.url).origin;
-  const origin = request.headers.get("Origin");
-  const fetchSite = request.headers.get("Sec-Fetch-Site");
-  if (origin && origin !== expected) return false;
-  if (fetchSite && !["same-origin", "same-site", "none"].includes(fetchSite)) {
-    return false;
-  }
-  return true;
 }
 
 /** The credential in `Authorization: Bearer <credential>`, if any. */
@@ -1590,7 +1579,9 @@ export class AuthDO {
     const day = now.toISOString().slice(0, 10);
     const emailHash = await sha256(`login:${email}`);
     const clientIp = request.headers.get("cf-connecting-ip")?.trim();
-    const ipHash = clientIp ? await sha256(`login-ip:${clientIp}`) : null;
+    const ipHash = clientIp
+      ? await sha256(`login-ip:${addressNetwork(clientIp)}`)
+      : null;
     // The limit is per day; earlier days' counts serve no purpose.
     this.sql.exec("DELETE FROM login_rates WHERE day < ?", day);
     const used =
@@ -1943,6 +1934,11 @@ export class AuthDO {
       ))
     )
       return noStoreJson({ error: "devices-delete-failed" }, 503);
+    // Its likes, bookmarks and reviews in the reference datasets' stores, and
+    // the last two in the community's. With a regional authority the
+    // coordinated deletion does this in both regions.
+    if (!this.regional && !(await purgeAccountResources(this.env, user.id)))
+      return noStoreJson({ error: "gallery-delete-failed" }, 503);
     this.sql.exec("DELETE FROM sessions WHERE user_id = ?", user.id);
     this.sql.exec("DELETE FROM owner_tokens WHERE user_id = ?", user.id);
     if (user.email) {

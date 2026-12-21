@@ -89,6 +89,15 @@ async function mainBoardIdOf(env: GalleryEnv): Promise<string | null> {
   return status === 200 && typeof payload.id === "string" ? payload.id : null;
 }
 
+/** A path segment decoded, or "" when its percent escapes are malformed. */
+function decodedSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return "";
+  }
+}
+
 /**
  * An entry id from what a person pastes: the id itself, or any Canvas link that
  * names it (/g/<id>, /api/gallery/<id>…). Null when it names none.
@@ -104,7 +113,7 @@ export function entryIdOf(value: unknown): string | null {
     return null;
   }
   const match = /^\/(?:g|api\/gallery)\/([^/]+)/u.exec(url.pathname);
-  const id = match ? decodeURIComponent(match[1]!) : "";
+  const id = match ? decodedSegment(match[1]!) : "";
   return ENTRY_ID.test(id) ? id : null;
 }
 
@@ -311,7 +320,7 @@ export async function routeBoardsRequest(
     .slice("/api/board".length)
     .split("/")
     .filter(Boolean)
-    .map((segment) => decodeURIComponent(segment));
+    .map(decodedSegment);
   const boardId = await mainBoardIdOf(env);
   if (!boardId) return json({ error: "board-unavailable" }, 503);
 
@@ -448,14 +457,14 @@ export async function routeBoardsRequest(
         "default-src 'none'; style-src 'unsafe-inline'",
     });
     // One plain drawing per revision and rule, kept at the edge for the next reader.
-    const cache = immutable ? edgeCache() : null;
+    const cache = edgeCache();
     const key = new Request(
-      `${url.origin}${url.pathname}?v=${encodeURIComponent(String(payload.previewRevision))}&rule=${PLAIN_RULE}`,
+      `${url.origin}/api/board/preview/${entryId}?v=${encodeURIComponent(String(payload.previewRevision))}&rule=${PLAIN_RULE}`,
     );
     const cached = await cache?.match(key).catch(() => undefined);
     if (cached)
       return new Response(cached.body, {
-        headers: headers("private, max-age=86400"),
+        headers: headers(immutable ? "private, max-age=86400" : "no-store"),
       });
     let svg: string;
     try {

@@ -412,6 +412,7 @@ function collectDefinitions(
             modelType: statement.modelType,
             rawParameters: statement.rawParameters,
             sourceRef: statement.sourceRef,
+            ...(current ? { cell: current.name } : {}),
           });
           break;
         case "global":

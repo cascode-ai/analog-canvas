@@ -43,7 +43,6 @@ interface Job {
   revision: number;
   running: boolean;
   dismissed: boolean;
-  projectText: string;
   ids: string[] | null;
   failures: number;
   report: GalleryTopologyMatchReport;
@@ -76,35 +75,60 @@ export class TopologyTaskDO {
       "CREATE TABLE IF NOT EXISTS topology_job (part INTEGER PRIMARY KEY, text TEXT NOT NULL)",
     );
     state.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS topology_source (part INTEGER PRIMARY KEY, text TEXT NOT NULL)",
+    );
+    state.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS topology_region (id INTEGER PRIMARY KEY CHECK (id = 1), region TEXT NOT NULL)",
     );
   }
-  private read(): Job | null {
-    const rows = this.state.storage.sql
-      .exec<{ text: string }>("SELECT text FROM topology_job ORDER BY part")
-      .toArray();
-    return rows.length
-      ? (JSON.parse(rows.map((row) => row.text).join("")) as Job)
-      : null;
+  private load(table: "topology_job" | "topology_source"): string {
+    return this.state.storage.sql
+      .exec<{ text: string }>(`SELECT text FROM ${table} ORDER BY part`)
+      .toArray()
+      .map((row) => row.text)
+      .join("");
   }
-  private write(job: Job) {
+  /** Replace a table's text, split below SQLite's row-size limit; callers own the transaction. */
+  private store(table: "topology_job" | "topology_source", text: string) {
+    this.state.storage.sql.exec(`DELETE FROM ${table}`);
+    for (let offset = 0; offset < text.length;) {
+      let end = Math.min(text.length, offset + 128_000);
+      const last = text.charCodeAt(end - 1);
+      if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
+      this.state.storage.sql.exec(
+        `INSERT INTO ${table}(part, text) VALUES (?, ?)`,
+        offset,
+        text.slice(offset, end),
+      );
+      offset = end;
+    }
+  }
+  private read(): Job | null {
+    const text = this.load("topology_job");
+    if (!text) return null;
+    const { projectText, ...job } = JSON.parse(text) as Job & {
+      projectText?: string;
+    };
+    // A check saved before its source had rows of its own keeps its place.
+    if (projectText !== undefined)
+      this.state.storage.transactionSync(() => {
+        this.store("topology_source", projectText);
+        this.store("topology_job", JSON.stringify(job));
+      });
+    return job;
+  }
+  /** One transaction swaps the whole checkpoint; the source is written once. */
+  private write(job: Job, projectText?: string) {
     job.revision++;
-    const text = JSON.stringify(job);
-    // Split large snapshots below SQLite's row-size limit; one transaction
-    // swaps the entire checkpoint, never a partial Project or result list.
     this.state.storage.transactionSync(() => {
-      this.state.storage.sql.exec("DELETE FROM topology_job");
-      for (let offset = 0; offset < text.length;) {
-        let end = Math.min(text.length, offset + 128_000);
-        const last = text.charCodeAt(end - 1);
-        if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
-        this.state.storage.sql.exec(
-          "INSERT INTO topology_job(part, text) VALUES (?, ?)",
-          offset,
-          text.slice(offset, end),
-        );
-        offset = end;
-      }
+      if (projectText !== undefined) this.store("topology_source", projectText);
+      this.store("topology_job", JSON.stringify(job));
+    });
+  }
+  private clear() {
+    this.state.storage.transactionSync(() => {
+      this.store("topology_job", "");
+      this.store("topology_source", "");
     });
   }
   private async gallery(operation: string, body: unknown) {
@@ -136,7 +160,7 @@ export class TopologyTaskDO {
         },
         ...(url.searchParams.get("id") === job.id
           ? {}
-          : { projectText: job.projectText }),
+          : { projectText: this.load("topology_source") }),
       },
     });
   }
@@ -167,7 +191,7 @@ export class TopologyTaskDO {
     }
     let job = this.read();
     if (job && job.expiresAt <= this.now()) {
-      this.state.storage.sql.exec("DELETE FROM topology_job");
+      this.clear();
       job = null;
     }
     if (request.method === "GET") return this.response(job, url);
@@ -237,7 +261,6 @@ export class TopologyTaskDO {
       revision: 0,
       running: !report.complete,
       dismissed: false,
-      projectText: body.projectText,
       ids: null,
       failures: 0,
       report,
@@ -245,7 +268,7 @@ export class TopologyTaskDO {
     await this.state.storage.setAlarm(
       job.running ? this.now() + 100 : job.expiresAt,
     );
-    this.write(job);
+    this.write(job, body.projectText);
     return this.response(job, url);
   }
 
@@ -268,7 +291,7 @@ export class TopologyTaskDO {
       const current = this.read();
       if (!current) return null;
       if (current.expiresAt <= this.now()) {
-        this.state.storage.sql.exec("DELETE FROM topology_job");
+        this.clear();
         return null;
       }
       // Install a retry before external reads. Network waits stay outside the
@@ -288,7 +311,9 @@ export class TopologyTaskDO {
         job.report.total = job.ids.length;
         if (!(await this.checkpoint(job))) return;
       }
-      const source = projectElectricalGraph(parseProject(job.projectText));
+      const source = projectElectricalGraph(
+        parseProject(this.load("topology_source")),
+      );
       if (source.status !== "ready") throw new Error(source.reason);
       for (
         let step = 0;

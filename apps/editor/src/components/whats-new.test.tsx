@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChangeLogPage } from "./change-log-page";
 import { GalleryChrome } from "./gallery-chrome";
@@ -10,11 +10,16 @@ import { LATEST_CHANGE_DATE, markWhatsNewRead } from "./whats-new";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+// Node 25 has a localStorage of its own, unusable without a file, and Vitest
+// leaves it in jsdom's place.
+declare const jsdom: { window: Window };
+
 const READ = "icm.whatsnew.seen";
 let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.stubGlobal("localStorage", jsdom.window.localStorage);
   localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
@@ -23,6 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.unstubAllGlobals();
 });
 
 const show = (element: React.ReactNode) => act(() => root.render(element));

@@ -109,7 +109,8 @@ export function formatSiValue(
     return suffix === "°" ? `${trimmed}°` : `${trimmed} ${suffix}`;
   }
   const abs = Math.abs(value);
-  if (abs >= 1e15 || abs < 1e-18) {
+  // Past either end of the prefixes a fixed-point number would lose its digits.
+  if (abs >= 1e15 || abs < 1e-15) {
     return `${value.toExponential(Math.max(1, digits - 1))}${suffix ? ` ${suffix}` : ""}`;
   }
   let exp = Math.max(-15, Math.min(12, Math.floor(Math.log10(abs) / 3) * 3));
@@ -171,18 +172,21 @@ export function complexPhaseDeg(real: number, imag: number): number {
   return (Math.atan2(imag, real) * 180) / Math.PI;
 }
 
-/** Unwrap a phase trace in degrees so jumps across ±180° remain continuous. */
+/**
+ * Unwrap a phase trace in degrees so jumps across ±180° remain continuous. A
+ * missing sample stays NaN; the next one is compared with the last known.
+ */
 export function unwrapPhaseDeg(phases: readonly number[]): number[] {
-  if (phases.length === 0) return [];
-  const out = [phases[0]!];
   let offset = 0;
-  for (let i = 1; i < phases.length; i += 1) {
-    const delta = phases[i]! - phases[i - 1]!;
+  let last: number | undefined;
+  return phases.map((phase) => {
+    if (!Number.isFinite(phase)) return Number.NaN;
+    const delta = last === undefined ? 0 : phase - last;
     if (delta > 180) offset -= 360;
     else if (delta < -180) offset += 360;
-    out.push(phases[i]! + offset);
-  }
-  return out;
+    last = phase;
+    return phase + offset;
+  });
 }
 
 function fromTransient(
@@ -576,7 +580,7 @@ export function parseWaveformFromCsv(
               const im = imCol[i]!;
               return Number.isFinite(re) && Number.isFinite(im)
                 ? complexPhaseDeg(re, im)
-                : 0;
+                : Number.NaN;
             }),
           ),
           color,

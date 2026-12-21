@@ -611,3 +611,251 @@ describe("structural SPICE round trip", () => {
     expect(normalizedSemantics(after.ir!)).toEqual(normalizedSemantics(before));
   });
 });
+
+/** A file imported and exported again, by the public import and export. */
+async function reexported(
+  body: string,
+  format: "spice" | "spectre" = "spice",
+  files: Record<string, string> = {},
+) {
+  const imported = await importSpiceSources(
+    Object.entries({ "deck.sp": `* deck\n${body}\n`, ...files }).map(
+      ([path, text]) => ({ path, bytes: new TextEncoder().encode(text) }),
+    ),
+    "deck.sp",
+  );
+  expect(imported.successful, JSON.stringify(imported.diagnostics)).toBe(true);
+  const project = imported.project!;
+  const result = createDesignNetlistExport(project, {
+    format,
+    callsWithoutBodies: true,
+  });
+  return {
+    project,
+    diagnostics: result.diagnostics,
+    text: result.status === "ready" ? result.file.text : null,
+  };
+}
+
+const cellOf = (body: string) => `.subckt top a b c vss\n${body}\n.ends top`;
+
+describe("an imported netlist exported again", () => {
+  it("keeps a $ inside a name and drops a $ comment", async () => {
+    const { text, project } = await reexported(
+      cellOf(
+        [
+          "X1 a b net$1 vss inv",
+          "M$1 net$1 b c vss nch w=1u l=1u $ a comment",
+          "R1 net$1 a 1k $comment without a space",
+          "R2 net$1 b 2k,$ after a comma",
+          "$ a whole line",
+        ].join("\n"),
+      ),
+    );
+    expect(text).toBeNull();
+    // Only the reference M$1 is outside the names an export writes.
+    expect(
+      project.documents[0]!.instances.flatMap((item) => item.reference ?? []),
+    ).toEqual(["X1", "M$1", "R1", "R2"]);
+    const { text: nets } = await reexported(
+      cellOf("X1 a b net$1 vss inv\nR1 net$1 a 1k $comment"),
+    );
+    expect(nets).toContain("X1 a b net$1 vss inv\n");
+    expect(nets).toContain("R1 net$1 a 1k\n");
+    // The netlist the export wrote reads back as itself.
+    expect((await reexported(nets!)).text).toBe(nets);
+  });
+
+  it("keeps what a controlled source's card gives beside its gain", async () => {
+    const cards = cellOf(
+      [
+        "V1 a b 0",
+        "G1 a b c vss 1m m=4",
+        "E1 a c b vss 10",
+        "F1 a b V1 2 m=3",
+        "H1 a c V1 50",
+      ].join("\n"),
+    );
+    const { text } = await reexported(cards);
+    expect(text).toContain("G1 a b c vss 1m m=4\n");
+    expect(text).toContain("F1 a b V1 2 m=3\n");
+    expect(text).toContain("E1 a c b vss 10\n");
+    // Spectre's current-output sources take the same multiplier by the same name.
+    const { text: spectre } = await reexported(cards, "spectre");
+    expect(spectre).toContain("G1 (a b c vss) vccs gm=1m m=4\n");
+    expect(spectre).toContain("F1 (a b) cccs gain=2 probe=V1 m=3\n");
+  });
+
+  it("refuses a controlled source's parameter Spectre has no reviewed form for", async () => {
+    const cards = cellOf("E1 a b c vss 10 max=1.8\nR1 a c 1k");
+    expect((await reexported(cards)).text).toContain(
+      "E1 a b c vss 10 max=1.8\n",
+    );
+    const { text, diagnostics } = await reexported(cards, "spectre");
+    expect(text).toBeNull();
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "UNTRANSLATABLE_CONTROLLED_SOURCE_PARAMETER",
+        severity: "error",
+        parameter: "max",
+      }),
+    );
+  });
+
+  it("keeps a sine source's DC value apart from its offset in Spectre", async () => {
+    const { text } = await reexported(
+      cellOf(
+        "V1 a b DC 1 AC 1 SIN(0 1 1k)\nV2 a c DC 0.9 SIN(900m 1 1k)\nV3 c vss SIN(0.5 1 1k)",
+      ),
+      "spectre",
+    );
+    expect(text).toContain(
+      "V1 (a b) vsource type=sine dc=1 sinedc=0 ampl=1 freq=1k",
+    );
+    // One value where the two agree, or where the card gives no DC value.
+    expect(text).toContain("V2 (a c) vsource type=sine dc=900m ampl=1");
+    expect(text).toContain("V3 (c vss) vsource type=sine dc=0.5 ampl=1");
+  });
+
+  it("reads an R, C or L value given by name as the part's value", async () => {
+    const { text } = await reexported(
+      cellOf(
+        "R1 a b R=1k tc1=1m\nC1 a b c = 1p\nL1 a b L=1n\nR2 a b resistance={rv}\nR3 a c rmod L=1u W=2u",
+      ),
+    );
+    expect(text).toContain("R1 a b 1k tc1=1m\n");
+    expect(text).toContain("C1 a b 1p\n");
+    expect(text).toContain("L1 a b 1n\n");
+    expect(text).toContain("R2 a b {rv}\n");
+    // A length and width beside a model stay what they are.
+    expect(text).toContain("R3 a c rmod l=1u w=2u\n");
+  });
+
+  it.each([
+    ["0 EXP(0 1 1n 1n 5n 1n)", "DC 0 EXP(0 1 1n 1n 5n 1n)"],
+    ["0 PULSE(0 1.8 0 1n 1n)", "DC 0 PULSE(0 1.8 0 1n 1n)"],
+    ["vcm AC 1", "DC vcm AC 1"],
+    // A card with no DC value gains none: ngspice's is then the waveform's
+    // value at time zero.
+    ["PULSE(1 1.8 0 1n 1n)", "PULSE(1 1.8 0 1n 1n)"],
+    ["PULSE(0 vdd 0 1n 1n 5n 10n) AC 1", "PULSE(0 vdd 0 1n 1n 5n 10n) AC 1"],
+    ["EXP(0 1 1n 1n 5n 1n)", "EXP(0 1 1n 1n 5n 1n)"],
+  ])("exports the source tail %s", async (tail, written) => {
+    const { text } = await reexported(cellOf(`V1 a b ${tail}\nR1 a b 1k`));
+    expect(text).toContain(`V1 a b ${written}\n`);
+  });
+
+  it.each([
+    "E1 a b POLY(1) c vss 0 10",
+    "E1 a b POLY (1) c vss 0 10",
+    "E1 a b LAPLACE {V(c)} {1/(1+s)}",
+    "E1 a b VCVS c vss 10",
+    "G1 a b VCCS c vss 1m",
+    "V1 a b 0\nF1 a b POLY(1) V1 0 2",
+    "V1 a b 0\nH1 a b CCVS V1 50",
+  ])(
+    "refuses a controlled source that is not the linear form: %s",
+    async (cards) => {
+      const imported = await importSpiceSources(
+        [
+          {
+            path: "deck.sp",
+            bytes: new TextEncoder().encode(`* deck\n${cellOf(cards)}\n`),
+          },
+        ],
+        "deck.sp",
+      );
+      expect(imported.project).toBeNull();
+      expect(imported.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: "error",
+          message: expect.stringMatching(/not a linear controlled source/u),
+        }),
+      );
+    },
+  );
+
+  it("keeps a linear source whose control node starts with a form's name", async () => {
+    const { text } = await reexported(
+      cellOf(
+        "R1 poly_sense vss 1k\nR2 value vss 1k\nE1 a b poly_sense vss 10\nG1 a c value vss 1m",
+      ),
+    );
+    expect(text).toContain("E1 a b poly_sense vss 10\n");
+    expect(text).toContain("G1 a c value vss 1m\n");
+  });
+
+  it("reads .inc as .include", async () => {
+    const { text } = await reexported(
+      ".inc 'inv.sp'\nX1 a b inv\nR1 a b 1k",
+      "spice",
+      { "inv.sp": ".subckt inv i o\nR1 i o 5k\n.ends\n" },
+    );
+    expect(text).toContain(".subckt inv i o\nR1 i o 5k\n.ends inv");
+  });
+
+  it("gives each Cell the file-level parameters it reads, where no top Cell holds them", async () => {
+    const file = [
+      ".param wn='4*lmin' lmin=0.15u unused=1",
+      ".subckt inv a y vss",
+      "M1 y a vss vss nch W=wn L=lmin",
+      ".ends inv",
+      ".subckt buf a y vss rl={2*rl0}",
+      "X1 a y vss inv",
+      "R1 y vss {rl}",
+      ".ends buf",
+      ".param rl0=1k",
+      ".model nch nmos level=1",
+    ].join("\n");
+    const { text } = await reexported(file);
+    // In reading order, each name before what reads it.
+    expect(text).toContain(
+      ".subckt inv a y vss params: lmin=0.15u wn='4*lmin'\n",
+    );
+    expect(text).toContain(".subckt buf a y vss params: rl0=1k rl={2*rl0}\n");
+    expect(text).not.toContain("unused");
+    expect((await reexported(file, "spectre")).text).toContain(
+      "subckt inv (a y vss)\nparameters lmin=0.15u wn=4*lmin\n",
+    );
+    expect((await reexported(text!)).text).toContain(
+      ".subckt inv a y vss params: lmin=0.15u wn='4*lmin'\n",
+    );
+  });
+
+  it("says which file-level parameter a Cell or a model card cannot take", async () => {
+    const imported = await importSpiceSources(
+      [
+        {
+          path: "deck.sp",
+          bytes: new TextEncoder().encode(
+            [
+              "* deck",
+              ".param lmin=0.15u wn={4*lmin} vt0=0.5",
+              // Its own lmin would change what wn is.
+              ".subckt inv a y vss lmin=0.3u",
+              "M1 y a vss vss nch W={wn} L={lmin}",
+              ".ends inv",
+              ".model nch nmos level=1 vto={vt0}",
+              "",
+            ].join("\n"),
+          ),
+        },
+      ],
+      "deck.sp",
+    );
+    expect(imported.successful).toBe(true);
+    expect(imported.project!.documents[0]!.netlist!.formalParameters).toEqual([
+      { name: "lmin", defaultValue: "0.3u" },
+    ]);
+    expect(
+      imported.diagnostics.flatMap((item) =>
+        item.code === "SPICE_IMPORT_FILE_PARAMETER_LOST"
+          ? [`${item.severity} ${item.message}`]
+          : [],
+      ),
+    ).toEqual([
+      expect.stringMatching(/^warning .*\bwn\b.*\binv\b.*\blmin\b/u),
+      expect.stringMatching(/^warning .*\bvt0\b.*\bnch\b/u),
+    ]);
+  });
+});

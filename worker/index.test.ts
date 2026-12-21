@@ -115,6 +115,11 @@ describe("the /api flood limit", () => {
     });
     expect(keys).toEqual(["203.0.113.7"]);
 
+    // One subscriber's IPv6 /64 is one client, whichever address it uses.
+    for (const own of ["2001:db8:1:2::1", "2001:db8:1:2:ffff::9"])
+      await call("/api/simulate", { "cf-connecting-ip": own });
+    expect(keys.splice(1)).toEqual(["2001:db8:1:2::/64", "2001:db8:1:2::/64"]);
+
     // Owner backup jobs, a local request with no client address and
     // AnalogArena's forwarded API are not counted.
     const backup = { ...address, authorization: "Bearer backup-token" };

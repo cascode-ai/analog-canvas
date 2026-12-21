@@ -46,7 +46,7 @@ function pageFor(
       user,
       ...(initialTab ? { initialTab } : {}),
       ...(deletionUnavailableReason ? { deletionUnavailableReason } : {}),
-      onRename: () => undefined,
+      onRename: async () => true,
       onSignOut: () => undefined,
       onDeleteAccount: async () => ({ ok: false, message: "unused" }) as const,
       onDeleted: () => undefined,

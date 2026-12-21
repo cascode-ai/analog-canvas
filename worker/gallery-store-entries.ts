@@ -336,7 +336,7 @@ export function previewAccess(sql: SqlStorage, id: string): Response {
     >(
       `SELECT status, owner_user_id, preview_revision, pinned_at, highlighted,
          verified, hidden_readings
-       FROM gallery_entries WHERE id = ?`,
+       FROM gallery_entries INDEXED BY idx_gallery_entries_card WHERE id = ?`,
       id,
     )
     .toArray()[0];

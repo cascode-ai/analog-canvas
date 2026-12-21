@@ -43,6 +43,27 @@ function adminBackupPage(env: Harness, cookie: string) {
     ).json();
 }
 
+it("refuses another site's maintenance POST on an administrator's session", async () => {
+  const env = environment();
+  const cookie = await adminOf(env);
+  for (const pass of ["schema-current", "netlist-badges"]) {
+    const post = (headers: Record<string, string>) =>
+      route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/maintenance/${pass}`, {
+          method: "POST",
+          headers: { Cookie: cookie, ...headers },
+          body: JSON.stringify({ apply: false }),
+        }),
+      );
+    const refused = await post({ Origin: "https://elsewhere.example" });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "forbidden" });
+    expect((await post({ Origin: ORIGIN })).status).toBe(200);
+    expect((await post({})).status).toBe(200);
+  }
+});
+
 describe("off-site Gallery backup credential", () => {
   const endpoint = `${ORIGIN}/api/gallery/maintenance/automated-backup`;
   it("reads only bounded Gallery pages and records a stable restore schema", async () => {

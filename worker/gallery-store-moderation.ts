@@ -393,6 +393,8 @@ function localLike(sql: SqlStorage): string {
 /** Remove one entry and everything hanging off it. Callers own the transaction. */
 function hardDeleteEntryRows(sql: SqlStorage, id: string): void {
   sql.exec("DELETE FROM gallery_entry_versions WHERE entry_id = ?", id);
+  // The picture its author uploaded: no route reaches it without the entry.
+  sql.exec("DELETE FROM entry_references WHERE entry_id = ?", id);
   sql.exec(
     `DELETE FROM gallery_likes WHERE entry_id = ? AND ${localLike(sql)}`,
     id,

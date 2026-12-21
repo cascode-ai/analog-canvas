@@ -23,7 +23,9 @@ adapter.
   its physical slice, line numbers and half-open one-based span.
 - A leading `+` or a preceding line ending in two backslashes continues a
   statement; splitting respects quotes, parentheses and braces; inline `$`,
-  `;`, `//` comments are ignored for projection only.
+  `;`, `//` comments are ignored for projection only. A `$` starts a comment
+  at a line's start or after a blank or comma (in `.control`, as `$ `), as
+  ngspice reads it; elsewhere it is part of a name (`net$1`).
 - Unrecognized or malformed statements become opaque with a located
   diagnostic, never discarded.
 - Every non-comment logical statement of a reachable file has exactly one
@@ -35,7 +37,7 @@ adapter.
   statement where it is. Each import reports it as `SPICE_IMPORT_COVERAGE`:
   each fate's count and where statements went unresolved or were refused (a
   warning when any did).
-- `.include`, `.incpslt` and `.lib file section` share one sandboxed resolver:
+- `.include` (or `.inc`), `.incpslt` and `.lib file section` share one sandboxed resolver:
   relative to the including file; root-escaping paths denied; missing targets
   and cycles are errors; repeats suppressed; unreachable files excluded; no
   network or simulator search paths. `.lib` elaborates only the named section
@@ -44,6 +46,8 @@ adapter.
   foundry's models): kept as written, never read, a located warning
   (`SPICE_SOURCE_INCLUDE_EXTERNAL`). A model it would define has no card in
   the sources, so its device type comes from the caller.
+- A subcircuit's own `.model` card types only its own parts and precedes the
+  file's card of its name; another subcircuit's never counts.
 - A device naming a model no card declares records `importProvenance.status`
   `missing`; a type from the caller or an exact
   [ICS55 or GPDK045 MOS binding](netlist-export.md#process-configuration) supplies its
@@ -104,8 +108,12 @@ revision; it never silently changes `ngspice-46-core`.
   `pwl`) with its arguments, so its value label shows the DC value, not the
   card. A plain DC value stays `dc` alone, with no waveform. A tail that fits
   no field (EXP, a PULSE with defaulted arguments, a parameter reference)
-  stays whole as written. The SCS import reaches the same fields through its
+  stays whole as written. A card with no DC value gains none. The SCS import reaches the same fields through its
   SPICE conversion; the export prints them as the same card.
+- An R, C or L card may give its value by name (`R=1k`, `resistance=1k`).
+- An E, G, F or H card imports in its linear form only. `POLY`, `LAPLACE`,
+  `TABLE`, an HSPICE `VCVS` word and the like are refused by name, never read
+  as nodes.
 - A bounded evaluator handles conditions. A reachable condition it cannot
   evaluate excludes all its branches with a warning and marks them
   unresolved: the devices they add are unknown, not absent, so a structural
@@ -115,6 +123,10 @@ revision; it never silently changes `ngspice-46-core`.
   dialect, it compiles to what the source compiled to, and imports again to
   the same Instances, values and connections. A rewrite that cannot show this
   is not made.
+- File-level `.param` assignments are the flat top Cell's parameters. In a
+  file of subcircuits alone, each Cell takes those it reads, and those they
+  read, as its own defaults. One that would change meaning there, or that a
+  called model's card reads, is named by `SPICE_IMPORT_FILE_PARAMETER_LOST`.
 - Identifiers match case-insensitively, keeping display spelling and order.
   Ports and terminals are contiguous and zero-based.
 - Known X masters bind to cells; unknown ones stay opaque with positional

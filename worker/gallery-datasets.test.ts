@@ -5,6 +5,7 @@ import { OWNER_ACCOUNT_IDS } from "./auth";
 import { routeGalleryRequest } from "./gallery";
 import {
   ORIGIN,
+  adminOf,
   environment,
   makerOf,
   ownerAccountOf,
@@ -358,6 +359,38 @@ describe("reference datasets in stores of their own (#1510)", () => {
       ).status,
     ).toBe(200);
     expect((await entry()).fixedBy).toEqual(fixed.fixedBy);
+
+    // Withdrawn, it is hidden from the fixer, who cannot write it either;
+    // its owner and a curator still update it.
+    const withdrawn = await call(`/api/gallery/${id}/recycle`, maker, {
+      method: "POST",
+    });
+    expect(withdrawn.status).toBe(200);
+    const stored = () =>
+      env.gallerySql
+        .exec<{ project_text: string }>(
+          "SELECT project_text FROM gallery_entries WHERE id = ?",
+          id,
+        )
+        .one().project_text;
+    const kept = stored();
+    const hidden = await fix();
+    expect(hidden.status).toBe(404);
+    expect(await hidden.json()).toEqual({ error: "not-found" });
+    expect(stored()).toBe(kept);
+    for (const editor of [maker, await adminOf(env)])
+      expect(
+        (
+          await call(`/api/gallery/${id}`, editor, {
+            method: "PUT",
+            body: JSON.stringify({
+              name: before.name,
+              description: before.description,
+              projectText: wiredProjectText("Hidden update"),
+            }),
+          })
+        ).status,
+      ).toBe(200);
   });
 
   it("keeps each reader's own bookmarks of a dataset's circuits", async () => {
@@ -872,6 +905,28 @@ describe("reference datasets in stores of their own (#1510)", () => {
       id: "ag-309",
       sourceNetlist: "",
     });
+
+    // No route deletes a dataset's entry. Were one deleted in its store, the
+    // figure a redraw starts from stays, and shows again with the next import.
+    const refused = await call("/api/gallery/ag-308", { method: "DELETE" });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "dataset-read-only" });
+    const removed = await env.GALLERY.getByName("source:analoggenie").fetch(
+      "https://gallery/delete",
+      {
+        method: "POST",
+        body: JSON.stringify({ id: "ag-308", requireRecycled: false }),
+      },
+    );
+    expect(await removed.json()).toEqual({ id: "ag-308", deleted: true });
+    await post("/api/gallery/sources/analoggenie/entries", {
+      entries: [
+        { id: "ag-308", name: "Redrawn", projectText: projectText("Redrawn") },
+      ],
+    });
+    const again = await call(`${comparisons}/ag-308/figure`);
+    expect(again.status).toBe(200);
+    expect(Buffer.from(await again.arrayBuffer())).toEqual(png);
   });
 
   it("imports dataset subcomponents, links parents bidirectionally, and merges counts (#2658)", async () => {

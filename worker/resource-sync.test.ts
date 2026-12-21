@@ -3085,6 +3085,14 @@ it("removes both regional copies and consumes stale publication and component sn
   source = await region("overseas", auth);
   const peer = await region("cn", auth);
   const id = await publish(source, "Retiring drawing");
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 1, 2]);
+  const attached = await source.call(`/api/gallery/${id}/reference`, "PUT", {
+    image: { type: "image/png", data: png.toString("base64") },
+    rights: true,
+  });
+  expect(attached.status).toBe(200);
+  const references = (site: Site) =>
+    site.sql().exec("SELECT entry_id FROM entry_references").toArray();
   const kept = await publish(source, "Keep unrelated drawing", true);
   const component = "/api/components/retiring-component";
   const definition = {
@@ -3098,6 +3106,7 @@ it("removes both regional copies and consumes stale publication and component sn
   const staleComponent = await firstChange(source, "components");
   await drain(source, peer, "gallery");
   await drain(source, peer, "components");
+  expect(references(peer)).toHaveLength(1);
   const like = await peer.call(
     "/api/gallery/" + id + "/like",
     "POST",
@@ -3157,6 +3166,7 @@ it("removes both regional copies and consumes stale publication and component sn
   );
   expect((await session.fetch(tick.clone())).status).toBe(200);
   for (const site of [source, peer]) {
+    expect(references(site)).toEqual([]);
     expect(
       (await site.call("/api/gallery/" + id, "GET", undefined, undefined, true))
         .status,
@@ -3188,6 +3198,7 @@ it("removes both regional copies and consumes stale publication and component sn
     expect(applied.status).toBe(200);
   }
   expect((await rebuilt.call("/api/gallery/" + id)).status).toBe(404);
+  expect(references(rebuilt)).toEqual([]);
   expect((await rebuilt.call(component)).status).toBe(404);
 
   const restoredRuntime = {

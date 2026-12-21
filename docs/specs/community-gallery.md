@@ -117,7 +117,8 @@ restrictive CSP.
   bypass the API flood limiter, including Projects, previews, reference
   images and bulk netlists. Private and owner-only routes still authenticate.
   Other `/api/*` requests keep a flood limit of 1200 requests a minute per
-  client address (Workers rate limiting, `API_RATE_LIMITER`). Past it:
+  client network (an IPv4 address or an IPv6 /64; Workers rate limiting,
+  `API_RATE_LIMITER`). Past it:
   `429 {"error":"too-many-requests","retryAfterSeconds":60,"usage":…}` with
   `Retry-After: 60`. It is neither a download quota nor a daily allowance.
   Also uncounted: the
@@ -336,12 +337,13 @@ restrictive CSP.
   a touch screen always shows it. Signed-in readers can **Copy SPICE netlist**
   there on a tile marked Netlist (the netlist alone, as
   [Entry and preview](#entry-and-preview) reads it).
-- Every public tile keeps **Copy link** visible. It copies the latest
-  HTTPS `/g/<id>` on the current public site without opening the tile.
-  Confirm success briefly or offer the selectable link on failure.
-  The opened card and phone page also offer **Post on X** (editable draft),
-  **Discord** (copy text) and **Share** (system sheet or link, Markdown and
-  email). Use the public title and credit. Only **Cite** pins a revision.
+- Every public tile has one **Share circuit** button, shown when its ⋯ is; the
+  opened card and the phone page keep it visible. One press, without opening
+  the tile, copies the public title, credit, description and the latest HTTPS
+  `/g/<id>` on the current public site as text and HTML, with the preview as
+  PNG; without the image if it cannot load. Confirm success briefly, or offer
+  the selectable link where the browser cannot write it. Only **Cite** pins a
+  revision.
 - A click opens a tile into itself over the dimmed wall: the same card with
   its drawing large, its text in full, its description, every tag and
   **Open in editor** (`/g/<id>`). It fits the window: the drawing gives way,
@@ -756,7 +758,8 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   check; another account's token is 403 `owner-only`) updates content and
   metadata under submission rules: the Owner, admins and moderators any entry,
   others their own; the Owner's update carries the testbench. Anyone
-  else fixes its drawing in place under the dataset rule (403 `fix-locked`
+  else fixes a public entry's drawing in place (404 for a withdrawn or
+  rejected one) under the dataset rule (403 `fix-locked`
   `{contributions, needed}` below 10 public circuits): only the drawing
   changes, the fixer's Shelf draft stays unlinked, and anyone but the owner
   changing the drawing is an `edit` fix shown as "fixed by" ([Fixes](#fixes)).
@@ -782,7 +785,8 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   server's answer (provider `ai` and a listed seat).
 - Owners may recycle and restore voluntary withdrawals, but not Owner-rejected
   entries or ones the Owner withdrew (`withdrawnByCurator`, 409
-  `invalid-status`). Owners may `DELETE` directly (entry, versions, likes).
+  `invalid-status`). Owners may `DELETE` directly (entry, versions, likes,
+  reference image).
 - The bin keeps each account's 25 newest recycled entries (older ones go when the
   account next publishes or recycles); ownerless legacy entries and Owner
   rejections or withdrawals are exempt.
@@ -1556,13 +1560,15 @@ tokens and codes are stored.
   `/?auth=failed`. Providers are distinct accounts.
 - Email codes via Resend (`RESEND_API_KEY`, optional `AUTH_EMAIL_FROM`):
   `POST /api/auth/email/start` `{email}`, `/verify` `{email, code}`; six digits,
-  single use, 10 minutes, 5 wrong guesses, 5 sends per address per UTC day.
+  single use, 10 minutes, 5 wrong guesses, 5 sends per email address and 20
+  per client network (an IPv4 address or an IPv6 /64) per UTC day.
 - `GET /api/auth/me` → `{user}`: `id`, `displayName`, `email`, `provider`,
   `role`, per-request `isAdmin`, AI `seat`, `switchedFrom`, `isOwner`.
 - `POST /api/auth/profile` (1–40 chars) and `/logout` are same-origin.
 - `POST /api/auth/account/delete` `{confirm: "delete-account"}` (same-origin):
   an AI seat gets 409 `ai-account`. GalleryDO deletes the account's circuits,
-  versions, likes and Cloud Projects;
+  versions, reference images, likes and Cloud Projects, and in the
+  single-region flow its bookmarks and reviews, in every dataset's store too;
   ComponentLibraryDO its components; AnalogArena unlinks its Voter
   ([Account deletion](analog-arena.md#account-deletion)); AuthDO last removes
   sessions, Owner tokens, codes, counters and the row. A failing step answers 503 leaving the
@@ -1692,9 +1698,9 @@ Admin routes require a super-admin session (`GALLERY_ADMIN_TOKEN` is retired).
   reads only what changed. It re-exports changed entries' netlists by `id=`
   and still re-reads everything now and then, since an export rule can
   change while Projects stay put.
-- `POST …/schema-current`: `{apply: false}` validates; `{apply: true}` converges
+- `POST …/schema-current` (same-origin): `{apply: false}` validates; `{apply: true}` converges
   every Project to `CURRENT_PROJECT_FILE_VERSION` only if all are valid.
-- `POST …/netlist-badges` (`{limit?: 1..200}` → `{scanned, changed, unreadable,
+- `POST …/netlist-badges` (same-origin; `{limit?: 1..200}` → `{scanned, changed, unreadable,
 ruleVersion, remaining}`) re-answers marks behind `NETLIST_MARK_RULE_VERSION`
   (bump it whenever stored answers can go stale); unreadable Projects keep their
   mark and are stamped; it also runs from `triggers.crons`.

@@ -49,6 +49,7 @@ import {
 } from "./source.js";
 import { modelGroupNames } from "./conversion.js";
 import { parseSpiceNumber } from "./expression.js";
+import { withFileParameters } from "./file-parameters.js";
 import { importLimitDiagnostics } from "./import-limits.js";
 import { parseNgspiceSourceParameters } from "./source-parameters.js";
 import {
@@ -655,17 +656,15 @@ function undeclaredModelMessage(
 
 /**
  * An independent source's card tail comes in as one value (`0.9 AC 1 0
- * PULSE(0.9 0.91 1u 1n 1n 1u 3u)`, kept whole in `dc` after a DC keyword, or in
- * `value` without one). A Canvas source keeps it apart: the DC value, the AC
+ * PULSE(0.9 0.91 1u 1n 1n 1u 3u)`, kept whole in `dc`). A Canvas source keeps it apart: the DC value, the AC
  * magnitude and phase, and the transient function with its arguments, and its
  * value label shows the DC value, not the card. A tail that is only a DC
  * value, or that does not fit those fields (an EXP function, a PULSE with
  * defaulted arguments, a parameter reference), stays as written.
  */
 function structureSourceTail(parameters: Record<string, string>): void {
-  const key = ["dc", "value"].find((name) => parameters[name] !== undefined);
-  if (key === undefined) return;
-  const parsed = parseNgspiceSourceParameters(parameters[key]!, {
+  if (parameters.dc === undefined) return;
+  const parsed = parseNgspiceSourceParameters(parameters.dc, {
     requireDc: false,
   });
   if (!parsed.ok) return;
@@ -673,7 +672,7 @@ function structureSourceTail(parameters: Record<string, string>): void {
     (name) => name !== "dc" && name !== "waveform",
   );
   if (!fields.length && parsed.parameters.waveform === "dc") return;
-  delete parameters[key];
+  delete parameters.dc;
   // A DC-only waveform is the plain source: it names no waveform.
   const { waveform, ...rest } = parsed.parameters;
   Object.assign(parameters, rest, waveform === "dc" ? {} : { waveform });
@@ -1886,7 +1885,12 @@ function importCircuitIR(
   options: SpiceImportOptions = {},
 ): { project: CircuitProject; diagnostics: SpiceDiagnostic[] } {
   const diagnostics = [...inputDiagnostics];
-  const modelTypeByName = new Map([
+  // A Cell reads its own cards, then the file's; never another Cell's.
+  const cardsRead = (cellName: string) => [
+    ...ir.models.filter((model) => model.cell === undefined),
+    ...ir.models.filter((model) => model.cell === cellName),
+  ];
+  const typesElsewhere = [
     ...[ICS55_MOS_MODELS, GPDK045_MOS_MODELS].flatMap((models) =>
       Object.entries(models).flatMap(
         ([type, names]: [string, readonly string[]]) =>
@@ -1896,19 +1900,24 @@ function importCircuitIR(
     ...[...(options.modelTypes ?? [])].map(
       ([name, type]) => [name.toLowerCase(), type.toLowerCase()] as const,
     ),
-    ...ir.models.map(
-      (model) =>
-        [model.name.toLowerCase(), model.modelType.toLowerCase()] as const,
-    ),
-  ]);
+  ];
+  const modelTypesOf = (cellName: string) =>
+    new Map([
+      ...typesElsewhere,
+      ...cardsRead(cellName).map(
+        (model) =>
+          [model.name.toLowerCase(), model.modelType.toLowerCase()] as const,
+      ),
+    ]);
   // A card declares a model, a binned `nch.1` its group `nch` too; a type
   // from elsewhere only draws it.
-  const declaredModels = new Set(
-    [
-      ...ir.models.map((model) => model.name),
-      ...(options.declaredModelNames ?? []),
-    ].flatMap((name) => modelGroupNames(name.toLowerCase())),
-  );
+  const declaredModelsOf = (cellName: string) =>
+    new Set(
+      [
+        ...cardsRead(cellName).map((model) => model.name),
+        ...(options.declaredModelNames ?? []),
+      ].flatMap((name) => modelGroupNames(name.toLowerCase())),
+    );
   const builtInBodies = new Map<string, ImportedBody>([
     // A call the sources give no definition for is all a called block's
     // calls are; a Cell of that name is the author's own.
@@ -1981,24 +1990,26 @@ function importCircuitIR(
   );
   const library = libraryCells(ir, options, isBody, spectreFileIds);
   const inLibrary = (name: string) => library.has(name.toLowerCase());
-  const cells = ir.cells
-    .filter((cell) => !isBody(cell.name) && !inLibrary(cell.name))
-    .map((cell) => ({
-      ...cell,
-      // A call of a library body calls it as the external subcircuit it is.
-      instances: cell.instances.map((instance) =>
-        instance.target.kind === "subcircuit" &&
-        inLibrary(instance.target.cellName)
-          ? {
-              ...instance,
-              target: {
-                kind: "external-subcircuit" as const,
-                masterName: instance.target.cellName,
-              },
-            }
-          : instance,
-      ),
-    }));
+  const cells = withFileParameters(
+    ir,
+    ir.cells.filter((cell) => !isBody(cell.name) && !inLibrary(cell.name)),
+    diagnostics,
+  ).map((cell) => ({
+    ...cell,
+    // A call of a library body calls it as the external subcircuit it is.
+    instances: cell.instances.map((instance) =>
+      instance.target.kind === "subcircuit" &&
+      inLibrary(instance.target.cellName)
+        ? {
+            ...instance,
+            target: {
+              kind: "external-subcircuit" as const,
+              masterName: instance.target.cellName,
+            },
+          }
+        : instance,
+    ),
+  }));
   const kept = library.size
     ? librarySource(bundle, library, spectreFileIds)
     : null;
@@ -2032,8 +2043,8 @@ function importCircuitIR(
         ? { ...cell, nets: [...cell.nets, ...additionalGlobals] }
         : cell,
       diagnostics,
-      modelTypeByName,
-      declaredModels,
+      modelTypesOf(cell.name),
+      declaredModelsOf(cell.name),
       options,
       builtInBodies,
       spectreFileIds,

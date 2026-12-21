@@ -1,5 +1,6 @@
 // Publishing: submissions, the daily quota, direct publishing and AI marks.
 
+import { galleryPreviewUrl } from "../apps/editor/src/gallery-client";
 import { clearFormulaArtifactCacheForTests } from "../packages/math-typesetting/src/cache";
 import {
   CURRENT_PROJECT_FILE_VERSION,
@@ -346,9 +347,7 @@ describe("gallery submissions", () => {
         id,
       )
       .one();
-    const request = new Request(
-      `${ORIGIN}/api/gallery/${id}/preview.svg?v=${revision}`,
-    );
+    const request = new Request(ORIGIN + galleryPreviewUrl(id, revision));
     const embed = async (svg: string) =>
       svg.includes("<!--faces-->") ? svg : `${svg}<!--faces-->`;
     // A cache entry from before previews embedded their faces.
@@ -489,7 +488,7 @@ describe("gallery submissions", () => {
         entries: { previewRevision: string }[];
       }
     ).entries[0]!.previewRevision;
-    const previewUrl = `${ORIGIN}/api/gallery/${id}/preview.svg?v=${revision}`;
+    const previewUrl = ORIGIN + galleryPreviewUrl(id, revision);
     const cache = memoryPreviewCache();
 
     env.galleryQueries.length = 0;
@@ -571,6 +570,19 @@ describe("gallery submissions", () => {
     env.galleryCalls.length = 0;
     env.galleryQueries.length = 0;
     const warm = await read();
+    // Off the card index: a lookup in the table itself compares whole rows,
+    // each holding its Project and preview.
+    const [access] = env.galleryQueries.filter((query) =>
+      query.includes("preview_revision"),
+    );
+    expect(
+      env.gallerySql
+        .exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${access}`, id)
+        .toArray()
+        .map(({ detail }) => detail),
+    ).toEqual([
+      expect.stringContaining("COVERING INDEX idx_gallery_entries_card"),
+    ]);
     expect(warm?.status).toBe(200);
     expect(await warm!.text()).toBe(svg);
     expect(env.galleryCalls).toHaveLength(1);
@@ -578,6 +590,68 @@ describe("gallery submissions", () => {
       /COUNT\s*\(|svg_text|project_text/iu,
     );
     expect(cache.putCalls).toHaveLength(1);
+  });
+
+  it("keeps one copy of the current preview, whatever address asked for it", async () => {
+    const env = environment();
+    const cookie = await adminOf(env);
+    const id = await submitOne(env, "One copy", { cookie });
+    const { preview_revision: revision } = env.gallerySql
+      .exec<{
+        preview_revision: string;
+      }>("SELECT preview_revision FROM gallery_entries WHERE id = ?", id)
+      .one();
+    const cache = memoryPreviewCache();
+    const path = `${ORIGIN}/api/gallery/${id}/preview.svg`;
+    const read = async (query: string) =>
+      (await routeGalleryRequest(new Request(path + query), env, {
+        previewCache: cache,
+      }))!;
+    const immutable = "private, max-age=31536000, immutable";
+    // An unversioned address still gets the image, unkept by its reader, and
+    // warms the copy every other address is then answered from.
+    const cold = await read("");
+    expect(cold.headers.get("cache-control")).toBe("no-store");
+    const svg = await cold.text();
+    expect(svg).toContain("<svg");
+    env.galleryQueries.length = 0;
+    for (const [query, policy] of [
+      ["", "no-store"],
+      ["?v=", "no-store"],
+      ["?v=old-revision", "no-store"],
+      ["/", "no-store"],
+      [`?v=old-revision&z=1`, "no-store"],
+      [`?v=${revision}`, immutable],
+      [`?v=${revision}&z=1`, immutable],
+      [`?v=${revision}&exact=1`, immutable],
+    ]) {
+      const warm = await read(query!);
+      expect(warm.status).toBe(200);
+      expect(warm.headers.get("cache-control")).toBe(policy);
+      expect(warm.headers.get("content-type")).toBe("image/svg+xml");
+      expect(warm.headers.get("content-security-policy")).toContain(
+        "default-src 'none'",
+      );
+      expect(await warm.text()).toBe(svg);
+    }
+    expect(env.galleryQueries.join("\n")).not.toContain("svg_text");
+    expect(cache.putCalls).toEqual([ORIGIN + galleryPreviewUrl(id, revision)]);
+    // An exact read still serves its own revision alone.
+    for (const query of ["?exact=1", "?v=old-revision&exact=1"]) {
+      const refused = await read(query);
+      expect(refused.status).toBe(404);
+      expect(await refused.json()).toEqual({ error: "revision-unavailable" });
+    }
+    // Withdrawn, no address is answered from the copy.
+    await route(
+      env,
+      new Request(`${ORIGIN}/api/gallery/${id}/recycle`, {
+        method: "POST",
+        headers: cookieHeaders(cookie),
+      }),
+    );
+    for (const query of ["", "?v=old-revision", `?v=${revision}`])
+      expect((await read(query)).status).toBe(404);
   });
 
   it.each(["recycle", "reject", "delete"] as const)(
@@ -670,7 +744,8 @@ describe("gallery submissions", () => {
     expect(current?.status).toBe(200);
     expect(current?.headers.get("cache-control")).toBe("no-store");
     expect(await current!.text()).not.toBe(oldSvg);
-    expect(cache.putCalls).toHaveLength(1);
+    // The new drawing is kept under its own revision, never the old one's.
+    expect(new Set(cache.putCalls).size).toBe(2);
   });
 
   it("publishes and updates a hierarchical Project with its top-level Cell preview", async () => {
@@ -1208,13 +1283,19 @@ describe("direct publishing (the review queue is retired)", () => {
   it("publishes community subcomponents keeping parent author/ownership and enforces parent permissions (#2658)", async () => {
     const env = environment();
     const authorCookie = await makerOf(env);
-    const strangerCookie = await signIn(env.authDurable, "stranger@example.com");
+    const strangerCookie = await signIn(
+      env.authDurable,
+      "stranger@example.com",
+    );
     const adminCookie = await adminOf(env);
     const parentId = await submitOne(env, "Parent SAR ADC", {
       cookie: authorCookie,
     });
     const parentBefore = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`),
+      )
     ).json()) as { entry: { author: string }; ownerUserId: string };
 
     // A non-owner stranger cannot attach a subcomponent to someone else's parent.
@@ -1276,7 +1357,10 @@ describe("direct publishing (the review queue is retired)", () => {
 
     // The parent lists its subcomponents.
     const parentDetail = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`),
+      )
     ).json()) as { entry: { subcomponents?: { id: string; name: string }[] } };
     expect(parentDetail.entry.subcomponents).toEqual([
       { id: childId, name: "Parent SAR ADC · Comparator" },
@@ -1320,7 +1404,10 @@ describe("direct publishing (the review queue is retired)", () => {
     expect(aiChildRes.status).toBe(201);
     const { id: aiChildId } = (await aiChildRes.json()) as { id: string };
     const aiChild = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${aiChildId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${aiChildId}?summary=1`),
+      )
     ).json()) as { entry: { aiGenerated?: boolean } };
     expect(aiChild.entry.aiGenerated).toBe(true);
   });
@@ -1328,7 +1415,10 @@ describe("direct publishing (the review queue is retired)", () => {
   it("updates and clears community parentEntryId via PUT with permissions and nesting guards (#2658)", async () => {
     const env = environment();
     const authorCookie = await makerOf(env);
-    const strangerCookie = await signIn(env.authDurable, "stranger@example.com");
+    const strangerCookie = await signIn(
+      env.authDurable,
+      "stranger@example.com",
+    );
     const adminCookie = await adminOf(env);
     const parentId = await submitOne(env, "Parent SAR ADC", {
       cookie: authorCookie,
@@ -1355,7 +1445,10 @@ describe("direct publishing (the review queue is retired)", () => {
     expect(childRes.status).toBe(201);
     const { id: childId } = (await childRes.json()) as { id: string };
     const childBefore = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as { entry: { author: string }; ownerUserId: string };
 
     const putEntry = (id: string, cookie: string, body: object) =>
@@ -1427,7 +1520,10 @@ describe("direct publishing (the review queue is retired)", () => {
     );
     expect(ownerAttach.status).toBe(200);
     const attachedDetail = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as {
       entry: {
         author: string;
@@ -1446,7 +1542,10 @@ describe("direct publishing (the review queue is retired)", () => {
     });
     expect(attachedDetail.entry.fixedBy).toBeUndefined();
     const parentAfterAttach = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`),
+      )
     ).json()) as { entry: { subcomponents?: { id: string; name: string }[] } };
     expect(parentAfterAttach.entry.subcomponents).toEqual([
       { id: childId, name: "Parent SAR ADC · Comparator" },
@@ -1465,7 +1564,10 @@ describe("direct publishing (the review queue is retired)", () => {
     });
     expect(preservePut.status).toBe(200);
     const preservedDetail = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as { entry: { parentEntryId?: string } };
     expect(preservedDetail.entry.parentEntryId).toBe(parentId);
 
@@ -1525,7 +1627,10 @@ describe("direct publishing (the review queue is retired)", () => {
     expect(directMalformed.status).toBe(400);
     expect(await directMalformed.json()).toEqual({ error: "invalid-parent" });
     const stillAttached = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as { entry: { parentEntryId?: string } };
     expect(stillAttached.entry.parentEntryId).toBe(parentId);
 
@@ -1564,11 +1669,17 @@ describe("direct publishing (the review queue is retired)", () => {
     });
     expect(reparentPut.status).toBe(200);
     const reparentedDetail = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as { entry: { parentEntryId?: string } };
     expect(reparentedDetail.entry.parentEntryId).toBe(otherParentId);
     const oldParentAfterReparent = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`),
+      )
     ).json()) as { entry: { subcomponents?: unknown } };
     expect(oldParentAfterReparent.entry.subcomponents).toBeUndefined();
     const newParentAfterReparent = (await (
@@ -1586,7 +1697,10 @@ describe("direct publishing (the review queue is retired)", () => {
     });
     expect(detachPut.status).toBe(200);
     const detachedDetail = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as { entry: { parentEntryId?: string; parentEntry?: unknown } };
     expect(detachedDetail.entry.parentEntryId).toBeUndefined();
     expect(detachedDetail.entry.parentEntry).toBeUndefined();

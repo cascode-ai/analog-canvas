@@ -99,6 +99,11 @@ export interface DesignNetlistCell {
   /** Model cards only this Cell's own instances use, such as the ideal switch
    * and the generic diode and BJTs. */
   models?: DesignNetlistModel[];
+  /**
+   * The imported cards the source's subcircuit holds for models this Cell's
+   * instances call, each as the output dialect writes it (`addCellModelCards`).
+   */
+  sourceModels?: { name: string; card: string }[];
   /** Mutual inductances between this Cell's own inductors, after its cards. */
   couplings?: DesignNetlistCoupling[];
 }

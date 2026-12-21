@@ -1,10 +1,12 @@
 import type { DesignNetlistInstance, DesignNetlistParameter } from "./ir.js";
 import type { PrintedNetlistField } from "./printed-netlist.js";
 import type { NetlistFormat } from "./net-name-codec.js";
+import { parseSpiceNumber } from "@icm/spice";
 import { parseNgspiceSourceParameters } from "./simulation-ngspice-source-parameters.js";
 import {
   normalizeIndependentSource,
   type IndependentSourceWaveform,
+  type NormalizedIndependentSource,
 } from "./source-waveform.js";
 import { signedControlGain } from "./controlled-current.js";
 import {
@@ -80,9 +82,17 @@ function sourceFieldsFromText(
 }
 
 /**
+ * A source's dc text that opens with its AC clause or its waveform, as an
+ * import keeps a card with no DC value: `DC` ahead of it would state one, 0.
+ */
+const SOURCE_TEXT_WITHOUT_DC =
+  /^\s*(?:AC|PULSE|SINE?|EXP|PWL|SFFM|AM|TRNOISE|TRRANDOM|EXTERNAL)\s*[\s(]\S/iu;
+
+/**
  * The name a Spectre card prints each field of an independent source under,
  * by the waveform it is set to: the waveform's own fields and its dc, where
- * a sine's offset takes that name. A PWL's points print as one `wave`, which
+ * a sine's offset takes that name unless the DC value is another
+ * (`sineDcApart`). A PWL's points print as one `wave`, which
  * no field owns. AC's fields print under every waveform.
  */
 const SPECTRE_SOURCE_NAMES = {
@@ -174,6 +184,55 @@ export function spectreSourceFromText(
   return sourceFieldsFromText(parameters) !== null;
 }
 
+const CONTROLLED_GAIN = {
+  vcvs: "gain",
+  vccs: "gm",
+  cccs: "gain",
+  ccvs: "rm",
+} as const;
+const GAIN_NAMES = new Set<string>(Object.values(CONTROLLED_GAIN));
+
+/**
+ * What a controlled source's card gives beside its gain (`G1 a b c d 1m
+ * m=4`). Another class's gain name is a value left from a part it was, which
+ * the drawing never shows and ngspice would read over the gain.
+ */
+function controlledSourceExtras(
+  instance: DesignNetlistInstance,
+): readonly DesignNetlistParameter[] {
+  return instance.parameters.filter(
+    (p) => !GAIN_NAMES.has(p.name.toLowerCase()),
+  );
+}
+
+/**
+ * The parameters of a controlled source this Spectre card has no reviewed
+ * form for. The multiplier of a current output, Spectre's `m` too, is the
+ * one it writes.
+ */
+export function unwritableSpectreControlledParameters(
+  instance: DesignNetlistInstance,
+): readonly DesignNetlistParameter[] {
+  if (!(instance.deviceClass in CONTROLLED_GAIN)) return [];
+  const currentOutput =
+    instance.deviceClass === "vccs" || instance.deviceClass === "cccs";
+  return controlledSourceExtras(instance).filter(
+    (p) => !(currentOutput && p.name.toLowerCase() === "m"),
+  );
+}
+
+/**
+ * Whether a sine source's DC value is another value than its offset, which
+ * Spectre then writes apart as `dc` and `sinedc`.
+ */
+function sineDcApart(source: NormalizedIndependentSource): boolean {
+  const { transient, dc } = source;
+  if (transient.kind !== "sin" || dc === undefined) return false;
+  const offset = transient.offset ?? "";
+  const [a, b] = [parseSpiceNumber(dc), parseSpiceNumber(offset)];
+  return a && b ? a.value !== b.value : dc.trim() !== offset.trim();
+}
+
 /** Scalars the selected Spectre card emits, located by their authored field. */
 export function spectreCardScalars(
   instance: DesignNetlistInstance,
@@ -199,7 +258,9 @@ export function spectreCardScalars(
         { name, rawValue: value },
       ]);
     if (!source.ac && (key === "acmagnitude" || key === "acphase")) return [];
-    return active.has(key) || source.extraParameters.includes(field)
+    return active.has(key) ||
+      (key === "dc" && sineDcApart(source)) ||
+      source.extraParameters.includes(field)
       ? [{ name, rawValue: field.rawValue }]
       : [];
   });
@@ -321,7 +382,10 @@ export function printInstanceCard(
       source.dc === undefined
         ? []
         : format === "spice"
-          ? [plain("DC"), value("dc", source.dc)]
+          ? [
+              ...(SOURCE_TEXT_WITHOUT_DC.test(source.dc) ? [] : [plain("DC")]),
+              value("dc", source.dc),
+            ]
           : [assignment(SPECTRE_SOURCE_NAMES.dc.dc, "dc", source.dc)];
     const ac = source.ac
       ? format === "spice"
@@ -404,7 +468,9 @@ export function printInstanceCard(
     if (t.kind === "sin")
       return [
         plain("type=sine"),
-        assignment(SPECTRE_SOURCE_NAMES.sin.offset, "offset", t.offset),
+        ...(sineDcApart(source)
+          ? [...dc, assignment("sinedc", "offset", t.offset)]
+          : [assignment(SPECTRE_SOURCE_NAMES.sin.offset, "offset", t.offset)]),
         assignment(
           SPECTRE_SOURCE_NAMES.sin.amplitude,
           "amplitude",
@@ -499,22 +565,27 @@ export function printInstanceCard(
       break;
     case "vcvs":
     case "vccs": {
-      const name = instance.deviceClass === "vccs" ? "gm" : "gain";
+      const name = CONTROLLED_GAIN[instance.deviceClass];
       master = plain(instance.deviceClass);
-      values = [format === "spice" ? value(name) : assignment(name)];
+      values = [
+        format === "spice" ? value(name) : assignment(name),
+        ...assignments([], controlledSourceExtras(instance)),
+      ];
       break;
     }
     case "cccs":
     case "ccvs": {
       master = plain(instance.deviceClass);
-      const g = gain(instance.deviceClass === "ccvs" ? "rm" : "gain");
-      values =
-        format === "spice"
+      const g = gain(CONTROLLED_GAIN[instance.deviceClass]);
+      values = [
+        ...(format === "spice"
           ? [plain(instance.controlSourceReference!), g]
           : [
               join([plain("gain="), g]),
               plain(`probe=${instance.controlSourceReference!}`),
-            ];
+            ]),
+        ...assignments([], controlledSourceExtras(instance)),
+      ];
       break;
     }
     case "mos":

@@ -30,6 +30,10 @@ describe("waveform-data (#2693)", () => {
     expect(formatSiValue(-20, "dB/dec", 2)).toBe("-20 dB/dec");
     expect(formatSiValue(-90, "°", 2)).toBe("-90°");
     expect(formatSiValue(0, "V", 3)).toBe("0 V");
+    // Below the smallest prefix, digits would round away: leakage is not zero.
+    expect(formatSiValue(5e-15, "A", 3)).toBe("5 fA");
+    expect(formatSiValue(1.23e-17, "A", 3)).toBe("1.23e-17 A");
+    expect(formatSiValue(-4e-18, "A", 3)).toBe("-4.00e-18 A");
   });
 
   it("extracts transient, DC sweep, and AC (dB magnitude + unwrapped phase) datasets", () => {
@@ -181,6 +185,20 @@ describe("waveform-data (#2693)", () => {
     expect(parsedSparse).not.toBeNull();
     expect(parsedSparse!.xUnit).toBe("s");
     expect(Number.isNaN(parsedSparse!.traces[0]!.values[1]!)).toBe(true);
+    // Nor is a missing complex sample a phase of 0°, and the phase stays
+    // unwrapped across the gap.
+    const sparseAc = parseWaveformFromCsv(
+      [
+        "frequency [Hz],re(v(out)) [V],im(v(out)) [V]",
+        "1,-1,0.1",
+        "10,,",
+        "100,-1,-0.1",
+      ].join("\n"),
+    );
+    const phase = sparseAc!.traces.find((trace) => trace.pane === "phase")!;
+    expect(phase.values[1]).toBeNaN();
+    expect(phase.values[0]).toBeCloseTo(174.29, 2);
+    expect(phase.values[2]).toBeCloseTo(185.71, 2);
   });
 
   it("handles descending sweeps, log-X interpolation, high-zoom bracketing, and peak-preserving downsampling", () => {

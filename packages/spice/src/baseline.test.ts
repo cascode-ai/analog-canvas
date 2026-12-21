@@ -210,7 +210,7 @@ describe("ngspice 46 core structural baseline", () => {
     });
     expect(source).toMatchObject({
       kind: "instance",
-      parameters: [{ name: "value", rawText: "pulse (0 1 1n 1n 1n 5n 10n)" }],
+      parameters: [{ name: "dc", rawText: "pulse (0 1 1n 1n 1n 5n 10n)" }],
     });
   });
 

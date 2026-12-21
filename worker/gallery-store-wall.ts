@@ -584,7 +584,7 @@ function shufflePosition(seed: string, id: string): number {
 /** A page's size as asked, within the wall's bounds. */
 export function wallPageLimit(body: Record<string, unknown>): number {
   return Math.min(
-    Math.max(Number(body.limit) || GALLERY_DEFAULT_LIST_LIMIT, 1),
+    Math.max(Math.trunc(Number(body.limit) || GALLERY_DEFAULT_LIST_LIMIT), 1),
     GALLERY_MAX_LIST_LIMIT,
   );
 }

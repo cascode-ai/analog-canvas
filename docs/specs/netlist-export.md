@@ -395,10 +395,13 @@ TD={td}`, Spectre `T1 (p1 n1 p2 n2) tline z0=z0 td=td`; defaults `z0` =
   a folder's files only for that folder's runs. A netlist handed out prints the
   imported files' top-level cards its parts call, as written, after the Cells
   (`* Models of the imported files`; Spectre keeps a Spectre file's own
-  statements, and a SPICE card goes in Spectre as the converter writes it), so
-  it never calls a model it read but no longer defines; a card a Cell carries
-  or a Project model source declares prints there instead. Cards inside a
-  subcircuit, a `.lib` section or a `.control` block are not the file's. The stand-in card itself, as the
+  statements, and a SPICE card goes in Spectre as the converter writes it). A
+  card inside an imported subcircuit is that Cell's alone: it prints inside
+  the Cell when the Cell's own parts call it, and there takes the place of a
+  file's card of its name. So the netlist never calls a model it read but no
+  longer defines. A stand-in a Cell carries, or a card a Project model source
+  declares, prints there instead. Cards in a `.lib` section or a `.control` block are neither the
+  file's nor a Cell's. The stand-in card itself, as the
   export writes it in SPICE or Spectre (type and parameters, in any case or
   order), suppresses nothing: a netlist the editor wrote, imported again, holds
   it (#1789). Spectre export carries native stand-ins with the same parameters:
@@ -504,6 +507,12 @@ Printers are pure functions of a validated IR.
   source the SPICE import kept as written, its AC and PULSE, SIN or PWL in its
   dc text (`0.9 AC 1 0 PULSE(…)`), prints in Spectre's terms
   (`type=pulse val0=… dc=0.9 mag=1 phase=0`); SPICE prints the text unchanged.
+  A sine's `dc` is its offset; a DC value other than the offset prints apart
+  (`dc=1 sinedc=0`).
+- A controlled source prints its gain, then the card's other parameters as
+  written. In Spectre only `m` on a current output (`vccs`, `cccs`) has a
+  reviewed form; any other blocks with
+  `UNTRANSLATABLE_CONTROLLED_SOURCE_PARAMETER`.
 - Values hold numbers as SPICE reads them; Spectre prints each one in its own
   spelling: the digits as written, the scale respelled (SPICE's `Meg` is
   Spectre's `M`, SPICE's `M` and `m` its `m`, `mil` a plain decimal) and no
