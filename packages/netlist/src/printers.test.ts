@@ -502,7 +502,7 @@ describe("design netlist printers", () => {
 
     const spectre = printSpectreNetlist(ir);
     expect(spectre).toContain(
-      "VSELECTED (vin 0) vsource type=sine dc=0.9 ampl=10m freq=1M delay=0 damp=0 sinephase=0",
+      "VSELECTED (vin 0) vsource type=sine dc=0 sinedc=0.9 ampl=10m freq=1M delay=0 damp=0 sinephase=0",
     );
     expect(spectre).not.toContain("VSELECTED (vin 0) vsource type=pulse");
   });
@@ -528,7 +528,7 @@ describe("design netlist printers", () => {
       "VINP (vinp 0) vsource type=pulse val0=0.9 val1=0.91 delay=1u rise=1n fall=1n width=1u period=3u dc=0.9 mag=1 phase=0",
     );
     expect(spectre).toContain(
-      "VSIN (vsin 0) vsource type=sine dc=0.9 ampl=10m freq=1M",
+      "VSIN (vsin 0) vsource type=sine dc=0 sinedc=0.9 ampl=10m freq=1M",
     );
     expect(spectre).not.toMatch(/\bPULSE\(|\bSIN\(|\bAC 1/u);
   });

@@ -29,7 +29,10 @@ import type {
 } from "./ir.js";
 import { defaultBlockSupplies } from "./implicit-mos-supplies.js";
 import { spectreParameterExpression } from "./parameter-projection.js";
-import { spectreCardScalars } from "./printed-card.js";
+import {
+  spectreCardScalars,
+  unwritableSpectreControlledParameters,
+} from "./printed-card.js";
 import type { CellInterface } from "./extract-interface.js";
 import { builtInBlockCallTarget } from "./ideal-analog-block-models.js";
 import { extractInductorCouplings } from "./extract-coupling.js";
@@ -499,6 +502,16 @@ export function extractCell(
               diagnostics,
             );
     if (extracted && options.format === "spectre") {
+      for (const parameter of unwritableSpectreControlledParameters(extracted))
+        diagnostic(
+          diagnostics,
+          document.id,
+          "UNTRANSLATABLE_CONTROLLED_SOURCE_PARAMETER",
+          `${instance.reference ?? instance.id}.${parameter.name} has no reviewed Spectre form on a ${extracted.deviceClass}. Remove it, or export SPICE`,
+          [instance.id],
+          "error",
+          parameter.name,
+        );
       for (const parameter of spectreCardScalars(extracted)) {
         const error = spectreParameterExpression(parameter.rawValue)?.error;
         if (error)

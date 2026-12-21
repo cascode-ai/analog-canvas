@@ -665,4 +665,55 @@ describe("an imported netlist exported again", () => {
     // The netlist the export wrote reads back as itself.
     expect((await reexported(nets!)).text).toBe(nets);
   });
+
+  it("keeps what a controlled source's card gives beside its gain", async () => {
+    const cards = cellOf(
+      [
+        "V1 a b 0",
+        "G1 a b c vss 1m m=4",
+        "E1 a c b vss 10",
+        "F1 a b V1 2 m=3",
+        "H1 a c V1 50",
+      ].join("\n"),
+    );
+    const { text } = await reexported(cards);
+    expect(text).toContain("G1 a b c vss 1m m=4\n");
+    expect(text).toContain("F1 a b V1 2 m=3\n");
+    expect(text).toContain("E1 a c b vss 10\n");
+    // Spectre's current-output sources take the same multiplier by the same name.
+    const { text: spectre } = await reexported(cards, "spectre");
+    expect(spectre).toContain("G1 (a b c vss) vccs gm=1m m=4\n");
+    expect(spectre).toContain("F1 (a b) cccs gain=2 probe=V1 m=3\n");
+  });
+
+  it("refuses a controlled source's parameter Spectre has no reviewed form for", async () => {
+    const cards = cellOf("E1 a b c vss 10 max=1.8\nR1 a c 1k");
+    expect((await reexported(cards)).text).toContain(
+      "E1 a b c vss 10 max=1.8\n",
+    );
+    const { text, diagnostics } = await reexported(cards, "spectre");
+    expect(text).toBeNull();
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "UNTRANSLATABLE_CONTROLLED_SOURCE_PARAMETER",
+        severity: "error",
+        parameter: "max",
+      }),
+    );
+  });
+
+  it("keeps a sine source's DC value apart from its offset in Spectre", async () => {
+    const { text } = await reexported(
+      cellOf(
+        "V1 a b DC 1 AC 1 SIN(0 1 1k)\nV2 a c DC 0.9 SIN(900m 1 1k)\nV3 c vss SIN(0.5 1 1k)",
+      ),
+      "spectre",
+    );
+    expect(text).toContain(
+      "V1 (a b) vsource type=sine dc=1 sinedc=0 ampl=1 freq=1k",
+    );
+    // One value where the two agree, or where the card gives no DC value.
+    expect(text).toContain("V2 (a c) vsource type=sine dc=900m ampl=1");
+    expect(text).toContain("V3 (c vss) vsource type=sine dc=0.5 ampl=1");
+  });
 });

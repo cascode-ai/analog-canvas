@@ -504,6 +504,12 @@ Printers are pure functions of a validated IR.
   source the SPICE import kept as written, its AC and PULSE, SIN or PWL in its
   dc text (`0.9 AC 1 0 PULSE(…)`), prints in Spectre's terms
   (`type=pulse val0=… dc=0.9 mag=1 phase=0`); SPICE prints the text unchanged.
+  A sine's `dc` is its offset; a DC value other than the offset prints apart
+  (`dc=1 sinedc=0`).
+- A controlled source prints its gain, then the card's other parameters as
+  written. In Spectre only `m` on a current output (`vccs`, `cccs`) has a
+  reviewed form; any other blocks with
+  `UNTRANSLATABLE_CONTROLLED_SOURCE_PARAMETER`.
 - Values hold numbers as SPICE reads them; Spectre prints each one in its own
   spelling: the digits as written, the scale respelled (SPICE's `Meg` is
   Spectre's `M`, SPICE's `M` and `m` its `m`, `mil` a plain decimal) and no
