@@ -80,6 +80,17 @@ jobs:
             reconcile="true"
             sync_secrets="true"
           else
+            # A failed deploy leaves its configuration change undone, so compare
+            # with the release now serving. When that cannot be read, or is this
+            # commit already, the push itself decides.
+            live="$(curl --fail --silent --show-error \
+              --retry 3 --retry-delay 2 --retry-all-errors --max-time 20 \
+              https://analog-canvas-origin.tokenzhang.com/regional-release/current.json)" || live=""
+            if [[ "$live" =~ \"commit\":\"([0-9a-f]{40})\" ]] \
+              && [[ "${BASH_REMATCH[1]}" != "$release_sha" ]] \
+              && git rev-parse --verify --quiet "${BASH_REMATCH[1]}^{commit}" >/dev/null; then
+              BEFORE_SHA="${BASH_REMATCH[1]}"
+            fi
             changed_files=""
             if [[ -n "$BEFORE_SHA" ]] && [[ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]] \
               && git rev-parse --verify "$BEFORE_SHA^{commit}" >/dev/null 2>&1; then

@@ -97,6 +97,60 @@ describe("production entrances (Deployment rationale)", () => {
     expect(resolve).toContain("is not on main");
   });
 
+  it.skipIf(process.platform === "win32")(
+    "syncs secrets and buckets for every configuration change since the release now serving",
+    () => {
+      const cwd = mkdtempSync(join(tmpdir(), "icm-deploy-history-"));
+      temporary.push(cwd);
+      const git = (...args) => {
+        const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+        expect(result.status, result.stderr).toBe(0);
+        return result.stdout.trim();
+      };
+      git("init", "-q");
+      const commit = (file) => {
+        writeFileSync(join(cwd, file), String(Math.random()));
+        git("add", file);
+        git(
+          ...["-c", "user.name=Test", "-c", "user.email=test@example.com"],
+          ...["commit", "-q", "-m", file],
+        );
+        return git("rev-parse", "HEAD");
+      };
+      const released = commit("editor.ts");
+      const failedDeploy = commit("wrangler.jsonc");
+      const pushed = commit("editor.ts");
+      git("update-ref", "refs/remotes/origin/main", pushed);
+      const resolve = (live, before = failedDeploy) => {
+        const run = runStep("Resolve the release commit", {
+          cwd,
+          env: { EVENT_NAME: "push", REF_TYPE: "branch", BEFORE_SHA: before },
+          commands: { curl: live ? `echo '${live}'` : "exit 22" },
+        });
+        expect(run.status, run.output).toBe(0);
+        const synced = run.outputs.includes("sync_secrets=true");
+        expect(run.outputs.includes("reconcile_resources=true")).toBe(synced);
+        return synced;
+      };
+      const serving = (sha) =>
+        JSON.stringify({ commit: sha, manifest: "/release.json" });
+
+      // The deploy of the configuration change failed, so it is still due.
+      expect(resolve(serving(released))).toBe(true);
+      expect(resolve(serving(failedDeploy))).toBe(false);
+      // Unreadable, unknown or this same commit: the push itself decides.
+      for (const live of [
+        "",
+        "<!doctype html>",
+        serving("f".repeat(40)),
+        serving(pushed),
+      ]) {
+        expect(resolve(live)).toBe(false);
+        expect(resolve(live, released)).toBe(true);
+      }
+    },
+  );
+
   it("has no staging job and deploys no environment", () => {
     // env.staging inherited the production custom domain on 2026-09-03 and
     // took the public site down. No second hosted channel replaces it.
