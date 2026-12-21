@@ -383,6 +383,25 @@ describe("the Owner's Data tab (#1446)", () => {
 });
 
 describe("newest-first gallery feed", () => {
+  it("reads a fractional page size as its whole part, at least one", async () => {
+    const env = environment();
+    await wallOf(env, 3);
+    for (const [limit, shown] of [
+      ["2.5", 2],
+      ["1.5", 1],
+      ["0.5", 1],
+    ] as const) {
+      const response = await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery?order=newest&limit=${limit}`),
+      );
+      expect(response.status).toBe(200);
+      expect(
+        ((await response.json()) as { entries: unknown[] }).entries,
+      ).toHaveLength(shown);
+    }
+  });
+
   it("covers feed statistics without changing paged, filtered or viewer-specific responses", async () => {
     const env = environment();
     const cookie = await adminOf(env);

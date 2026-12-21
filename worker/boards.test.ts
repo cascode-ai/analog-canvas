@@ -450,7 +450,9 @@ describe("selection boards", () => {
             authorization: `Bearer ${token}`,
             "content-type": "application/json",
           },
-          body: JSON.stringify({ changes: [{ kind: "add", entry: "entry-a" }] }),
+          body: JSON.stringify({
+            changes: [{ kind: "add", entry: "entry-a" }],
+          }),
         }),
         env as unknown as Parameters<typeof workerEntry.fetch>[1],
       );
@@ -708,6 +710,13 @@ describe("selection boards", () => {
     ).toBe("tzded8fs4r");
     expect(entryIdOf("https://example.com/")).toBeNull();
     expect(entryIdOf("two words")).toBeNull();
+    expect(entryIdOf("https://example.com/g/%ff")).toBeNull();
+  });
+
+  it("answers a malformed percent escape in its address with 404", async () => {
+    const response = await call(env, "/api/board/%ff", { origin: null });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "not-found" });
   });
 
   it("returns a sign-in started on the board to the board", async () => {
