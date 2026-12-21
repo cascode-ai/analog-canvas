@@ -19,10 +19,14 @@ const CARD = {
   comments: 0,
   passes: 0,
   tags: ["amplifier"],
+  // The queue's effective classification, as the Worker reads it off the tags.
+  classification: { function: "amplifier", implementations: [] },
   likes: 0,
   likedByViewer: false,
   mine: null,
 };
+// What the queue reads off a lone "differential pair" tag.
+const PAIR_CLASSIFICATION = { implementations: ["differential-pair"] };
 // One device, M1, at the middle of the drawing.
 const PREVIEW =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><rect width="100" height="60" fill="#fff"/><g data-symbol-id="nmos" data-object-id="M1"><rect x="40" y="20" width="20" height="20" fill="#000"/></g></svg>';
@@ -552,7 +556,11 @@ test("Differential pair browsing explains works hidden by the default reference 
   const withReference = {
     ...CARD,
     name: "Differential pair with reference",
-    tags: ["differential pair"],
+    tags: ["ota", "differential pair"],
+    classification: {
+      function: "ota",
+      implementations: ["differential-pair"],
+    },
     reference: { revision: "reference-1" },
   };
   await serveReview(page, [], {
@@ -563,19 +571,25 @@ test("Differential pair browsing explains works hidden by the default reference 
         id: "without-reference",
         netlistable: true,
         name: "Differential pair without reference",
-        tags: ["differential pair"],
+        tags: ["ota", "differential pair"],
+        classification: withReference.classification,
       },
       {
         ...withReference,
         id: "without-classification",
         name: "Differential pair without classification",
         tags: [],
+        classification: {},
       },
       {
         ...withReference,
         id: "legacy-tag",
         name: "Legacy folded cascode",
         tags: ["folded-cascode"],
+        classification: {
+          function: "ota",
+          implementations: ["folded-cascode"],
+        },
       },
     ],
   });
@@ -593,8 +607,13 @@ test("Differential pair browsing explains works hidden by the default reference 
   await expect(page.getByTestId("review-tags")).toBeVisible();
   expect(await first.boundingBox()).toEqual(before);
   await expect(first).toBeInViewport();
+  // The same tree as the Gallery's: a function opens its implementations.
   await page.getByRole("button", { name: "Expand Amplifiers" }).click();
-  await page.getByTestId("gallery-tag-option-differential-pair").click();
+  await page.getByTestId("gallery-concept-ota").click();
+  await page
+    .getByTestId("gallery-implementations-ota")
+    .getByTestId("gallery-concept-differential-pair")
+    .click();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("review-tags")).toBeHidden();
   await expect(page.getByTestId("review-work")).toBeInViewport();
@@ -624,6 +643,7 @@ test("A filtered source restores its drawing, list position and reference choice
   const pair = {
     ...CARD,
     tags: ["differential pair"],
+    classification: PAIR_CLASSIFICATION,
     reference: { revision: "reference-1" },
   };
   const pairs = Array.from({ length: 35 }, (_, index) => ({
@@ -748,6 +768,7 @@ test("A link opens a drawing outside the filters and returns to the original lis
     ...CARD,
     name: "Differential pair in the list",
     tags: ["differential pair"],
+    classification: PAIR_CLASSIFICATION,
     reference: { revision: "reference-1" },
   };
   const linked = {
@@ -833,7 +854,12 @@ test("An author finds their current open issues in the selected category", async
   page,
 }) => {
   await signIn(page, sessionUser());
-  const own = { ...CARD, own: true, tags: ["differential pair"] };
+  const own = {
+    ...CARD,
+    own: true,
+    tags: ["differential pair"],
+    classification: PAIR_CLASSIFICATION,
+  };
   await serveReview(
     page,
     [
@@ -872,6 +898,7 @@ test("An author finds their current open issues in the selected category", async
           id: "elsewhere",
           name: "Another category",
           tags: ["oscillator"],
+          classification: { function: "oscillator", implementations: [] },
           issues: 1,
           outcome: "flagged",
         },

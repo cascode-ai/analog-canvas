@@ -9,8 +9,14 @@
 // counts until they review it in public, and only the readers of that time
 // see them.
 
-import { type SqlStorage, isRecord, unwrapTags } from "./gallery-store";
+import {
+  type SqlStorage,
+  classificationOf,
+  isRecord,
+  unwrapTags,
+} from "./gallery-store";
 import { publicationResult } from "./gallery-publication-command";
+import { CLASSIFICATION_COLUMNS } from "./gallery-store-classification";
 import { allFixers, entryFixes, fixTotals } from "./gallery-store-fixes";
 import { publicVersionPreview } from "./gallery-store-versions";
 
@@ -721,6 +727,23 @@ export function entryReviews(sql: SqlStorage, body: unknown): Response {
 }
 
 /**
+ * The concepts the Review filter narrows by, as the Gallery's list does:
+ * only those a card has, so thousands of cards stay small.
+ */
+function queueClassification(row: Parameters<typeof classificationOf>[0]): {
+  function?: string;
+  implementations?: string[];
+  attributes?: string[];
+} {
+  const { function: fn, implementations, attributes } = classificationOf(row);
+  return {
+    ...(fn ? { function: fn } : {}),
+    ...(implementations.length ? { implementations } : {}),
+    ...(attributes.length ? { attributes } : {}),
+  };
+}
+
+/**
  * The review queue, signed in or out: every entry one may review (a
  * dataset's: those with a comparison), unreviewed by the reader first, then
  * those fewest others reviewed. Each carries its Gallery tags, the current
@@ -743,6 +766,8 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
       component_count: number;
       owner_user_id: string | null;
       tags: string | null;
+      classification: string | null;
+      classification_json: string | null;
       verdict: string | null;
       category: string | null;
       detail: string | null;
@@ -755,12 +780,14 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
       compared
         ? `SELECT e.id, e.name, e.author, e.preview_revision, e.component_count,
              e.owner_user_id, e.created_at, e.netlistable, e.tags,
+             ${CLASSIFICATION_COLUMNS},
              c.verdict, c.category, c.detail, c.reason, c.figure_revision,
              NULL AS reference_revision
            FROM dataset_comparisons c CROSS JOIN gallery_entries e ON e.id = c.id
            WHERE e.status = 'public'`
         : `SELECT e.id, e.name, e.author, e.preview_revision, e.component_count,
-             e.owner_user_id, e.created_at, e.netlistable, e.tags, NULL AS verdict, NULL AS category, NULL AS detail, NULL AS reason,
+             e.owner_user_id, e.created_at, e.netlistable, e.tags,
+             ${CLASSIFICATION_COLUMNS}, NULL AS verdict, NULL AS category, NULL AS detail, NULL AS reason,
              NULL AS figure_revision,
              (SELECT r.revision FROM entry_references r
                 INDEXED BY idx_entry_references_revision
@@ -840,6 +867,7 @@ export function reviewQueue(sql: SqlStorage, body: unknown): Response {
       previewRevision: entry.preview_revision,
       components: entry.component_count,
       tags: unwrapTags(entry.tags),
+      classification: queueClassification(entry),
       reviews: counts.get(entry.id) ?? 0,
       issues: said.get(entry.id)?.issue ?? 0,
       comments: said.get(entry.id)?.comment ?? 0,

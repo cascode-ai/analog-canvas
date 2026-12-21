@@ -841,6 +841,7 @@ describe("The Sim mark", () => {
       selectAuthor: () => {},
       toggleLike: async () => {},
       toggleTag: () => {},
+      chooseConcept: () => {},
       setRejecting: () => {},
       setReviewing: () => {},
       setPresentation: async () => {},
@@ -872,6 +873,33 @@ describe("The Sim mark", () => {
     expect(tile({ ...shown, tagGroups: { "op-amp": "Amplifiers" } })).toContain(
       id,
     );
+  });
+
+  it("shows a tag by its held concept's canonical name, and others as written (#2751)", () => {
+    const shown: GalleryFeedEntry = {
+      ...entry,
+      name: "Bias block",
+      tags: ["op-amp", "folded cascode", "my bench"],
+      classification: {
+        function: "operational-amplifier",
+        implementations: [],
+        attributes: [],
+      },
+      tagConcepts: {
+        "op-amp": { id: "operational-amplifier", tag: "operational amplifier" },
+        "folded cascode": { id: "folded-cascode", tag: "folded cascode" },
+      },
+    };
+    const card = tile(shown, true);
+    expect(card).toContain(
+      `gallery-tile-tag-${entry.id}-operational-amplifier`,
+    );
+    expect(card).not.toContain(`gallery-tile-tag-${entry.id}-op-amp`);
+    expect(card).toContain(`gallery-tile-tag-${entry.id}-my-bench`);
+    // A concept the classification does not hold stays as written.
+    expect(
+      tile({ ...shown, classification: { function: null } }, true),
+    ).toContain(`gallery-tile-tag-${entry.id}-op-amp`);
   });
 
   it("rounds a simulated reading to three figures and leaves a design target as set (#2758)", () => {
@@ -1020,6 +1048,7 @@ describe("The Sim mark", () => {
         selectAuthor: () => {},
         toggleLike: async () => {},
         toggleTag: () => {},
+        chooseConcept: () => {},
         setRejecting: () => {},
         setReviewing: () => {},
         setPresentation: async () => {},
@@ -1042,6 +1071,7 @@ describe("The Sim mark", () => {
         selectAuthor: () => {},
         toggleLike: async () => {},
         toggleTag: () => {},
+        chooseConcept: () => {},
         setRejecting: () => {},
         setReviewing: () => {},
         setPresentation: async () => {},

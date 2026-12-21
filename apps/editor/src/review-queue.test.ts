@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { matchesGalleryConcepts } from "./review-concepts";
 import {
   authorFromSearch,
   entryIdOf,
@@ -11,7 +12,7 @@ import {
   referencesOnlyFromSearch,
   reviewAuthors,
   scopeFromSearch,
-  tagged,
+  conceptsFromSearch,
   tagsFromSearch,
   type ReviewCard,
   type ShownReview,
@@ -136,16 +137,51 @@ describe("review queue", () => {
     expect(scopeFromSearch("")).toBe("all");
   });
 
-  it("narrows the list by the address's tags, in any case", () => {
+  it("narrows the list by the address's tags and concepts, as the Gallery does", () => {
     expect(tagsFromSearch("?scope=community&tags=Amplifier,%20LDO,")).toEqual([
       "amplifier",
       "ldo",
     ]);
     expect(tagsFromSearch("?scope=community")).toEqual([]);
-    const ota = { ...card("a"), tags: ["Amplifier", "diff-pair"] };
-    expect(tagged(ota, [])).toBe(true);
-    expect(tagged(ota, ["ldo", "amplifier"])).toBe(true);
-    expect(tagged(ota, ["ldo"])).toBe(false);
+    expect(
+      conceptsFromSearch("?functions=dac,DAC&implementations=current-steering"),
+    ).toEqual({
+      functions: ["dac"],
+      implementations: ["current-steering"],
+      attributes: [],
+    });
+    const dac = {
+      ...card("a"),
+      tags: ["Custom Bench", "dac"],
+      classification: {
+        function: "dac",
+        implementations: ["current-steering"],
+      },
+    };
+    const chosen = (
+      choice: Partial<Parameters<typeof matchesGalleryConcepts>[2]>,
+    ) =>
+      matchesGalleryConcepts(dac.classification, dac.tags, {
+        functions: [],
+        implementations: [],
+        attributes: [],
+        tags: [],
+        ...choice,
+      });
+    expect(chosen({})).toBe(true);
+    // Any of a kind; every kind together; custom tags exactly, in any case.
+    expect(chosen({ functions: ["adc", "dac"] })).toBe(true);
+    expect(
+      chosen({
+        functions: ["dac"],
+        implementations: ["r-2r", "current-steering"],
+      }),
+    ).toBe(true);
+    expect(chosen({ functions: ["dac"], implementations: ["r-2r"] })).toBe(
+      false,
+    );
+    expect(chosen({ tags: ["custom bench"] })).toBe(true);
+    expect(chosen({ functions: ["dac"], tags: ["serdes"] })).toBe(false);
   });
 
   it("counts a version's public open issues, comments and passes as a card does", () => {

@@ -14,7 +14,7 @@ import {
 describe("gallery filter preferences", () => {
   it("reads every narrowing choice out of a link", () => {
     const { filters, narrowed } = parseGalleryFilterQuery(
-      "?view=shelf&author=alice&owner=account-alice&tags=bias,opamp&q=mirror&netlist=1&liked=1&parts=11-20,31-",
+      "?view=shelf&author=alice&owner=account-alice&tags=bias,opamp&functions=dac,adc&implementations=r-2r&attributes=single-ended&q=mirror&netlist=1&liked=1&parts=11-20,31-",
     );
     expect(filters).toEqual({
       view: "shelf",
@@ -22,6 +22,9 @@ describe("gallery filter preferences", () => {
       author: "alice",
       ownerUserId: "account-alice",
       tags: ["bias", "opamp"],
+      functions: ["dac", "adc"],
+      implementations: ["r-2r"],
+      attributes: ["single-ended"],
       search: "mirror",
       netlistable: true,
       withoutNetlist: false,
@@ -276,6 +279,9 @@ describe("gallery filter preferences", () => {
       author: "alice",
       ownerUserId: "account-alice",
       tags: ["bias"],
+      functions: [],
+      implementations: [],
+      attributes: [],
       search: "",
       netlistable: false,
       withoutNetlist: false,
@@ -374,6 +380,9 @@ describe("gallery filter preferences", () => {
       author: "alice",
       ownerUserId: "account-alice",
       tags: ["bias"],
+      functions: [],
+      implementations: [],
+      attributes: [],
       search: "",
       netlistable: false,
       withoutNetlist: false,

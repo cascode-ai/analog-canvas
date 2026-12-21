@@ -549,6 +549,11 @@ export default function PortfolioPage({
                         toggleTag={(tag) =>
                           location.assign("/?tags=" + encodeURIComponent(tag))
                         }
+                        chooseConcept={({ filter, id }) =>
+                          location.assign(
+                            `/?${filter}=${encodeURIComponent(id)}`,
+                          )
+                        }
                       />
                     </div>
                   ),

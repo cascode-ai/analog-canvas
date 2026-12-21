@@ -2,8 +2,9 @@
  * The wall's order (#1615), left of the contributor count: random by
  * default, by time or part count in either direction, or most liked
  * first. A shuffled wall has a button left of it that shuffles again in
- * place, as choosing Random again does. On a narrow screen only the icons
- * show.
+ * place, as choosing Random again does. A search's default is relevance
+ * instead (#2751); an order the reader chose stays through searches. On a
+ * narrow screen only the icons show.
  */
 import { useRef } from "react";
 
@@ -57,13 +58,34 @@ function OrderIcon({ order }: { order: GalleryOrder }) {
   );
 }
 
+/** Best matches first: bars shortening downward. */
+function RelevanceIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      aria-hidden
+    >
+      <path d="M2.5 4h11M2.5 8h8M2.5 12h5" />
+    </svg>
+  );
+}
+
 export function GalleryOrderMenu({
   order,
   onChoose,
+  searching = false,
 }: {
   order: GalleryOrder;
   onChoose: (order: GalleryOrder) => void;
+  /** A search is answered: the default order is its relevance. */
+  searching?: boolean;
 }) {
+  const relevance = searching && order === "random";
+  const label = relevance ? "Relevance" : LABELS[order];
   const rootRef = useRef<HTMLDetailsElement | null>(null);
   useDismissDetails(rootRef);
   const choose = (next: GalleryOrder) => {
@@ -78,13 +100,17 @@ export function GalleryOrderMenu({
       data-testid={`gallery-order-${value}`}
       onClick={() => choose(value)}
     >
-      <OrderIcon order={value} />
+      {value === "random" && searching ? (
+        <RelevanceIcon />
+      ) : (
+        <OrderIcon order={value} />
+      )}
       {text}
     </button>
   );
   return (
     <>
-      {order === "random" ? (
+      {order === "random" && !searching ? (
         <button
           type="button"
           className="gallery-reshuffle"
@@ -114,14 +140,14 @@ export function GalleryOrderMenu({
         <summary
           className="gallery-order-button"
           data-testid="gallery-order-button"
-          aria-label={`Order: ${LABELS[order]}`}
-          title={`Order: ${LABELS[order]}`}
+          aria-label={`Order: ${label}`}
+          title={`Order: ${label}`}
         >
-          <OrderIcon order={order} />
-          <span className="gallery-order-label">{LABELS[order]}</span>
+          {relevance ? <RelevanceIcon /> : <OrderIcon order={order} />}
+          <span className="gallery-order-label">{label}</span>
         </summary>
         <div className="gallery-order-popover" role="menu">
-          {item("random", "Random")}
+          {item("random", searching ? "Relevance" : "Random")}
           <span className="gallery-order-group">Time</span>
           {item("newest", "Newest first")}
           {item("oldest", "Oldest first")}

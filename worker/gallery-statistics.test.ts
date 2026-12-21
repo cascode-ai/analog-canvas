@@ -310,7 +310,8 @@ it("keeps global page boundaries, pins and facets for normalized tag selections"
             " AMPLIFIER ",
           ];
     const query =
-      "q=dataset&netlistable=1&limit=1&tags=" +
+      // Newest first, chosen: a search's own order is its relevance.
+      "q=dataset&order=newest&netlistable=1&limit=1&tags=" +
       encodeURIComponent(tags.join(","));
     const first = await read(query, "");
     const many = size > 1;

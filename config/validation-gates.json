@@ -251,6 +251,7 @@
       "apps/editor/e2e/regional-review.spec.ts",
       "apps/editor/e2e/review-feedback.spec.ts",
       "apps/editor/e2e/gallery-wall.spec.ts",
+      "apps/editor/e2e/gallery-concepts.spec.ts",
       "apps/editor/e2e/local-examples.spec.ts",
       "apps/editor/src/gallery-source.ts",
       "apps/editor/src/components/local-examples-page.tsx",
@@ -608,6 +609,7 @@
         "apps/editor/e2e/regional-review.spec.ts",
         "apps/editor/e2e/review-feedback.spec.ts",
         "apps/editor/e2e/gallery-wall.spec.ts",
+        "apps/editor/e2e/gallery-concepts.spec.ts",
         "apps/editor/e2e/local-examples.spec.ts"
       ],
       "ci": {
@@ -621,6 +623,7 @@
           "apps/editor/e2e/regional-review.spec.ts",
           "apps/editor/e2e/review-feedback.spec.ts",
           "apps/editor/e2e/gallery-wall.spec.ts",
+          "apps/editor/e2e/gallery-concepts.spec.ts",
           "apps/editor/e2e/local-examples.spec.ts"
         ]
       }

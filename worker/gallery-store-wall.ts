@@ -22,12 +22,12 @@ import { CARD_VIEWS } from "./gallery-store-views";
 import {
   validGalleryFields,
   gallerySearchQuery,
-  galleryEntryMatchesQuery,
   normalizeGallerySearchText,
 } from "../apps/editor/src/gallery-search";
 import {
   type EntrySummaryRow,
   type SqlStorage,
+  classificationOf,
   sanitizeGalleryTags,
   summaryOf,
   unwrapTags,
@@ -51,6 +51,12 @@ import {
   galleryTagGroupOf,
   requestedGalleryConcepts,
 } from "../apps/editor/src/gallery-concepts";
+import {
+  gallerySearchPlan,
+  rankGalleryEntry,
+  type GalleryMatchReason,
+  type GallerySearchPlan,
+} from "./gallery-search-rank";
 
 const GALLERY_DEFAULT_LIST_LIMIT = 30;
 const GALLERY_MAX_LIST_LIMIT = 60;
@@ -345,7 +351,7 @@ function feedConditions(
   const search = requestedSearch(body);
   if (search !== null) {
     conditions.push("e.id IN (SELECT value FROM json_each(?))");
-    bindings.push(searchMatches(sql, body, search));
+    bindings.push(searchMatches(sql, body, search).ids);
   }
   // Several sizes mean any of them. The size counts leave the choice out,
   // or choosing one size would zero the others beside it.
@@ -405,41 +411,51 @@ function searchRevision(sql: SqlStorage): number {
     .one().revision;
 }
 
+function searchFields(body: Record<string, unknown>): string[] | undefined {
+  return validGalleryFields(body.fields) ? body.fields : undefined;
+}
+
+/** One key per meaning of a search: equivalent queries share it. */
 function searchKey(search: string, body: Record<string, unknown>): string {
-  return JSON.stringify([
-    search.split(/\s+/u).map(normalizeGallerySearchText),
-    body.fields,
-  ]);
+  return gallerySearchPlan(search, searchFields(body)).key;
 }
 
 /**
- * The public circuits a search answers, as a JSON array of IDs. Read from
- * metadata alone, never Project Code or previews, with the same rule the
- * browser narrows loaded circuits by; worked out once per request, however
- * many of its counts ask, and kept for the next reader of the same words
- * until an entry's words or status change (#2160): public metadata only,
- * the same for every viewer. It is membership alone: every order, count
- * and page is worked out from it per request, so likes need not clear it.
+ * What a search answers in one store: the public circuits it matches, those
+ * of tier 0 and 1 (every other one is tier 2), as JSON arrays of IDs for a
+ * query's bindings, and why each tier-2 circuit matched.
+ */
+interface SearchAnswer {
+  ids: string;
+  tiers: [string, string];
+  reasons: Record<string, GalleryMatchReason>;
+}
+
+/**
+ * A search's answer, read from metadata alone, never Project Code or
+ * previews; worked out once per request, however many of its counts ask,
+ * and kept for the next reader of the same meaning until an entry's words,
+ * classification or status change (#2160): public metadata only, the same
+ * for every viewer. It is membership and tier alone: every order, count and
+ * page is worked out from it per request, so likes need not clear it.
  */
 function searchMatches(
   sql: SqlStorage,
   body: Record<string, unknown>,
   search: string,
-): string {
+): SearchAnswer {
   const known = searchMatchesByRequest.get(body);
   if (known !== undefined) return known;
   let cache = searchMatchesBySql.get(sql);
   if (!cache)
     searchMatchesBySql.set(
       sql,
-      (cache = new GalleryRevisionCache<string>(searchRevision)),
+      (cache = new GalleryRevisionCache<SearchAnswer>(searchRevision)),
     );
-  const matches = cache.read(sql, searchKey(search, body), () =>
-    matchingPublicIds(
-      sql,
-      search,
-      validGalleryFields(body.fields) ? body.fields : undefined,
-    ),
+  const fields = searchFields(body);
+  const plan = gallerySearchPlan(search, fields);
+  const matches = cache.read(sql, plan.key, () =>
+    matchingPublicIds(sql, search, plan, fields),
   );
   searchMatchesByRequest.set(body, matches);
   return matches;
@@ -448,8 +464,9 @@ function searchMatches(
 function matchingPublicIds(
   sql: SqlStorage,
   search: string,
+  plan: GallerySearchPlan,
   fields?: string[],
-): string {
+): SearchAnswer {
   // Off the card index alone: a row's description and tags sit beside or
   // behind its Project and preview (about 100 kB), and a plan reading them
   // off the rows walks that text for every public entry (#2160).
@@ -461,46 +478,65 @@ function matchingPublicIds(
       description: string | null;
       tags: string | null;
       facts: string | null;
+      classification: string | null;
+      classification_json: string | null;
     }>(
-      `SELECT e.id, e.name, e.author, e.description, e.tags, (SELECT facts FROM gallery_discovery WHERE id=e.id) AS facts
+      `SELECT e.id, e.name, e.author, e.description, e.tags, e.classification_json,
+         (SELECT facts FROM gallery_discovery WHERE id=e.id) AS facts,
+         (SELECT classification FROM gallery_classification WHERE id=e.id AND pending=0) AS classification
          FROM gallery_entries e INDEXED BY idx_gallery_entries_card
         WHERE e.status = 'public'`,
     )
     .toArray();
-  return JSON.stringify(
-    rows
-      .filter((row) =>
-        galleryEntryMatchesQuery(
-          {
-            name: row.name,
-            author: row.author,
-            description: row.description,
-            tags: unwrapTags(row.tags),
-            ...discoveryOf(row.facts),
-          },
-          search,
-          fields,
-        ),
-      )
-      .map((row) => row.id),
-  );
+  const ids: string[] = [];
+  const tiers: [string[], string[]] = [[], []];
+  const reasons: Record<string, GalleryMatchReason> = {};
+  for (const row of rows) {
+    const ranked = rankGalleryEntry(
+      {
+        name: row.name,
+        author: row.author,
+        description: row.description,
+        tags: unwrapTags(row.tags),
+        ...discoveryOf(row.facts),
+        classification: classificationOf(row),
+      },
+      search,
+      plan,
+      fields,
+    );
+    if (!ranked) continue;
+    ids.push(row.id);
+    if (ranked.tier === 0 || ranked.tier === 1) tiers[ranked.tier].push(row.id);
+    else if (ranked.reason) reasons[row.id] = ranked.reason;
+  }
+  return {
+    ids: JSON.stringify(ids),
+    tiers: [JSON.stringify(tiers[0]), JSON.stringify(tiers[1])],
+    reasons,
+  };
 }
 
-const searchMatchesByRequest = new WeakMap<object, string>();
+const searchMatchesByRequest = new WeakMap<object, SearchAnswer>();
 /** Each store's searches, as long as its storage lives. */
 const searchMatchesBySql = new WeakMap<
   SqlStorage,
-  GalleryRevisionCache<string>
+  GalleryRevisionCache<SearchAnswer>
 >();
+
+/** A row's relevance tier in SQL, off a search's answer: 0, 1 or 2. */
+const SEARCH_TIER =
+  "(CASE WHEN e.id IN (SELECT value FROM json_each(?)) THEN 0 WHEN e.id IN (SELECT value FROM json_each(?)) THEN 1 ELSE 2 END)";
 
 /**
  * The wall's orders (#1615): a shuffle, the default, that a seed keeps steady
  * from page to page; by time, newest or oldest first; by part count, most
  * or fewest first, circuits whose part count is unknown last either way; or
- * by likes, most first.
+ * by likes, most first. A search without an explicit order sorts by
+ * relevance (#2751): its tier, then newest first.
  */
 export type WallOrder =
-  "random" | "newest" | "oldest" | "parts" | "fewest" | "likes";
+  "random" | "newest" | "oldest" | "parts" | "fewest" | "likes" | "relevance";
 
 const KNOWN_PARTS =
   "CASE WHEN e.component_count_version > 0 THEN e.component_count END";
@@ -521,14 +557,17 @@ export function wallOrder(body: Record<string, unknown>): {
     typeof body.seed === "string" && /^[a-z0-9]{1,16}$/u.test(body.seed)
       ? body.seed
       : "";
-  if (body.order === "random" && seed) return { order: "random", seed };
   if (
+    body.order === "newest" ||
     body.order === "oldest" ||
     body.order === "parts" ||
     body.order === "fewest" ||
     body.order === "likes"
   )
     return { order: body.order, seed: "" };
+  // A shuffle or no order: a search ranks by relevance instead.
+  if (requestedSearch(body) !== null) return { order: "relevance", seed: "" };
+  if (body.order === "random" && seed) return { order: "random", seed };
   return { order: "newest", seed: "" };
 }
 
@@ -564,6 +603,7 @@ const DESCENDING: Record<WallOrder, readonly boolean[]> = {
   fewest: [false, true, true],
   likes: [true, true, true],
   random: [false, false],
+  relevance: [false, true, true],
 };
 
 /** The pinned circuits at the wall's head, at most (#2758). */
@@ -747,6 +787,16 @@ export function list(
     { tags: true, hasVerifiedCache },
   );
   const { order, seed } = wallOrder(body);
+  // A search's answer: its membership already narrows the conditions; its
+  // tiers order a relevance page, and its reasons go with tier-2 rows.
+  const search = requestedSearch(normalizedBody);
+  const answer =
+    search !== null ? searchMatches(sql, normalizedBody, search) : null;
+  const tierSets = answer
+    ? answer.tiers.map((ids) => new Set(JSON.parse(ids) as string[]))
+    : [];
+  const tierOf = (id: string) =>
+    tierSets[0]?.has(id) ? 0 : tierSets[1]?.has(id) ? 1 : 2;
   // A page's rows, read by id alone: the order and the filters chose the
   // ids from the covering index, so no other row is read whole (each
   // carries its Project and preview).
@@ -825,6 +875,13 @@ export function list(
         sortKey: [row.likes, row.created_at, row.id],
         cursor: `l${row.likes}|${row.created_at}|${row.id}`,
       };
+    if (order === "relevance") {
+      const tier = tierOf(row.id);
+      return {
+        sortKey: [tier, row.created_at, row.id],
+        cursor: `t${tier}|${row.created_at}|${row.id}`,
+      };
+    }
     return {
       sortKey: [row.created_at, row.id],
       cursor: `${order === "oldest" ? "o" : ""}${row.created_at}|${row.id}`,
@@ -885,6 +942,7 @@ export function list(
     // Each order's sort, its cursor's tag, and the comparison that resumes
     // after the cursor's row.
     const tailBindings: unknown[] = [];
+    const sortBindings: unknown[] = [];
     const ascending = order === "oldest";
     const time = ascending
       ? "e.created_at ASC, e.id ASC"
@@ -910,12 +968,29 @@ export function list(
         );
         tailBindings.push(Number(likes), Number(likes), rest);
       }
+    } else if (order === "relevance" && answer) {
+      // The tier first, the same key in every store, so one cursor resumes
+      // them all (#2751).
+      const [tier, rest] = /^t([0-2])\|(.+)$/u.exec(cursor)?.slice(1) ?? [];
+      if (tier !== undefined && rest !== undefined) {
+        conditions.push(
+          `(${SEARCH_TIER} > ? OR (${SEARCH_TIER} = ? AND (e.created_at || '|' || e.id) < ?))`,
+        );
+        tailBindings.push(
+          ...answer.tiers,
+          Number(tier),
+          ...answer.tiers,
+          Number(tier),
+          rest,
+        );
+      }
+      sortBindings.push(...answer.tiers);
     } else {
       const tag = ascending ? "o" : "";
       if (
         cursor &&
         cursor.startsWith(tag) &&
-        (tag || !/^[ofplr]/u.test(cursor))
+        (tag || !/^[ofplrt]/u.test(cursor))
       ) {
         conditions.push(`(e.created_at || '|' || e.id) ${after} ?`);
         tailBindings.push(cursor.slice(tag.length));
@@ -926,7 +1001,9 @@ export function list(
         ? `${WALL_PARTS[order]} ${order === "parts" ? "DESC" : "ASC"}, e.created_at DESC, e.id DESC`
         : order === "likes"
           ? `${WALL_LIKES} DESC, e.created_at DESC, e.id DESC`
-          : time;
+          : order === "relevance" && answer
+            ? `${SEARCH_TIER} ASC, e.created_at DESC, e.id DESC`
+            : time;
     // The page's ids first, sorted off the covering index; then their rows.
     const ids = sql
       .exec<{ id: string }>(
@@ -934,6 +1011,7 @@ export function list(
          ORDER BY ${sort} LIMIT ?`,
         ...bindings,
         ...tailBindings,
+        ...sortBindings,
         limit + 1,
       )
       .toArray()
@@ -991,6 +1069,9 @@ export function list(
         publicationRevision: row.publication_revision,
         ...(row.simulation_passes === 1 ? { simVerified: true } : {}),
         ...(row.has_reference === 1 ? { hasReference: true } : {}),
+        ...(answer?.reasons[row.id]
+          ? { matchReason: answer.reasons[row.id] }
+          : {}),
         ...(body.sortKeys === true ? placeOf(row) : {}),
       };
     }),
@@ -1413,6 +1494,7 @@ export function tagCounts(
     group,
     count,
   }));
+  let attributed = 0;
   const concepts = Object.fromEntries(
     GALLERY_CONCEPT_FILTERS.map(([filter]) => {
       const counted = feedConditions(sql, body, {
@@ -1420,13 +1502,27 @@ export function tagCounts(
         [filter]: false,
         hasVerifiedCache,
       });
+      // The Design Attributes heading counts circuits, not attributes: one
+      // circuit may carry several (#2751).
+      if (filter === "attributes")
+        attributed = Number(
+          sql
+            .exec<{ count: number }>(
+              `SELECT COUNT(DISTINCT c.id) AS count
+               FROM gallery_classification_concepts c
+               JOIN gallery_entries e ON e.id = c.id
+               WHERE c.kind = 'attribute' AND ${counted.conditions.join(" AND ")}`,
+              ...counted.bindings,
+            )
+            .one().count,
+        );
       return [
         filter,
         conceptCounts(sql, filter, counted.conditions, counted.bindings),
       ];
     }),
   ) as Record<GalleryConceptFilter, { id: string; count: number }[]>;
-  return Response.json({ tags, groups, ...concepts });
+  return Response.json({ tags, groups, ...concepts, attributed });
 }
 
 /** Public contributors ranked by visible circuits and keyed by identity. */

@@ -8,9 +8,11 @@ import {
 } from "../gallery-filters";
 import {
   chosenGalleryFilters,
+  GalleryChosenFilterChips,
   GalleryChosenFilters,
   GalleryFilterRows,
 } from "./gallery-sidebar-filters";
+import { galleryConceptTree } from "../gallery-concept-tree";
 
 const filtersWith = (
   patch: Partial<GalleryFilterState>,
@@ -79,6 +81,31 @@ describe("the chosen filters (#2758)", () => {
     expect(removing("reason")).toEqual({ attentionKind: null });
   });
 
+  it("name concepts by the tree, and letting a function go lets its own implementations go (#2751)", () => {
+    const filters = filtersWith({
+      functions: ["dac", "charge-pump"],
+      implementations: ["r-2r", "current-steering"],
+      attributes: ["single-ended"],
+      tags: ["lab 3"],
+    });
+    const chosen = chosenGalleryFilters(filters, galleryConceptTree());
+    expect(chosen.map(({ key, label }) => [key, label])).toEqual([
+      ["functions-dac", "DAC"],
+      ["functions-charge-pump", "Charge Pump"],
+      ["implementations-r-2r", "R-2R"],
+      ["implementations-current-steering", "Current Steering"],
+      ["attributes-single-ended", "Single Ended"],
+      ["tag-lab 3", "Lab 3"],
+    ]);
+    // Current steering also serves the charge pump, so it stays.
+    expect(chosen[0]!.remove).toEqual({
+      functions: ["charge-pump"],
+      implementations: ["current-steering"],
+    });
+    // Before the tree loads, an id reads as words.
+    expect(chosenGalleryFilters(filters)[0]!.label).toBe("DAC");
+  });
+
   it("leave the search, the author and the wall out", () => {
     expect(
       chosenGalleryFilters(
@@ -104,9 +131,10 @@ describe("the chosen filters (#2758)", () => {
       author: "Ada",
     });
     const patches: Partial<GalleryFilterState>[] = [];
-    const shown = GalleryChosenFilters({
+    const shown = GalleryChosenFilterChips({
       filters,
       updateFilters: (patch) => patches.push(patch),
+      tree: null,
     });
     expect(renderToStaticMarkup(shown)).toContain(
       'aria-label="Remove With netlist"',

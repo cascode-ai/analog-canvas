@@ -361,6 +361,16 @@
   color: var(--icm-accent);
 }
 
+/* Why an incidental search match answers (#2751): said in the tag row, so
+   the card keeps its height; it filters nothing. */
+.gallery-tile-match,
+.gallery-tile-match:hover {
+  border-style: dashed;
+  border-color: var(--icm-border);
+  color: var(--icm-text-muted);
+  cursor: default;
+}
+
 /* A first chip wider than the row shows alone, cut short (#2758). */
 .gallery-tile-tag[data-fits] {
   flex-shrink: 1;

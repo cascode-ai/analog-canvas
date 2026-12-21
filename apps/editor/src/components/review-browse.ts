@@ -1,6 +1,7 @@
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import {
   authorFromSearch,
+  conceptsFromSearch,
   mineFromSearch,
   referencesOnlyByDefault,
   referencesOnlyFromSearch,
@@ -10,6 +11,7 @@ import {
   type MineFilter,
   type ReviewSort,
 } from "../review-queue";
+import { useGalleryConceptTree } from "./gallery-concept-tree";
 
 const storageKey = "icm.review.browse.v1";
 const keys = [
@@ -19,6 +21,9 @@ const keys = [
   "author",
   "mine",
   "tags",
+  "functions",
+  "implementations",
+  "attributes",
   "q",
   "netlist",
 ];
@@ -86,6 +91,20 @@ export function useReviewFilters(sort: ReviewSort) {
     mineFromSearch(visit.query),
   );
   const [tags, setTags] = useState(() => tagsFromSearch(visit.query));
+  const [concepts, setConcepts] = useState(() =>
+    conceptsFromSearch(visit.query),
+  );
+  // A tag that names a concept, from a link before the concept tree, is
+  // chosen as the concept, which the tree shows (#2751).
+  const conceptTree = useGalleryConceptTree();
+  useEffect(() => {
+    if (!conceptTree || tags.length === 0) return;
+    const patch = conceptTree.tagsAsConcepts({ ...concepts, tags });
+    if (!patch) return;
+    const { tags: kept = tags, ...moved } = patch;
+    setTags(kept);
+    setConcepts((current) => ({ ...current, ...moved }));
+  }, [conceptTree, tags, concepts]);
   const [search, setSearch] = useState(visit.search);
   const [netlist, setNetlist] = useState<NetlistFilter>(
     visit.netlist as NetlistFilter,
@@ -109,6 +128,8 @@ export function useReviewFilters(sort: ReviewSort) {
   if (author) params.set("author", author);
   if (mine) params.set("mine", mine);
   if (tags.length) params.set("tags", tags.join(","));
+  for (const kind of ["functions", "implementations", "attributes"] as const)
+    if (concepts[kind].length) params.set(kind, concepts[kind].join(","));
   if (search) params.set("q", search);
   if (netlist !== "any") params.set("netlist", netlist);
   const key = params.toString();
@@ -140,6 +161,8 @@ export function useReviewFilters(sort: ReviewSort) {
     setMine,
     tags,
     setTags,
+    concepts,
+    setConcepts,
     search,
     setSearch,
     netlist,

@@ -327,6 +327,7 @@ export async function wallTagCounts(
     /** The group of each tag spelled as an alias, so the first paint needs none. */
     tagGroups: Record<string, string>;
     groups: { group: string; count: number }[];
+    attributed: number;
   } & ConceptCounts
 > {
   const body = await resolveWallTier(stores, rawBody);
@@ -334,10 +335,12 @@ export async function wallTagCounts(
     {
       tags?: { tag: string; count: number }[];
       groups?: { group: string; count: number }[];
+      attributed?: number;
     } & Partial<ConceptCounts>
   >(stores, "tags", body);
   const tags = new Map<string, number>();
   const groups = new Map<string, number>();
+  let attributed = 0;
   const concepts = new Map(
     GALLERY_CONCEPT_FILTERS.map(([filter]) => [
       filter,
@@ -349,6 +352,7 @@ export async function wallTagCounts(
       tags.set(tag, (tags.get(tag) ?? 0) + count);
     for (const { group, count } of answer?.groups ?? [])
       groups.set(group, (groups.get(group) ?? 0) + count);
+    attributed += Number(answer?.attributed ?? 0);
     // A store from before #2756 answers no concept counts and adds none.
     for (const [filter, counts] of concepts)
       for (const { id, count } of answer?.[filter] ?? [])
@@ -362,6 +366,7 @@ export async function wallTagCounts(
     tags: sorted(tags).map(([tag, count]) => ({ tag, count })),
     tagGroups: galleryAliasTagGroups([...tags.keys()]) ?? {},
     groups: [...groups.entries()].map(([group, count]) => ({ group, count })),
+    attributed,
     ...(Object.fromEntries(
       [...concepts].map(([filter, counts]) => [
         filter,

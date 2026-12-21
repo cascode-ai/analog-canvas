@@ -84,6 +84,13 @@ export default defineConfig({
                     test: /[/\\]gallery-taxonomy(?:-view\.json|\.ts)$/u,
                     includeDependenciesRecursively: false,
                   },
+                  {
+                    // The concept choice and the tree's first-paint stand-in,
+                    // shared by the wall and Review (#2751).
+                    name: "gallery-concepts",
+                    test: /[/\\](?:gallery-concept-selection\.ts|components[/\\]gallery-concept-tree\.tsx)$/u,
+                    includeDependenciesRecursively: false,
+                  },
                 ],
               },
             },

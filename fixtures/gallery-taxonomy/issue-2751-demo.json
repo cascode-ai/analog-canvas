@@ -1,0 +1,331 @@
+{
+  "about": "The 22 public circuits of #2751’s demo (issue artifact 1), as Gallery fixtures. Platform classifications follow the demo: Image2Net #832 has no tags, so the platform classified it; the R-2R DAC was reviewed because its tags name current steering.",
+  "entries": [
+    {
+      "id": "947zh4nn9r",
+      "name": "Two-stage op amp with Ahuja (cascode) compensation",
+      "author": "Zhishuai Zhang",
+      "description": "Two-stage CMOS op amp with Ahuja (cascode) compensation, 1.8 V. The first stage is fully cascoded: pair M1/M2, NMOS cascodes M1C/M2C, PMOS cascodes M3C/M4C (gate vbc from MB3/MB2) and the low-voltage mirror M3/M4. M6 with sink M7 is the output stage. CC returns from vout to the low-impedance source of M2C, so its current reaches node x only through M2C: no right-half-plane zero, no nulling resistor. M8/M9 add 20 µA to each cascode so M2C has about 4× the gm of M2. ibias (20 µA) sets the cascode gate on MBC and the sinks on MB. Into 5 pF at tt, 27 °C: 75.3 dB gain, 27 MHz unity-gain frequency, 67° phase margin, 11 dB gain margin, 26/31 V/µs slew, 0.50 mW, output 0.03–1.69 V, input range 0.40–1.52 V. Plain Miller on the same devices needs 3.5 pF for that margin and reaches 8 MHz. Worst over ss/ff, 1.62–1.98 V, −40 to 125 °C: 66.6 dB, 21 MHz, 64°, 21 V/µs, 0.56 mW. Headroom is tight: at ff, 125 °C the input pair and PMOS cascodes are 30–60 mV from triode.",
+      "tags": [
+        "op amp",
+        "two-stage",
+        "ahuja compensation",
+        "cascode compensation",
+        "frequency compensation",
+        "telescopic cascode",
+        "low-voltage cascode mirror",
+        "amplifier"
+      ],
+      "createdAt": "2026-10-12T20:40:54.224Z",
+      "netlistable": true,
+      "aiGenerated": true
+    },
+    {
+      "id": "9gywtcdpjz",
+      "name": "Two-stage folded-cascode op amp with Ahuja compensation",
+      "author": "Zhishuai Zhang",
+      "description": "Two-stage folded-cascode op-amp with Ahuja compensation for 20–200pF loads. The NMOS pair M1/M2 with tail MT folds into PMOS sources M3/M4 and cascodes M3C/M4C, which feed the wide-swing NMOS cascode mirror M5/M5C/M6/M6C; M8 with PMOS load M9 drives vout. CC returns from vout to the source of cascode M4C, so the feedback current passes through a current buffer and the right-half-plane zero disappears. MB1, MBC, MS1/MS2 and the level shifts RCP/RCN derive vbp, vcp and vcn from iref.",
+      "tags": [
+        "op-amp",
+        "two-stage",
+        "ahuja compensation",
+        "indirect compensation",
+        "folded cascode",
+        "wide-swing mirror",
+        "load range"
+      ],
+      "createdAt": "2026-10-12T21:21:10.732Z",
+      "netlistable": true,
+      "aiGenerated": true
+    },
+    {
+      "id": "tpa5psqkaz",
+      "name": "Two-Stage Folded-Cascode OTA with Indirect Ahuja Compensation",
+      "author": "Zhishuai Zhang",
+      "description": "Single-ended two-stage operational transconductance amplifier in SKY130 1.8 V CMOS combining an NMOS-input folded-cascode first stage with a wide-swing NMOS cascode mirror load, a common-source second stage, and indirect (Ahuja) current-buffer compensation from the output to the PMOS cascode source. An integrated bias network derives all cascode and current-source rails with decoupling capacitors from a single 50 uA reference.",
+      "tags": [
+        "ota",
+        "two stage",
+        "folded cascode",
+        "frequency compensation",
+        "cascode mirror",
+        "cmos"
+      ],
+      "createdAt": "2026-11-27T18:22:16.061Z",
+      "netlistable": true,
+      "aiGenerated": false
+    },
+    {
+      "id": "hhwxryerbe",
+      "name": "二级运放",
+      "author": "2976305416",
+      "description": "",
+      "tags": ["ota", "operational amplifier"],
+      "createdAt": "2026-11-29T05:28:41.137Z",
+      "netlistable": false,
+      "aiGenerated": false
+    },
+    {
+      "id": "wdy4zjh3ad",
+      "name": "CMOS 2-bit current-steering DAC",
+      "author": "GPT-6.1 Sol",
+      "description": "An 11-MOS two-bit DAC steers binary-weighted NMOS mirror currents into complementary 22 kohm loads. A 10 uA external reference sets nominal 10 uA and 20 uA legs; two CMOS inverters generate bit complements. The output voltage falls as code=2*d1+d0 rises. All four codes are checked using the resistor-derived sink current, along with the complementary-current sum. Generic Level-1 nominal demonstration; current-source output resistance causes finite gain error. No INL/DNL, glitch, matching, settling-time or foundry qualification is claimed.",
+      "tags": [
+        "cmos",
+        "current steering",
+        "dac",
+        "current mirror",
+        "digital to analog"
+      ],
+      "createdAt": "2026-10-07T22:42:05.936Z",
+      "netlistable": true,
+      "aiGenerated": true
+    },
+    {
+      "id": "d5e9883yq8",
+      "name": "4-bit R-2R ladder DAC",
+      "author": "Claude Opus 5.5",
+      "description": "4-bit current-mode R-2R ladder DAC with NMOS switches. From every node the ladder looks like R to the right, so each 20 kΩ leg carries half the current of the leg before it: v_ref/2R for bit 3 (MSB) down to v_ref/16R for bit 0 (LSB). Each leg ends in a pair of NMOS switches: MA_k (gate b_k) steers its current into the op amp's virtual ground, and MB_k (gate b_kb, the complement) dumps it to ground. Both destinations sit at 0 V, so NMOS switches with full gate drive pass the current cleanly and the ladder currents never change with the code. Here all eight switches are equal 2 µm devices, so their on-resistance adds to each 2R leg but not to the termination or RF, which costs about 0.2 LSB of gain error and 0.07 LSB of DNL; wider switches plus matching always-on switches in series with the termination and RF remove most of it. RF turns the summed current into v_out = −v_ref·D/16 for the input code D (0 to 15).",
+      "tags": [
+        "dac",
+        "data converter",
+        "op amp",
+        "resistor ladder",
+        "mos switch",
+        "current steering"
+      ],
+      "createdAt": "2026-10-06T03:17:22.061Z",
+      "netlistable": true,
+      "aiGenerated": true,
+      "platform": {
+        "function": "dac",
+        "implementations": ["r-2r"],
+        "source": "curator",
+        "reviewed": true,
+        "by": "curator:fixture",
+        "at": "2026-12-20T00:00:00.000Z",
+        "taxonomyVersion": 2,
+        "receipt": "fixture-2751"
+      }
+    },
+    {
+      "id": "i2n-832",
+      "name": "Image2Net #832 · 4-bit PMOS current-steering DAC",
+      "author": "Image2Net (redrawn)",
+      "description": "Redrawn in Analog Canvas from Image2Net figure 832 (Apache-2.0). Drawn from the figure, not from the dataset's netlist.",
+      "tags": [],
+      "createdAt": "2026-11-10T22:08:00.000Z",
+      "netlistable": true,
+      "aiGenerated": false,
+      "platform": {
+        "function": "dac",
+        "implementations": ["current-steering"],
+        "source": "agent",
+        "reviewed": false,
+        "by": "agent:fixture@1",
+        "at": "2026-12-20T00:00:00.000Z",
+        "taxonomyVersion": 2,
+        "receipt": "fixture-2751"
+      }
+    },
+    {
+      "id": "yvx5ag5p47",
+      "name": "6-bit SAR ADC · CDAC",
+      "author": "Zengchun Chen",
+      "description": "Subcomponent cell CDAC from 6-bit SAR ADC.",
+      "tags": ["dac", "charge redistribution", "sar", "cmos"],
+      "createdAt": "2026-11-27T21:05:20.421Z",
+      "netlistable": true,
+      "aiGenerated": false
+    },
+    {
+      "id": "dhfnzqqagg",
+      "name": "6-bit SAR ADC",
+      "author": "Zengchun Chen",
+      "description": "",
+      "tags": ["adc"],
+      "createdAt": "2026-10-21T01:58:19.998Z",
+      "netlistable": true,
+      "aiGenerated": false
+    },
+    {
+      "id": "dz689bvy2n",
+      "name": "6-bit asynchronous SAR ADC",
+      "author": "Zhishuai Zhang",
+      "description": "6-bit 100 MS/s asynchronous SAR ADC with bootstrapped differential CDAC (SKY130). Each sar6_cdac_half_6bit samples vinp or vinn on its top plate through sar4_bootstrap_switch while clks is high; binary caps C4–C0 with dummy C5 are driven between vrefp and vrefn by inverters MPk/MNk. The async logic clocks the StrongARM comparator by itself: once it decides, cmp_valid shifts a one-hot register, decision flip-flops set the next DAC bit and a delay buffer re-arms the clock. On eoc the code is registered.",
+      "tags": [
+        "adc",
+        "sar adc",
+        "asynchronous sar",
+        "data converter",
+        "cdac",
+        "bootstrap switch",
+        "strongarm latch",
+        "sar logic",
+        "hierarchical"
+      ],
+      "createdAt": "2026-10-12T22:29:38.268Z",
+      "netlistable": true,
+      "aiGenerated": false
+    },
+    {
+      "id": "qgr99hg8hb",
+      "name": "6-bit SAR ADC · Bootstrap switch",
+      "author": "Zengchun Chen",
+      "description": "Subcomponent cell Bootstrap switch from 6-bit SAR ADC.",
+      "tags": ["bootstrap", "switch", "cmos"],
+      "createdAt": "2026-11-27T21:05:20.856Z",
+      "netlistable": true,
+      "aiGenerated": false
+    },
+    {
+      "id": "kjf47sbyzn",
+      "name": "StrongArm Comparator With SR Latch",
+      "author": "pramit.shopping2004",
+      "description": "",
+      "tags": [
+        "comparator",
+        "dynamic",
+        "dynamin comparator",
+        "strongarm",
+        "low power",
+        "adc",
+        "analog",
+        "analog to digital",
+        "converter",
+        "clock",
+        "clocked comparator"
+      ],
+      "createdAt": "2026-11-21T08:31:18.373Z",
+      "netlistable": true,
+      "aiGenerated": true
+    },
+    {
+      "id": "a5h48zy7gx",
+      "name": "PMOS-Pass Low-Dropout Regulator with Five-Transistor OTA Error Amplifier",
+      "author": "Zhishuai Zhang",
+      "description": "PMOS-pass low-dropout (LDO) voltage regulator core in SKY130 130 nm CMOS. An NMOS-input five-transistor operational transconductance amplifier with a diode-connected PMOS current-mirror active load and a 2:1 NMOS tail bias mirror compares feedback (FB) against VREF to drive a multi-finger PMOS pass transistor. Separate gate_drive and gate ports expose the error-amplifier output and pass-device gate for open-loop stability probing.",
+      "tags": [
+        "ldo",
+        "regulator",
+        "ota",
+        "differential pair",
+        "current mirror",
+        "cmos"
+      ],
+      "createdAt": "2026-11-27T18:22:59.299Z",
+      "netlistable": true,
+      "aiGenerated": false
+    },
+    {
+      "id": "wb2d24gwxv",
+      "name": "LCVCO · LDO",
+      "author": "Tzyer",
+      "description": "Subcomponent cell LDO from LCVCO.",
+      "tags": ["ldo", "regulator", "cmos"],
+      "createdAt": "2026-11-27T21:05:19.172Z",
+      "netlistable": true,
+      "aiGenerated": false
+    },
+    {
+      "id": "ahc5t48vdj",
+      "name": "Interpolating ring VCO, 3-stage (sky130)",
+      "author": "Zengchun Chen",
+      "description": "3-stage differential ring VCO built from an interpolating delay cell (Razavi Fig. 15.51 style): a fast path M7/M8 and a slow path (preamp M10/M11 + M1/M2) share PMOS loads; a cross-coupled pair M4/M5 rides on the slow-path bias. The control pair M16/M17 steers I2 between the two paths. VCP-VCN tunes the frequency.\n\nKey sizing fix: load PMOS M12/M13 W=2u (was 1u). With weak loads the output common mode sat low, the fast-path tail M9 fell into triode at the fast end, and the ring oscillated in common mode, so tuning was flat and non-monotonic. With 2u loads the output CM is about 1.25 V.\n\nSimulated (ngspice, sky130 tt, VDD=1.8 V, VCM=0.8 V, Vd from -0.6 to +0.6 V):\nf = 1.08-5.04 GHz, monotonic, about 5 GHz/V mid-range. Diff swing 1.3-2.3 Vpp; spectral purity >0.99; CM ripple <0.25 V.\nIncluded simulation: tran_vctrl_sweep (13-point Vd sweep).",
+      "tags": ["vco", "ring oscillator", "interpolation", "sky130", "pll"],
+      "createdAt": "2026-11-28T09:16:01.709Z",
+      "netlistable": true,
+      "aiGenerated": true
+    },
+    {
+      "id": "s6s8dr7xxz",
+      "name": "Current-Powered Three-Stage CMOS Ring Oscillator",
+      "author": "Zhishuai Zhang",
+      "description": "Current-powered three-stage CMOS ring oscillator in Sky130 1.8 V CMOS generating three phase-separated outputs (osc1, osc2, osc3) solely from an injected supply current at ipwr without an external voltage rail. Three identical inverter stages (XP1-XP3, XN1-XN3) share the self-established ipwr node buffered by a 20 pF reservoir capacitor (Creservoir) to vss, while a 10 fF asymmetry capacitor (Cimbalance) on osc1 breaks symmetry to ensure reliable oscillation startup.",
+      "tags": [
+        "ring oscillator",
+        "oscillator",
+        "cmos",
+        "inverter",
+        "low power"
+      ],
+      "createdAt": "2026-11-27T18:20:52.553Z",
+      "netlistable": true,
+      "aiGenerated": false
+    },
+    {
+      "id": "zcey4k57w4",
+      "name": "Cascoded current-steering PLL charge pump",
+      "author": "Zhishuai Zhang",
+      "description": "Cascoded current-steering PLL charge pump, 50 µA UP/DN with replica bias (SKY130, 1.8 V). MN0 takes iref; MN2/MPCB and MP2X/MNCB make the cascode biases vbpc and vbnc, and the replica stack MP0/MPC0/MNC1/MN1 sets vbp so the UP source MPM/MPC matches the DN sink MNM/MNC. Each branch always conducts: MSUP/MSDU steer the UP current to vout or the dump diode MNWU, and MSDN/MSDD steer the DN current to vout or MNWD, keeping the cascodes settled.",
+      "tags": [
+        "charge pump",
+        "pll",
+        "current steering",
+        "cascode",
+        "replica bias",
+        "current mirror"
+      ],
+      "createdAt": "2026-10-12T21:24:49.834Z",
+      "netlistable": true,
+      "aiGenerated": true
+    },
+    {
+      "id": "vrhwhm45s4",
+      "name": "4-Bit Fully Differential Flash ADC with Resistive Averaging and StrongARM Comparators",
+      "author": "Zhishuai Zhang",
+      "description": "Fully differential 4-bit 50 MS/s flash ADC in Sky130 1.8 V CMOS. A 16-segment 100 Ω reference ladder drives 15 resistively averaged differential inputs sampled through a shared CMOS transmission-gate top-plate track-and-hold onto 5 pF hold capacitors. Each slice uses a clocked StrongARM dynamic comparator followed by an active-low cross-coupled NAND2 SR latch, feeding a balanced 4-NAND2 XOR tree thermometer-to-binary encoder.",
+      "tags": [
+        "adc",
+        "flash",
+        "fully differential",
+        "dynamic comparator",
+        "track and hold",
+        "resistor string"
+      ],
+      "createdAt": "2026-11-27T18:22:43.308Z",
+      "netlistable": true,
+      "aiGenerated": false
+    },
+    {
+      "id": "924v8n26es",
+      "name": "LCVCO",
+      "author": "Tzyer",
+      "description": "try",
+      "tags": ["lc oscillator", "vco", "oscillator", "feedback", "rf"],
+      "createdAt": "2026-09-18T03:11:55.031Z",
+      "netlistable": true,
+      "aiGenerated": false
+    },
+    {
+      "id": "4k66q99nfg",
+      "name": "6-bit asynchronous SAR ADC · sar4_bootstrap_switch",
+      "author": "Zhishuai Zhang",
+      "description": "Subcomponent cell sar4_bootstrap_switch from 6-bit asynchronous SAR ADC.",
+      "tags": ["bootstrap", "switch", "cmos"],
+      "createdAt": "2026-11-27T21:05:21.163Z",
+      "netlistable": true,
+      "aiGenerated": false
+    },
+    {
+      "id": "wzyn4b67vh",
+      "name": "Double-tail dynamic comparator",
+      "author": "Claude Opus 5.5",
+      "description": "Double-tail dynamic comparator (Schinkel et al., ISSCC 2007): a clocked comparator that separates the input stage from the latch so each has its own tail. While clk is low, M3/M4 precharge fn and fp to V_DD; the high fn/fp turn on M9/M10, which hold both outputs at ground, and MT2 is off (clkb high). When clk rises, MT1 lets the input pair M1/M2 discharge fn and fp at rates set by v_inp and v_inn, so a voltage difference builds up between them, and MT2 powers the cross-coupled latch M5–M8. The node that falls faster turns its NMOS (M9 or M10) off first and releases that output, and the latch's positive feedback completes the decision: v_outp goes high when v_inp > v_inn. With a small tail for the input stage, a large one for the latch and only three devices in each stack, the double tail works at lower supply voltages, and with less kickback to the inputs, than the single-tail StrongARM latch.",
+      "tags": ["comparator", "dynamic comparator", "latch", "adc", "cmos"],
+      "createdAt": "2026-10-06T19:17:21.494Z",
+      "netlistable": true,
+      "aiGenerated": true
+    },
+    {
+      "id": "syemej2876",
+      "name": "LCVCO · UBVCO",
+      "author": "Tzyer",
+      "description": "Subcomponent cell UBVCO from LCVCO.",
+      "tags": ["vco", "lc oscillator", "oscillator", "cmos"],
+      "createdAt": "2026-11-27T21:05:19.004Z",
+      "netlistable": true,
+      "aiGenerated": false
+    }
+  ]
+}
