@@ -84,7 +84,8 @@ browser obligation open. See [evidence reuse](#validation-timing).
 - The base is the common ancestor of the requested ref and HEAD. Local plans
   and `verify:pr` also include working-copy changes. Check their separate
   path lists in `pnpm gate:plan -- --base origin/main --json` before relying
-  on results. [Test-Impact](#change-discipline) applies after committing.
+  on results. [Test-Impact](#change-discipline) applies after committing;
+  `verify:pr` checks it first, so run it on the committed branch.
 - Before publishing a PR, refresh the mainline base, regenerate the plan for
   the combined diff against `origin/main` and follow
   [delivery](../deployment.md#development-and-delivery-cadence).

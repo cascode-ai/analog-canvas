@@ -4,8 +4,9 @@
  *
  *   pnpm verify:pr [-- --base origin/main] [--no-browser | --mapped] [--gallery-full]
  *
- * 1. typecheck, then unused files and exports (`pnpm deadcode`, Knip, a few
- *    seconds; knip.config.js says what counts);
+ * 1. the Test-Impact trailer of each commit already made, typecheck, then
+ *    unused files and exports (`pnpm deadcode`, Knip, a few seconds;
+ *    knip.config.js says what counts);
  * 2. Prettier on the changed files it formats;
  * 3. the type-aware lint (`pnpm lint`) on the changed code: its errors fail,
  *    and it prints the warnings on the lines the change touched;
@@ -86,7 +87,8 @@ function finish() {
       (gate) =>
         !gate.localBuild &&
         !gate.ci?.e2eArgs?.length &&
-        gate.id !== "workspace-unit",
+        gate.id !== "workspace-unit" &&
+        gate.id !== "test-impact",
     ),
     base,
   );
@@ -163,6 +165,10 @@ if (changed.length === 0) {
   process.exit(0);
 }
 
+const testImpact = gatePlan.gates.find((gate) => gate.id === "test-impact");
+if (testImpact)
+  step("test-impact", testImpact.command[0], testImpact.command.slice(1));
+else skip("test-impact", "no commit yet; run verify:pr again once committed");
 step("typecheck", "pnpm", ["typecheck"]);
 step("deadcode", "pnpm", ["deadcode"]);
 

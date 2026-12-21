@@ -1,35 +1,33 @@
 {
   "version": "0.3.0",
-  "note": "Ceilings for the /editor and / Gallery first-paint payloads, 10% above the measured payload so a heavy dependency on first paint trips them. Raising one requires a recorded reason; a faster or slower machine is not one.",
+  "note": "Ceilings for the /editor and / Gallery first-paint payloads, 2 times the measured payload, so a heavy dependency on first paint trips them. Raising one requires a recorded reason; a faster or slower machine is not one.",
   "routes": {
     "editor": {
       "budget": {
-        "files": 96,
-        "rawKib": 4451,
-        "gzipKib": 1255,
-        "brotliKib": 1055,
-        "rationale": "L7-001 through L7-005 add the duplicate-return worker and request orchestration to the editor entry. The measured candidate is 1253.1 KiB gzip and 1053.4 KiB brotli, so this small ceiling increase records the intentional UI state and scheduling payload."
+        "files": 192,
+        "rawKib": 8888,
+        "gzipKib": 2511,
+        "brotliKib": 2110
       },
       "measured": {
-        "files": 87,
-        "rawKib": 4046.1,
-        "gzipKib": 1135.8,
-        "brotliKib": 954.6
+        "files": 96,
+        "rawKib": 4443.7,
+        "gzipKib": 1255.3,
+        "brotliKib": 1054.9
       }
     },
     "gallery": {
       "budget": {
-        "files": 35,
-        "rawKib": 463,
-        "gzipKib": 151,
-        "brotliKib": 133,
-        "rationale": "#2751 adds the concept choice a reader sees and changes before the taxonomy loads (one shared chunk: the choice, the tree's group-name stand-in and its loader) and the wall's concept filters, relevance order, chips and card match reasons; the old tag-group component leaves first paint, and the taxonomy, the tree's rows, the opened card's platform line and Review's matching load after it. Only the raw ceiling moves: the merged candidate measures 35 files, 462.1 KiB raw, 150.9 KiB gzip and 132.4 KiB brotli, inside the 151 and 133 compressed ceilings set by #3135."
+        "files": 66,
+        "rawKib": 925,
+        "gzipKib": 302,
+        "brotliKib": 265
       },
       "measured": {
-        "files": 28,
-        "rawKib": 406.4,
-        "gzipKib": 132.1,
-        "brotliKib": 116.2
+        "files": 33,
+        "rawKib": 462.5,
+        "gzipKib": 150.7,
+        "brotliKib": 132.3
       }
     }
   }

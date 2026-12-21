@@ -17,7 +17,11 @@ export function testPathKind(path) {
 function parseDecision(value) {
   if (value === "tests-updated") return { valid: true, decision: value };
   const match = /^no-test-change(?:[ \t:—]+(.*))?$/u.exec(value);
-  if (!match) return { valid: false, reason: "unsupported declaration" };
+  if (!match)
+    return {
+      valid: false,
+      reason: `"${value}" is neither "tests-updated" alone nor "no-test-change — <evidence>"`,
+    };
   if (!/[\p{L}\p{N}]/u.test(match[1] ?? "")) {
     return {
       valid: false,

@@ -132,6 +132,39 @@ it("keeps mapped browser evidence and manual performance pending on --no-browser
   expect(result.output).not.toContain("Optional simulation");
 }, 30_000);
 
+it("checks each commit's Test-Impact trailer before the slower verify:pr steps", () => {
+  const { run, write, commit, git } = repository();
+  const checker = resolve(import.meta.dirname, "..", "check-test-impact.mjs");
+  const smoke = "apps/editor/e2e/component-insert.spec.ts";
+  write(smoke, readFileSync(smoke));
+  write(
+    "package.json",
+    JSON.stringify({
+      scripts: {
+        "test:impact": `node ${JSON.stringify(checker)}`,
+        typecheck: 'node -e "process.exit(1)"',
+      },
+    }),
+  );
+  const base = commit("fixture scripts");
+  write("worker/change.ts");
+  const uncommitted = run("verify-pr.mjs", "--base", base, "--no-browser");
+  expect(uncommitted.output).toContain("Skipped: test-impact");
+  commit("change\n\nTest-Impact: tests-added");
+  const refused = run("verify-pr.mjs", "--base", base, "--no-browser");
+  expect(refused.status).toBe(1);
+  expect(refused.output).toContain("Failed: test-impact");
+  expect(refused.output).toContain("Not started: typecheck");
+  // The refusal names both declarations it would accept.
+  expect(refused.output).toContain(
+    '"tests-added" is neither "tests-updated" alone nor "no-test-change — <evidence>"',
+  );
+  git("commit", "--amend", "-qm", `change\n\n${noChange}`);
+  const accepted = run("verify-pr.mjs", "--base", base, "--no-browser");
+  expect(accepted.output).toContain("Passed: test-impact");
+  expect(accepted.output).toContain("Failed: typecheck");
+}, 30_000);
+
 it.each([
   ["default", [], ["worker/gallery-wall.test.ts"], ["gallery-wall.spec.ts"]],
   [
