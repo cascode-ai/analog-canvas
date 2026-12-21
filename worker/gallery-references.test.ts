@@ -140,4 +140,46 @@ describe("reference images", () => {
     expect(await deleted.json()).toMatchObject({ entries: 1 });
     expect(kept()).toEqual([]);
   });
+
+  it("of circuits deleted before theirs went along are removed once, and no other", async () => {
+    const env = environment();
+    const maker = await makerOf(env);
+    const [kept, recycled] = [
+      await submitOne(env, "Still here", { cookie: maker }),
+      await submitOne(env, "In the bin", { cookie: maker }),
+    ];
+    env.gallerySql.exec(
+      "UPDATE gallery_entries SET status = 'recycled' WHERE id = ?",
+      recycled,
+    );
+    const put = (id: string) =>
+      env.gallerySql.exec(
+        "INSERT INTO entry_references VALUES (?, 'image/png', 'AAAA', 'r', 'u', '2026-10-01T00:00:00.000Z')",
+        id,
+      );
+    [kept, recycled, "gone-1", "gone-2", "gone-3"].forEach(put);
+    const pass = async (limit?: number) =>
+      (
+        await env.GALLERY.getByName("gallery").fetch(
+          "https://gallery/orphan-references",
+          {
+            method: "POST",
+            body: JSON.stringify({ limit, scheduled: true }),
+          },
+        )
+      ).json();
+    const left = () =>
+      env.gallerySql
+        .exec<{ entry_id: string }>("SELECT entry_id FROM entry_references")
+        .toArray()
+        .map((row) => row.entry_id)
+        .sort();
+    expect(await pass(2)).toEqual({ removed: 2, remaining: true });
+    expect(await pass(2)).toEqual({ removed: 1, remaining: false });
+    expect(left()).toEqual([kept, recycled].sort());
+    // One time only: whatever is found later is somebody's to look at.
+    put("later");
+    expect(await pass()).toEqual({ removed: 0, remaining: false });
+    expect(left()).toContain("later");
+  });
 });

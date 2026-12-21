@@ -1361,6 +1361,58 @@ it("replicates hard deletion without reviving it on a stale receipt", async () =
   expect((await peer.call(`/api/gallery/${id}`)).status).toBe(404);
 });
 
+it("removes a deleted circuit's leftover picture from the region that owns it, and so from both", async () => {
+  const auth = environment(),
+    source = await region("cn", auth),
+    peer = await region("overseas", auth);
+  const created = await source.call("/api/gallery/submissions", "POST", {
+    name: "Deleted long ago",
+    projectText: projectText(),
+  });
+  const id = (await created.json()).id;
+  const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 1, 2]);
+  const image = { type: "image/png", data: bytes.toString("base64") };
+  expect(
+    (
+      await source.call(`/api/gallery/${id}/reference`, "PUT", {
+        image,
+        rights: true,
+      })
+    ).status,
+  ).toBe(200);
+  const sync = async () => {
+    for (let i = 0; i < 20; i++)
+      if ((await transfer(source, peer, "gallery")).event === null) return;
+    throw new Error("Gallery did not reach its source sequence");
+  };
+  await sync();
+  // As a deletion before #3151 left it: the circuit gone, its picture not.
+  source.sql().exec("DELETE FROM gallery_entry_versions");
+  source.sql().exec("DELETE FROM gallery_entries WHERE id = ?", id);
+  await sync();
+  const pictures = (site: typeof source) =>
+    site
+      .sql()
+      .exec("SELECT entry_id FROM entry_references")
+      .toArray().length;
+  expect([source, peer].map(pictures)).toEqual([1, 1]);
+  const pass = async (site: typeof source) =>
+    (
+      await site.env.GALLERY.getByName("gallery").fetch(
+        "https://gallery/orphan-references",
+        {
+          method: "POST",
+          body: JSON.stringify({ limit: 8, scheduled: true }),
+        },
+      )
+    ).json();
+  expect(await pass(peer)).toMatchObject({ removed: 0 });
+  expect(pictures(peer)).toBe(1);
+  expect(await pass(source)).toMatchObject({ removed: 1 });
+  await sync();
+  expect([source, peer].map(pictures)).toEqual([0, 0]);
+});
+
 it("copies reference images, blind reviews and fix history with their publication", async () => {
   const auth = environment(),
     source = await region("cn", auth),

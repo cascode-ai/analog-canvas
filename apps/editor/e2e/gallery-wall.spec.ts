@@ -2446,7 +2446,14 @@ test.describe("simulation card copy", () => {
               line:
                 row.height <=
                 parseFloat(getComputedStyle(metric).lineHeight) + 1,
-              valueFits: reading.right <= row.right + 1 && reading.width > 0,
+              // Inside the card as well: with no tag chips, a long label
+              // once widened the text past the card, which clips it.
+              valueFits:
+                reading.right <= row.right + 1 &&
+                reading.right <=
+                  metric.closest(".gallery-tile")!.getBoundingClientRect()
+                    .right &&
+                reading.width > 0,
             };
           }),
         );

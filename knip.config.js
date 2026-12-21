@@ -46,7 +46,6 @@ export default {
     ".": {
       entry: [
         "scripts/*.mjs!",
-        "worker/index.ts!",
         "worker/regional-entry.ts!",
         "containers/canvas-cn/formal/egress.mjs!",
         // Receiver modules loaded by artifact-storage.capnp in standalone workerd.

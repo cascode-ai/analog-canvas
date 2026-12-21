@@ -625,6 +625,7 @@ export async function scheduledGalleryMaintenance(
     await refreshGalleryStatistics(env, 100);
     await moveTestbenches(env, { apply: true, scheduled: true });
     await publishLegacyGallerySimulation(env, 128);
+    await removeOrphanGalleryReferences(env, 64);
     return;
   }
   let remaining = await scheduledBudget(env, foregroundWaitMs);
@@ -669,8 +670,10 @@ export async function scheduledGalleryMaintenance(
     };
     if (counts)
       remaining -= counts.galleryEntries + counts.galleryEntryVersions;
-    if (remaining > 0)
+    if (remaining > 0) {
       await publishLegacyGallerySimulation(env, Math.min(remaining, 8));
+      await removeOrphanGalleryReferences(env, Math.min(remaining, 8));
+    }
   }
   // Derived statistics do not enter the publication change index.
   const statistics = 16 * maintenanceFraction(foregroundWaitMs);
@@ -693,6 +696,24 @@ async function publishLegacyGallerySimulation(
   if (migrated.payload.updated)
     console.info("Gallery scheduled simulation", {
       updated: migrated.payload.updated,
+    });
+}
+
+/** Once: the pictures left by circuits deleted before #3151. */
+async function removeOrphanGalleryReferences(
+  env: ResourceActionEnv,
+  limit: number,
+) {
+  const { status, payload } = await callGallery<{ removed: number }>(
+    env,
+    "orphan-references",
+    { limit, scheduled: true },
+  );
+  if (status !== 200)
+    throw new Error("Orphan reference removal failed: " + status);
+  if (payload.removed)
+    console.info("Gallery scheduled orphan references", {
+      removed: payload.removed,
     });
 }
 

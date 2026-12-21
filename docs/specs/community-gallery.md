@@ -1095,9 +1095,11 @@ same inputs return 409 `stale-check`.
 The Sim mark says the testbench ran again on the Owner's machine, completed,
 and every stated Spec passed.
 
-- Every folder must complete, at least one Spec must be stated, and every stated
-  Spec (including malformed ones) must pass. Statuses: `error` (unpreparable or
-  incomplete), `fail` (missed or unjudgeable Spec, `no-specs`), `no-testbench`,
+- Every folder must complete and leave no node open at DC (ngspice's
+  `singular matrix`, even where it then recovers and the run itself completes
+  with a warning), at least one Spec must be stated, and every stated
+  Spec (including malformed ones) must pass. Statuses: `error` (unpreparable,
+  incomplete or an open node), `fail` (missed or unjudgeable Spec, `no-specs`), `no-testbench`,
   `pass`. Only `pass` under the current rule version earns the mark. Checks
   judge a folder's run and make the verdict with the simulation service's
   `judgeSimulationCheckFolder` and `simulationCheckVerdict`; an erring or failing
@@ -1560,7 +1562,7 @@ tokens and codes are stored.
   `/?auth=failed`. Providers are distinct accounts.
 - Email codes via Resend (`RESEND_API_KEY`, optional `AUTH_EMAIL_FROM`):
   `POST /api/auth/email/start` `{email}`, `/verify` `{email, code}`; six digits,
-  single use, 10 minutes, 5 wrong guesses, 5 sends per email address and 20
+  single use, 10 minutes, 5 wrong guesses, 5 sends per email address and 200
   per client network (an IPv4 address or an IPv6 /64) per UTC day.
 - `GET /api/auth/me` → `{user}`: `id`, `displayName`, `email`, `provider`,
   `role`, per-request `isAdmin`, AI `seat`, `switchedFrom`, `isOwner`.

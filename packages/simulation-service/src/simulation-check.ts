@@ -13,6 +13,7 @@ import {
   type SimulationSpecReport,
   type SimulationSpecResult,
 } from "./spec-contract.js";
+import { leavesNodeOpen } from "@icm/spice-run";
 
 /**
  * The rule a stored verdict answered. Rule 1: every simulation folder runs
@@ -142,10 +143,14 @@ export function judgeSimulationCheckFolder(
   const environment = result.metadata.environment;
   const stated = specs.results.filter(statesSpec);
   const missed = stated.find((spec) => spec.judgment !== "pass");
-  const completed = result.outcome.status === "completed" && !output.cancelled;
-  const firstError = result.diagnostics.find(
-    (diagnostic) => diagnostic.severity === "error",
-  );
+  // A mark vouches for the circuit, so a node it leaves open at DC refuses
+  // one, though ngspice went on and the run itself completed.
+  const open = result.diagnostics.find(leavesNodeOpen);
+  const completed =
+    result.outcome.status === "completed" && !output.cancelled && !open;
+  const firstError =
+    result.diagnostics.find((diagnostic) => diagnostic.severity === "error") ??
+    open;
   return {
     name: simulationCheckFolderName(folder.name),
     status: !completed ? "error" : missed ? "fail" : "pass",
@@ -153,7 +158,7 @@ export function judgeSimulationCheckFolder(
       ? {
           code: output.cancelled
             ? "run-cancelled"
-            : `run-${result.outcome.status}`,
+            : `run-${result.outcome.status === "completed" ? "failed" : result.outcome.status}`,
           ...(firstError ? { message: clipped(firstError.text) } : {}),
         }
       : missed

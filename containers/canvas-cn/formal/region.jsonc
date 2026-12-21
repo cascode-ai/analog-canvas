@@ -50,6 +50,7 @@
     "routes": "Public hostnames and ICP-filed routing are host configuration, not bindings.",
     "observability": "Cloudflare-only logging; the host keeps the systemd journal.",
     "workers_dev": "Cloudflare-only preview hostname.",
+    "preview_urls": "Cloudflare-only version preview hostnames.",
     "migrations": "Cloudflare class migrations; workerd namespaces are declared above.",
   },
   // Region-only text bindings (identical on every regional host).

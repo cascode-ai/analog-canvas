@@ -19,7 +19,12 @@ missing or cut short.
 | `failed-op-constants` | the same circuit, with `setplot const` first | the same log, and a rawfile that holds only ngspice's built-in constants                                                    |
 | `aborted-transient`   | a current growing as `exp(100·V)` into 1 pF  | `doAnalyses: TRAN:  Timestep too small` at 9.78 ps and `tran simulation(s) aborted`; the rawfile keeps the 73 points before |
 
-Every one of them also ends with ngspice's batch epilogue,
+`recovered-node` is the sixth and does not fail: a node only capacitors reach,
+captured on 2026-12-21 with ngspice 46 run as `ngspice -n -b`. The same
+singular-matrix warnings come first, then `Transient op finished
+successfully`, exit status 0 and a complete transient.
+
+Every one of the five also ends with ngspice's batch epilogue,
 `Error: incomplete or empty netlist … no simulations run!`, although each
 netlist is complete.
 

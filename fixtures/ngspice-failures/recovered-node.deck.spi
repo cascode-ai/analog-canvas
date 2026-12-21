@@ -1,0 +1,11 @@
+* A node only capacitors reach
+V1 in 0 PULSE(0 1 1n 1n 1n 5n 10n)
+C1 in x 1p
+C2 x 0 1p
+.control
+set filetype=ascii
+save v(in) v(x)
+tran 1n 5n
+write out.raw
+.endc
+.end

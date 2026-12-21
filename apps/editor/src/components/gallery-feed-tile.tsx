@@ -705,7 +705,9 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
               {props.bylineHidden && !entry.fixedBy?.length ? null : " · "}
             </>
           ) : null}
-          {dateLabel(entry.createdAt)}
+          <span className="gallery-tile-date">
+            {dateLabel(entry.createdAt)}
+          </span>
           {" · "}
           {like}
           {entry.reuseCount ? (

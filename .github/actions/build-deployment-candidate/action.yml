@@ -56,7 +56,7 @@ runs:
         WORKER_BUNDLE_DIR: ${{ runner.temp }}/analog-canvas-worker-bundle
       run: |
         set -euo pipefail
-        pnpm dlx wrangler@4.120.1 deploy \
+        pnpm exec wrangler deploy \
           --config "$WRANGLER_CONFIG" \
           --dry-run \
           --outdir "$WORKER_BUNDLE_DIR"
