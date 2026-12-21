@@ -6,8 +6,7 @@ const lineOf = (item) => item.labels?.[0]?.span.line ?? 0;
 /**
  * The diagnostics to show, by file and line. Every error counts. A warning
  * shows where the change touched its file, so the warnings a touched file
- * already had (non-null assertions, effect dependencies) do not bury the new
- * ones.
+ * already had (effect dependencies) do not bury the new ones.
  *
  * `touchedLines(file)` gives the lines a change touched in a file, or null
  * to report the whole file: a new file, or a run with no base.

@@ -2,7 +2,7 @@
 /**
  * The type-aware lint (oxlint with tsgolint) for bugs the types let through:
  * floating and misused promises, React hook rules and switches that miss a
- * union member fail; effect dependencies and non-null assertions warn.
+ * union member fail; effect dependencies warn.
  * .oxlintrc.json holds the rules.
  *
  *   pnpm lint [-- --quiet]          the whole repository
