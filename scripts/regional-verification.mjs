@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 export async function prepareVerification({
@@ -13,6 +14,8 @@ export async function prepareVerification({
   origin,
   output,
   fetch: request = fetch,
+  retries = 0,
+  retryDelayMs = 2000,
 }) {
   assert.match(commit, /^[0-9a-f]{40}$/);
   assert.match(attempt, /^[1-9][0-9]*-[1-9][0-9]*$/);
@@ -30,17 +33,27 @@ export async function prepareVerification({
     expected,
     "Candidate does not belong to this verified run",
   );
-  const live = await request(`${origin}/regional-release/current.json`, {
-    redirect: "error",
-    cache: "no-store",
-    signal: AbortSignal.timeout(20000),
-  });
-  assert.equal(live.status, 200, "Overseas pointer is unavailable");
-  assert.deepEqual(
-    await live.json(),
-    expected,
-    "Overseas no longer serves the verified candidate",
-  );
+  // Just after a deploy the edge can still serve the previous pointer, as it
+  // can the previous editor (verify-live in deployment-candidate.mjs).
+  for (let attempts = 0; ; attempts += 1) {
+    try {
+      const live = await request(`${origin}/regional-release/current.json`, {
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(20000),
+      });
+      assert.equal(live.status, 200, "Overseas pointer is unavailable");
+      assert.deepEqual(
+        await live.json(),
+        expected,
+        "Overseas no longer serves the verified candidate",
+      );
+      break;
+    } catch (error) {
+      if (attempts >= retries) throw error;
+      await delay(retryDelayMs);
+    }
+  }
   await writeFile(
     output,
     `${JSON.stringify({ schemaVersion: 1, commit, sha256, attempt, verified: true })}\n`,
@@ -57,6 +70,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       origin,
       output,
       attempt: `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`,
+      retries: 5,
     }),
   );
 }
