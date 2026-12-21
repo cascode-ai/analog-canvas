@@ -2,7 +2,7 @@ import observations from "../../../../../../config/pdk-observations.json";
 import { PROCESS_PACKAGES } from "@icm/model";
 import { checkPassives } from "./passive-matrix.test-support";
 import { readFile } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ExecutionInput } from "@icm/simulation-service";
 import { prepareFolderExecutionInput } from "@icm/simulation-service";
 import { importSpiceSources } from "@icm/spice";
@@ -485,6 +485,30 @@ describe("the in-browser ngspice executor", () => {
         message: "Simulation result does not match the selected Profile",
       },
     });
+  });
+
+  it("ends a run whose simulator cannot be instantiated instead of waiting", async () => {
+    const executor = createBrowserNgspiceExecutor(inProcessWorker);
+    const outOfMemory = vi
+      .spyOn(WebAssembly, "instantiate")
+      .mockRejectedValue(new RangeError("could not allocate memory"));
+    try {
+      await expect(
+        executor.execute(rawInput(rcDeck), crypto.randomUUID()),
+      ).rejects.toMatchObject({
+        problem: {
+          message: expect.stringContaining("could not allocate memory"),
+        },
+      });
+    } finally {
+      outOfMemory.mockRestore();
+    }
+    // The failed load is not kept: the next run starts afresh.
+    const { result } = await executor.execute(
+      rawInput(rcDeck),
+      crypto.randomUUID(),
+    );
+    expect(result.outcome).toEqual({ status: "completed" });
   });
 
   it("stops a run at its deadline and on cancel by terminating the Worker", async () => {

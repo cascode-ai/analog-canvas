@@ -42,15 +42,19 @@ async function load(
 ): Promise<Loaded> {
   const { spinit, ...bytes } = await assets.load();
   const compiled = await WebAssembly.compile(bytes.wasm);
+  // Emscripten waits for `done` and has no way to hear that instantiation
+  // failed (out of memory, say), so the failure ends the wait here.
   const createModule: CreateNgspiceModule = (streams) =>
-    createNgspiceModule({
-      ...streams,
-      instantiateWasm(imports, done) {
-        void WebAssembly.instantiate(compiled, imports).then((instance) =>
-          done(instance, compiled),
-        );
-        return {};
-      },
+    new Promise((resolve, reject) => {
+      createNgspiceModule({
+        ...streams,
+        instantiateWasm(imports, done) {
+          WebAssembly.instantiate(compiled, imports)
+            .then((instance) => done(instance, compiled))
+            .catch(reject);
+          return {};
+        },
+      }).then(resolve, reject);
     });
   const banner: string[] = [];
   const probe = await createModule({
