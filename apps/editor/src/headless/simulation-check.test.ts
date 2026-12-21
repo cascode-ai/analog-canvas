@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,12 +75,16 @@ function fakeNgspice() {
     directory,
     process.platform === "win32" ? "ngspice.exe" : "ngspice",
   );
-  // A real executable on both platforms, including Windows without symlink privileges.
-  try {
-    linkSync(process.execPath, binary);
-  } catch {
-    copyFileSync(process.execPath, binary);
-  }
+  // Node under ngspice's name. A symlink keeps the libraries a dynamically
+  // linked Node (Homebrew's) finds beside itself; Windows needs no such
+  // library but a privilege for symlinks, so it gets a link or a copy.
+  if (process.platform !== "win32") symlinkSync(process.execPath, binary);
+  else
+    try {
+      linkSync(process.execPath, binary);
+    } catch {
+      copyFileSync(process.execPath, binary);
+    }
   const script = join(directory, "fixture.cjs");
   writeFileSync(
     script,
