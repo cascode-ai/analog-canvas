@@ -607,6 +607,9 @@ export async function handleEntryUpdate(
   // Someone else's drawing, fixed in place as a dataset's is: only the
   // drawing changes, and its fixer is named beside the byline.
   const fixing = !privileged && !owner && !takingOver;
+  // A withdrawn or rejected entry is hidden from everyone who could only fix it.
+  if (fixing && existing.payload.status !== "public")
+    return Response.json({ error: "not-found" }, { status: 404 });
   let parentEntryIdUpdate: string | null | undefined;
   if (body?.parentEntryId !== undefined) {
     if (!privileged && !owner) {
