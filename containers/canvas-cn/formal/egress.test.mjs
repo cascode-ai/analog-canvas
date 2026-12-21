@@ -338,6 +338,41 @@ it("allows narrow resource command authorization and ordered catch-up only at fi
   ).toBe(403);
 });
 
+it("gives a large Project event the time its sender allows, and other calls the short limit", async () => {
+  vi.useFakeTimers();
+  // The platform's own timeout signal, on the test's clock.
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  });
+  try {
+    vi.stubGlobal(
+      "fetch",
+      (request) =>
+        new Promise((resolve, reject) => {
+          setTimeout(() => resolve(Response.json({ acknowledged: 1 })), 60_000);
+          request.signal.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          );
+        }),
+    );
+    const send = async (path) => {
+      const response = egress.fetch(
+        new Request(env.PEER_ORIGIN + path, { method: "POST", body: "{}" }),
+        env,
+      );
+      await vi.advanceTimersByTimeAsync(60_000);
+      return (await response).status;
+    };
+    expect(await send("/api/project-sync/events")).toBe(200);
+    expect(await send("/api/project-sync/quota")).toBe(502);
+  } finally {
+    timeout.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 it("delivers analytics batches only to the fixed peer and refuses management destinations", async () => {
   const requests = [];
   vi.stubGlobal("fetch", async (request) => {

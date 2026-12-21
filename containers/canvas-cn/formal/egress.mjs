@@ -122,9 +122,11 @@ export default {
               resourceCatchup ||
               savedGalleryCard ||
               (destination.origin === peer.origin &&
-                ["/api/project-sync/status", "/api/project-sync/pull"].includes(
-                  destination.pathname,
-                ))
+                [
+                  "/api/project-sync/status",
+                  "/api/project-sync/pull",
+                  "/api/project-sync/events",
+                ].includes(destination.pathname))
               ? REGIONAL_ACTION_TIMEOUT_MS
               : 15000,
           ),

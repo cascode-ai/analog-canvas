@@ -17,13 +17,18 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def read_json(opener, origin, route, token, post=False):
+# One pump may spend 120 s pulling, 10 s on the peer's status and 120 s pushing
+# (worker/project-sync.ts). Leaving earlier would end the transfer it waits for.
+PUMP_SECONDS = 270
+
+
+def read_json(opener, origin, route, token, post=False, timeout=40):
     request = urllib.request.Request(
         origin + '/api/project-sync/' + route,
         data=b'{}' if post else None,
         headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
     )
-    with opener.open(request, timeout=40) as response:
+    with opener.open(request, timeout=timeout) as response:
         body = response.read(8193)
     if len(body) > 8192:
         raise ValueError('oversized response')
@@ -63,7 +68,7 @@ def run(args):
         raise ValueError('missing credentials')
     # Loopback requests never use a machine-wide HTTP proxy.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    pump = read_json(opener, args.origin.rstrip('/'), 'run', admin, True)
+    pump = read_json(opener, args.origin.rstrip('/'), 'run', admin, True, PUMP_SECONDS)
     if not isinstance(pump, dict) or pump.get('status') not in ['caught-up', 'sent', 'retry', 'blocked', 'disabled']:
         raise ValueError('invalid pump result')
     status = read_json(opener, args.origin.rstrip('/'), 'status', peer)
