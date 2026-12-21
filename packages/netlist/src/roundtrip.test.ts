@@ -611,3 +611,58 @@ describe("structural SPICE round trip", () => {
     expect(normalizedSemantics(after.ir!)).toEqual(normalizedSemantics(before));
   });
 });
+
+/** A file imported and exported again, by the public import and export. */
+async function reexported(
+  body: string,
+  format: "spice" | "spectre" = "spice",
+  files: Record<string, string> = {},
+) {
+  const imported = await importSpiceSources(
+    Object.entries({ "deck.sp": `* deck\n${body}\n`, ...files }).map(
+      ([path, text]) => ({ path, bytes: new TextEncoder().encode(text) }),
+    ),
+    "deck.sp",
+  );
+  expect(imported.successful, JSON.stringify(imported.diagnostics)).toBe(true);
+  const project = imported.project!;
+  const result = createDesignNetlistExport(project, {
+    format,
+    callsWithoutBodies: true,
+  });
+  return {
+    project,
+    diagnostics: result.diagnostics,
+    text: result.status === "ready" ? result.file.text : null,
+  };
+}
+
+const cellOf = (body: string) => `.subckt top a b c vss\n${body}\n.ends top`;
+
+describe("an imported netlist exported again", () => {
+  it("keeps a $ inside a name and drops a $ comment", async () => {
+    const { text, project } = await reexported(
+      cellOf(
+        [
+          "X1 a b net$1 vss inv",
+          "M$1 net$1 b c vss nch w=1u l=1u $ a comment",
+          "R1 net$1 a 1k $comment without a space",
+          "R2 net$1 b 2k,$ after a comma",
+          "$ a whole line",
+        ].join("\n"),
+      ),
+    );
+    expect(text).toBeNull();
+    // Only the reference M$1 is outside the names an export writes.
+    expect(
+      project.documents[0]!.instances.flatMap((item) => item.reference ?? []),
+    ).toEqual(["X1", "M$1", "R1", "R2"]);
+    const { text: nets } = await reexported(
+      cellOf("X1 a b net$1 vss inv\nR1 net$1 a 1k $comment"),
+    );
+    expect(nets).toContain("X1 a b net$1 vss inv\n");
+    expect(nets).toContain("R1 net$1 a 1k\n");
+    // The netlist the export wrote reads back as itself.
+    expect((await reexported(nets!)).text).toBe(nets);
+  });
+});

@@ -23,7 +23,9 @@ adapter.
   its physical slice, line numbers and half-open one-based span.
 - A leading `+` or a preceding line ending in two backslashes continues a
   statement; splitting respects quotes, parentheses and braces; inline `$`,
-  `;`, `//` comments are ignored for projection only.
+  `;`, `//` comments are ignored for projection only. A `$` starts a comment
+  at a line's start or after a blank or comma (in `.control`, as `$ `), as
+  ngspice reads it; elsewhere it is part of a name (`net$1`).
 - Unrecognized or malformed statements become opaque with a located
   diagnostic, never discarded.
 - Every non-comment logical statement of a reachable file has exactly one

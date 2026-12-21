@@ -44,6 +44,16 @@ describe("netlist-crawler structural conversion", () => {
     ).toBe("blocked");
   });
 
+  it("keeps a $ inside a SPICE name and drops a $ comment", () => {
+    const text = converted(
+      "X1 a b net$1 vss inv $ a comment\nR1 net$1 a 1k $comment\n$ whole line",
+      "spice",
+    );
+    expect(text).toBe(
+      "simulator lang=spectre\nX1 (a b net$1 vss) inv\nR1 (net$1 a) resistor r=1000\n",
+    );
+  });
+
   it("converts a call to a subcircuit with no ports, and one with one node", () => {
     // `.subckt leaf` with no ports is called as `X1 leaf` (Spectre `X1 () leaf`).
     expect(converted("X1 amp", "spice")).toContain("X1 () amp");

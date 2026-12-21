@@ -65,6 +65,20 @@ describe("simulation source assistance", () => {
     expect(lookupSimulationHelp(".param", "control")).toBeUndefined();
   });
 
+  it("keeps a control variable and drops a control comment", () => {
+    const result = inspect(
+      ".control\nlet n$1 = 2\ntran $step 1n $ comment\n.endc\nR1 a 0 1k $comment\n",
+    );
+    expect(result.commands.map((c) => c.arguments)).toEqual([
+      ["n$1", "=", "2"],
+      ["$step", "1n"],
+    ]);
+    expect(result.statements.at(-1)).toMatchObject({
+      kind: "instance",
+      nodes: ["a", "0"],
+    });
+  });
+
   it("preserves unknown native commands and expressions instead of blocking execution", () => {
     const text =
       ".param gain={sqrt(4)}\nB1 x 0 V=sin(time)\n.control\nfuture_command x\nlet foo = v(x)*2\n.endc\n";

@@ -31,7 +31,7 @@ import {
   ics55MosType,
   reviewedExternalBindingForMaster,
 } from "@icm/devices";
-import { parseSpiceSource } from "./syntax.js";
+import { parseSpiceSource, startsDollarComment } from "./syntax.js";
 import { isPortableScalarArithmetic } from "./expression.js";
 
 export type NetlistDialect = "spice" | "ngspice" | "spectre";
@@ -444,7 +444,7 @@ function uncomment(text: string, dialect: Statement["dialect"]): string {
       depth === 0 &&
       (dialect === "spectre"
         ? text.slice(i, i + 2) === "//"
-        : c === ";" || c === "$")
+        : c === ";" || startsDollarComment(text, i))
     )
       return text.slice(0, i).trimEnd();
   }

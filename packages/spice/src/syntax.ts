@@ -199,7 +199,22 @@ function physicalLines(text: string): PhysicalLine[] {
   return result;
 }
 
-function stripInlineComment(text: string): string {
+/**
+ * Whether the `$` at an index starts a comment, as ngspice reads it: on the
+ * line's start or after a blank or a comma, so `net$1` is a name. In a
+ * `.control` block `$name` is a variable, and only `$ ` starts a comment.
+ */
+export function startsDollarComment(
+  text: string,
+  index: number,
+  inControl = false,
+): boolean {
+  if (text[index] !== "$") return false;
+  if (inControl) return text[index + 1] === " ";
+  return index === 0 || /[\s,]/u.test(text[index - 1]!);
+}
+
+function stripInlineComment(text: string, inControl = false): string {
   let quote: "'" | '"' | null = null;
   let escaped = false;
   for (let index = 0; index < text.length; index += 1) {
@@ -223,7 +238,7 @@ function stripInlineComment(text: string): string {
       continue;
     }
     if (
-      character === "$" ||
+      startsDollarComment(text, index, inControl) ||
       character === ";" ||
       (character === "/" && text[index + 1] === "/")
     ) {
@@ -279,12 +294,15 @@ function buildLogicalLines(source: SpiceSourceFile): LogicalLine[] {
     pending = undefined;
   }
 
+  let inControl = false;
   for (const line of physical) {
     const trimmed = line.content.trimStart();
     if (!trimmed || trimmed.startsWith("*")) {
       continue;
     }
-    const cleaned = stripInlineComment(line.content);
+    if (/^\.control\b/iu.test(trimmed)) inControl = true;
+    else if (/^\.endc\b/iu.test(trimmed)) inControl = false;
+    const cleaned = stripInlineComment(line.content, inControl);
     if (!cleaned.trim()) {
       continue;
     }
