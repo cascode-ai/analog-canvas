@@ -336,12 +336,13 @@ restrictive CSP.
   a touch screen always shows it. Signed-in readers can **Copy SPICE netlist**
   there on a tile marked Netlist (the netlist alone, as
   [Entry and preview](#entry-and-preview) reads it).
-- Every public tile keeps **Copy link** visible. It copies the latest
-  HTTPS `/g/<id>` on the current public site without opening the tile.
-  Confirm success briefly or offer the selectable link on failure.
-  The opened card and phone page also offer **Post on X** (editable draft),
-  **Discord** (copy text) and **Share** (system sheet or link, Markdown and
-  email). Use the public title and credit. Only **Cite** pins a revision.
+- Every public tile has one **Share circuit** button, shown when its ⋯ is; the
+  opened card and the phone page keep it visible. One press, without opening
+  the tile, copies the public title, credit, description and the latest HTTPS
+  `/g/<id>` on the current public site as text and HTML, with the preview as
+  PNG; without the image if it cannot load. Confirm success briefly, or offer
+  the selectable link where the browser cannot write it. Only **Cite** pins a
+  revision.
 - A click opens a tile into itself over the dimmed wall: the same card with
   its drawing large, its text in full, its description, every tag and
   **Open in editor** (`/g/<id>`). It fits the window: the drawing gives way,
