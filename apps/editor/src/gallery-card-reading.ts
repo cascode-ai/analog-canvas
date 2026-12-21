@@ -56,3 +56,73 @@ export function galleryCardReadingValue(value: string): string {
         : mantissa.toPrecision(3);
   return rounded + rest;
 }
+
+/** Units a measurement's name can end in when its Spec states none. */
+const NAMED_UNITS: Readonly<Record<string, string>> = {
+  db: "dB",
+  deg: "°",
+  ppm: "ppm",
+  pct: "%",
+  hz: "Hz",
+  khz: "kHz",
+  mhz: "MHz",
+  ghz: "GHz",
+  v: "V",
+  mv: "mV",
+  uv: "µV",
+  ma: "mA",
+  ua: "µA",
+  na: "nA",
+  us: "µs",
+  ns: "ns",
+  ps: "ps",
+  mw: "mW",
+  uw: "µW",
+  nw: "nW",
+};
+/** What an AC sweep gives once, however its Testbench reads it out. */
+const WHOLE_SWEEP =
+  /\b(?:UGBW|UGF|GBW|BW|PM|GM)\b|bandwidth|cut-?off|(?:phase|gain) margin/u;
+const ABBREVIATIONS = /\b(?:ugbw|ugf|gbw|bw|pm)\b/gu;
+
+/**
+ * A reading's label and value for people: a unit written into the name
+ * (`bw_hz`, `gain_db`) moves to the value, or goes when the value has it
+ * (`gm ua v`, `120 uA/V`); a bandwidth or margin of a whole sweep loses the
+ * one frequency its `meas … at=` happened to name. The stored label stays
+ * the reading's identity, for hiding it and in the hover.
+ */
+export function galleryCardReading(reading: { label: string; value: string }): {
+  label: string;
+  value: string;
+} {
+  const [name = "", ...points] = reading.label.split(" @ ");
+  const words = name.split(" ");
+  let { value } = reading;
+  const unit = value.replace(/^.*[\d\])]\s*/u, "");
+  if (unit) {
+    const spelled = unit
+      .toLowerCase()
+      .replaceAll("µ", "u")
+      .replace(/[^a-z]/gu, "");
+    for (let count = 1; spelled && count < words.length; count += 1)
+      if (words.slice(-count).join("").toLowerCase() === spelled) {
+        words.splice(-count);
+        break;
+      }
+  } else if (words.length > 1 && /\d/u.test(value)) {
+    const named = NAMED_UNITS[words.at(-1)!];
+    if (named) {
+      words.pop();
+      value += named === "°" || named === "%" ? named : ` ${named}`;
+    }
+  }
+  const label = words
+    .join(" ")
+    .replace(ABBREVIATIONS, (word) => word.toUpperCase());
+  const kept =
+    WHOLE_SWEEP.test(label) && points.every((point) => /Hz$/u.test(point))
+      ? []
+      : points;
+  return { label: [label, ...kept].join(" @ "), value };
+}

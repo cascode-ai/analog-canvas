@@ -23,7 +23,7 @@ function get(env: Harness, url: string) {
     ASSETS: {
       fetch: async () =>
         new Response(
-          '<head><title>Analog Canvas</title></head><div id="root"></div>',
+          '<head><title>Analog Canvas</title>\n    <meta\n      name="description"\n      content="About the site"\n    /></head><div id="root"></div>',
           { headers: { "content-type": "text/html", etag: "old" } },
         ),
     },
@@ -46,6 +46,9 @@ it("publishes escaped latest-entry metadata on the receiving public host only", 
     expect(html).toContain('property="og:image" content="' + url + "/");
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).toContain('<div id="root"></div>');
+    // One description: the circuit's in place of the shell's.
+    expect(html.match(/name="description"/gu)).toHaveLength(1);
+    expect(html).not.toContain("About the site");
     expect(html).not.toMatch(/track=|@example|projectText/);
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(response.headers.has("etag")).toBe(false);

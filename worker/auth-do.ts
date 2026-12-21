@@ -119,7 +119,7 @@ function canonicalAuthorityRequest(
 }
 
 export const AUTH_SESSION_COOKIE = "icm_session";
-export const AUTH_STATE_COOKIE = "icm_oauth_state";
+const AUTH_STATE_COOKIE = "icm_oauth_state";
 /** AnalogArena's host's half of a sign-in handoff: the browser it began in. */
 export const AUTH_HANDOFF_COOKIE = "icm_handoff";
 export const AUTH_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;

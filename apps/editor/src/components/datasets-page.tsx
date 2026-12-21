@@ -1,3 +1,4 @@
+import { usePageTitle } from "../app/use-page-title";
 import {
   useCallback,
   useEffect,
@@ -89,6 +90,7 @@ export function DatasetsPage({
   visitStats?: { pv: number; uv: number } | null;
   fetchLike?: typeof fetch;
 }) {
+  usePageTitle("Datasets");
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [filters, setFilters] = useState<ComparisonFilters>(() =>
     filtersFromSearch(window.location.search),

@@ -80,6 +80,17 @@ jobs:
             reconcile="true"
             sync_secrets="true"
           else
+            # A failed deploy leaves its configuration change undone, so compare
+            # with the release now serving. When that cannot be read, or is this
+            # commit already, the push itself decides.
+            live="$(curl --fail --silent --show-error \
+              --retry 3 --retry-delay 2 --retry-all-errors --max-time 20 \
+              https://analog-canvas-origin.tokenzhang.com/regional-release/current.json)" || live=""
+            if [[ "$live" =~ \"commit\":\"([0-9a-f]{40})\" ]] \
+              && [[ "${BASH_REMATCH[1]}" != "$release_sha" ]] \
+              && git rev-parse --verify --quiet "${BASH_REMATCH[1]}^{commit}" >/dev/null; then
+              BEFORE_SHA="${BASH_REMATCH[1]}"
+            fi
             changed_files=""
             if [[ -n "$BEFORE_SHA" ]] && [[ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]] \
               && git rev-parse --verify "$BEFORE_SHA^{commit}" >/dev/null 2>&1; then
@@ -297,28 +308,53 @@ jobs:
           receipt="$RUNNER_TEMP/regional-verification.json"
           key="$(node scripts/regional-verification.mjs "$CANDIDATE_DIR/editor" "$RELEASE_SHA" \
             https://analog-canvas-origin.tokenzhang.com "$receipt")"
-          pnpm exec wrangler r2 object put "analog-canvas-regional-releases/$key" \
-            --remote --file "$receipt" --content-type application/json
+          # Every live check has passed: one refused upload must not undo them.
+          for attempt in 1 2 3 4 5; do
+            if pnpm exec wrangler r2 object put "analog-canvas-regional-releases/$key" \
+              --remote --file "$receipt" --content-type application/json; then
+              exit 0
+            fi
+            echo "Receipt upload attempt $attempt of 5 failed"
+            if [ "$attempt" -lt 5 ]; then sleep "$((attempt * 5))"; fi
+          done
+          exit 1
 
       # Detection without recovery is what turned a bad deploy into twenty
       # minutes of 500s: the pipeline saw them, went red, and left production
       # broken. This restores the previous version instead, then proves the
       # restore worked. The job still fails, loudly — a rollback is a recovery,
       # never a pass.
+      #
+      # Wrangler activates the new version before it applies routes and crons,
+      # so a failed deploy step may have changed what is served. One refused
+      # before activation has not, and is left alone.
       - name: Roll back a failed deployment
-        if: failure() && steps.deploy_worker.outcome == 'success'
+        if: failure() && (steps.deploy_worker.outcome == 'success' || steps.deploy_worker.outcome == 'failure')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ROLLBACK_VERSION: ${{ steps.rollback_target.outputs.version_id }}
+          DEPLOY_OUTCOME: ${{ steps.deploy_worker.outcome }}
         run: |
           if [ -z "$ROLLBACK_VERSION" ]; then
-            echo "::error::Verification failed and no rollback target was recorded. Production is serving the failed deploy and needs a human."
+            echo "::error::The deploy or its verification failed and no rollback target was recorded. Production may be serving the failed deploy and needs a human."
             exit 1
           fi
-          echo "::warning::Verification failed; rolling back to $ROLLBACK_VERSION"
+          if [ "$DEPLOY_OUTCOME" = "failure" ]; then
+            # Unreadable counts as changed: restoring the version that already
+            # serves is harmless, leaving an unverified one is not.
+            serving=""
+            if pnpm exec wrangler deployments list --json > "$RUNNER_TEMP/deployments-after.json"; then
+              serving="$(node scripts/deploy-rollback-target.mjs < "$RUNNER_TEMP/deployments-after.json")" || serving=""
+            fi
+            if [ "$serving" = "$ROLLBACK_VERSION" ]; then
+              echo "::error::Deploy of ${GITHUB_SHA} failed before its version went live. Production is still serving $ROLLBACK_VERSION; nothing was rolled back."
+              exit 1
+            fi
+          fi
+          echo "::warning::The deploy or its verification failed; rolling back to $ROLLBACK_VERSION"
           pnpm exec wrangler rollback "$ROLLBACK_VERSION" \
-            --yes --message "Automatic rollback: post-deploy verification failed for ${GITHUB_SHA}"
+            --yes --message "Automatic rollback: deploy or verification failed for ${GITHUB_SHA}"
           # A rollback that is not re-verified is a second unchecked deploy.
           # These are the same paths the verification step checks, and the
           # editor is among them because that is what broke.
@@ -330,5 +366,5 @@ jobs:
               exit 1
             fi
           done
-          echo "::error::Deploy of ${GITHUB_SHA} failed verification and was rolled back to $ROLLBACK_VERSION. Production is serving the previous version."
+          echo "::error::Deploy of ${GITHUB_SHA} failed and was rolled back to $ROLLBACK_VERSION. Production is serving the previous version."
           exit 1

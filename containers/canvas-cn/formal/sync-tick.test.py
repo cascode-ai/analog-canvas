@@ -1,4 +1,6 @@
 """Exercise the installed command through its loopback HTTP boundary."""
+import argparse
+import importlib.util
 import json
 import pathlib
 import subprocess
@@ -6,6 +8,8 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -73,6 +77,28 @@ class SyncTickTest(unittest.TestCase):
             ('POST', '/api/project-sync/run', 'Bearer private-admin-test'),
             ('GET', '/api/project-sync/status', 'Bearer private-peer-test'),
         ])
+
+    def test_one_pump_may_use_its_whole_pull_and_push_budget(self):
+        directory = pathlib.Path(__file__).parent
+        spec = importlib.util.spec_from_file_location('sync_tick', directory / 'sync-tick.py')
+        tick = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tick)
+        waits = {}
+        send = urllib.request.OpenerDirector.open
+
+        def timed(opener, request, data=None, timeout=None):
+            waits[request.full_url.rsplit('/', 1)[1]] = timeout
+            return send(opener, request, data, timeout)
+
+        with unittest.mock.patch.object(urllib.request.OpenerDirector, 'open', timed):
+            tick.run(argparse.Namespace(origin=f'http://127.0.0.1:{self.server.server_port}',
+                                        credentials=str(self.root), state=str(self.root / 'monitor.json'),
+                                        max_journal_bytes=1024**3, max_lag_seconds=120))
+        # worker/project-sync.ts: a 120 s pull, then a 10 s status and a 120 s push.
+        self.assertGreater(waits['run'], 250)
+        unit = (directory / 'canvas-cn-project-sync.service').read_text()
+        limit = int(unit.split('TimeoutStartSec=')[1].split()[0])
+        self.assertGreater(limit, sum(waits.values()))
 
     def test_http_success_with_retry_is_a_failed_tick(self):
         self.pump = {'status': 'retry', 'stage': 'peer-pull', 'direction': 'pull', 'httpStatus': 503}

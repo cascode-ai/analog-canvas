@@ -1,6 +1,16 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 /**
  * The deploy pipeline's own contract.
@@ -29,6 +39,53 @@ function step(name) {
   return workflow.slice(start, next === -1 ? undefined : next);
 }
 
+const temporary = [];
+afterEach(() => {
+  for (const path of temporary.splice(0)) rmSync(path, { recursive: true });
+});
+
+/**
+ * Run a step's own shell script as the runner does. `commands` replaces the
+ * outside world: a name and the script that answers for it, whose calls are
+ * returned in order.
+ */
+function runStep(name, { commands, env = {}, cwd = process.cwd() }) {
+  const directory = mkdtempSync(join(tmpdir(), "icm-deploy-step-"));
+  temporary.push(directory);
+  const bin = join(directory, "bin");
+  mkdirSync(bin);
+  const log = join(directory, "calls");
+  writeFileSync(log, "");
+  for (const [command, body] of Object.entries(commands))
+    writeFileSync(
+      join(bin, command),
+      `#!/bin/bash\necho "${command} $*" >> "$CALLS"\n${body}\n`,
+      { mode: 0o755 },
+    );
+  const output = join(directory, "output");
+  const script = step(name)
+    .split("        run: |\n")[1]
+    .replaceAll(/^ {10}/gmu, "");
+  const result = spawnSync("bash", ["-e", "-c", script], {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      ...env,
+      PATH: bin + delimiter + process.env.PATH,
+      CALLS: log,
+      RUNNER_TEMP: directory,
+      GITHUB_OUTPUT: output,
+    },
+  });
+  return {
+    status: result.status,
+    output: result.stdout + result.stderr,
+    calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
+    outputs: existsSync(output) ? readFileSync(output, "utf8") : "",
+  };
+}
+
 describe("production entrances (Deployment rationale)", () => {
   it("releases only commits that are already on main", () => {
     // Tags and manual dispatches must never become a way to ship unmerged code.
@@ -39,6 +96,60 @@ describe("production entrances (Deployment rationale)", () => {
     );
     expect(resolve).toContain("is not on main");
   });
+
+  it.skipIf(process.platform === "win32")(
+    "syncs secrets and buckets for every configuration change since the release now serving",
+    () => {
+      const cwd = mkdtempSync(join(tmpdir(), "icm-deploy-history-"));
+      temporary.push(cwd);
+      const git = (...args) => {
+        const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+        expect(result.status, result.stderr).toBe(0);
+        return result.stdout.trim();
+      };
+      git("init", "-q");
+      const commit = (file) => {
+        writeFileSync(join(cwd, file), String(Math.random()));
+        git("add", file);
+        git(
+          ...["-c", "user.name=Test", "-c", "user.email=test@example.com"],
+          ...["commit", "-q", "-m", file],
+        );
+        return git("rev-parse", "HEAD");
+      };
+      const released = commit("editor.ts");
+      const failedDeploy = commit("wrangler.jsonc");
+      const pushed = commit("editor.ts");
+      git("update-ref", "refs/remotes/origin/main", pushed);
+      const resolve = (live, before = failedDeploy) => {
+        const run = runStep("Resolve the release commit", {
+          cwd,
+          env: { EVENT_NAME: "push", REF_TYPE: "branch", BEFORE_SHA: before },
+          commands: { curl: live ? `echo '${live}'` : "exit 22" },
+        });
+        expect(run.status, run.output).toBe(0);
+        const synced = run.outputs.includes("sync_secrets=true");
+        expect(run.outputs.includes("reconcile_resources=true")).toBe(synced);
+        return synced;
+      };
+      const serving = (sha) =>
+        JSON.stringify({ commit: sha, manifest: "/release.json" });
+
+      // The deploy of the configuration change failed, so it is still due.
+      expect(resolve(serving(released))).toBe(true);
+      expect(resolve(serving(failedDeploy))).toBe(false);
+      // Unreadable, unknown or this same commit: the push itself decides.
+      for (const live of [
+        "",
+        "<!doctype html>",
+        serving("f".repeat(40)),
+        serving(pushed),
+      ]) {
+        expect(resolve(live)).toBe(false);
+        expect(resolve(live, released)).toBe(true);
+      }
+    },
+  );
 
   it("has no staging job and deploys no environment", () => {
     // env.staging inherited the production custom domain on 2026-09-03 and
@@ -82,6 +193,30 @@ describe("Cloudflare deploy workflow", () => {
     expect(approval).toContain("--remote");
     expect(approval).toContain("secrets.CLOUDFLARE_API_TOKEN");
   });
+
+  it.skipIf(process.platform === "win32").each([
+    [2, 3, 0],
+    [99, 5, 1],
+  ])(
+    "uploads the receipt again when Cloudflare refuses it %i time(s): %i attempts, exit %i",
+    (refusals, attempts, status) => {
+      const run = runStep("Publish regional verification receipt", {
+        env: { CANDIDATE_DIR: "/candidate", RELEASE_SHA: "abc" },
+        commands: {
+          node: "echo receipt-key.json",
+          pnpm: `[ "$(grep -c '^pnpm' "$CALLS")" -gt ${refusals} ]`,
+          sleep: "exit 0",
+        },
+      });
+      const uploads = run.calls.filter((call) => call.startsWith("pnpm"));
+      expect(uploads).toHaveLength(attempts);
+      expect(new Set(uploads).size).toBe(1);
+      expect(uploads[0]).toContain(
+        "r2 object put analog-canvas-regional-releases/receipt-key.json --remote",
+      );
+      expect(run.status).toBe(status);
+    },
+  );
   it("requires no retired hosted simulator secret or simulation queue", () => {
     expect(workflow).not.toContain("SIMULATION_UPSTREAM_TOKEN");
     expect(workflow).not.toContain("analog-canvas-simulation-production");
@@ -159,13 +294,50 @@ describe("Cloudflare deploy workflow", () => {
     expect(secrets).toBeGreaterThan(deploy);
     expect(verify).toBeGreaterThan(secrets);
     expect(rollback).toBeGreaterThan(verify);
-    // A failed sync skips verification but still leaves a changed Worker.
-    // A failure before deployment must not roll back the serving version.
-    expect(workflow.slice(rollback)).toMatch(
-      /if:\s*failure\(\)\s*&&\s*steps\.deploy_worker\.outcome\s*==\s*'success'/u,
+    // A failed sync skips verification but still leaves a changed Worker, and
+    // Wrangler activates the new version before it applies routes and crons.
+    // A failure before the deploy step must not roll back the serving version.
+    expect(step("Roll back a failed deployment")).toMatch(
+      /if: failure\(\) && \(steps\.deploy_worker\.outcome == 'success' \|\| steps\.deploy_worker\.outcome == 'failure'\)\n/u,
     );
-    expect(workflow).toContain("pnpm exec wrangler rollback");
   });
+
+  it.skipIf(process.platform === "win32").each([
+    ["success", "new", "a failed check", 1],
+    ["failure", "new", "triggers that failed after activation", 1],
+    ["failure", "old", "an upload refused before activation", 0],
+    ["failure", "", "a serving version that cannot be read", 1],
+  ])(
+    "after a deploy step's %s with %j serving, answers %s with %i rollback(s)",
+    (outcome, serving, _case, rollbacks) => {
+      const run = runStep("Roll back a failed deployment", {
+        env: {
+          ROLLBACK_VERSION: "old",
+          DEPLOY_OUTCOME: outcome,
+          GITHUB_SHA: "abc",
+        },
+        commands: {
+          pnpm: `if [ "$3" = deployments ]; then ${
+            serving
+              ? `echo '[{"created_on":"2026-12-22T00:00:00Z","versions":[{"version_id":"${serving}","percentage":100}]}]'`
+              : "exit 1"
+          }; fi`,
+          curl: "exit 0",
+        },
+      });
+      expect(
+        run.calls.filter((call) =>
+          call.startsWith("pnpm exec wrangler rollback old"),
+        ),
+      ).toHaveLength(rollbacks);
+      expect(run.output).toContain(
+        rollbacks
+          ? "was rolled back to old"
+          : "Production is still serving old",
+      );
+      expect(run.status).toBe(1);
+    },
+  );
 
   it("re-verifies after rolling back", () => {
     // A rollback that is not checked is just a second unverified deploy.

@@ -13,6 +13,33 @@ export interface ChangeLogDay {
  */
 export const CHANGE_LOG: readonly ChangeLogDay[] = [
   {
+    date: "2026-12-21",
+    items: [
+      "Gallery circuits are found by concept: a tree of circuit kinds, results ranked by relevance and the reason each one matched.",
+      "Netlist import keeps names with a $ and each subcircuit's own models, and export keeps source multipliers, file-level parameters and .func definitions.",
+      "Profiles and account settings are simpler, and a profile past its first page keeps its overview and filters right.",
+      "A browser simulation that cannot start says why instead of waiting, and Run history keeps older results after archiving one.",
+    ],
+  },
+  {
+    date: "2026-12-20",
+    items: [
+      "Share circuit copies a public circuit's title, credit, link and picture in one press, on cards and phones.",
+      "A Gallery link pasted into a chat or post shows the circuit's drawing, name and author.",
+      "Publishing suggests tags by concept, so one kind of circuit no longer hides behind several spellings.",
+      "The quick tour's reference designs open in the editor.",
+    ],
+  },
+  {
+    date: "2026-12-19",
+    items: [
+      "Contributors have a public profile at @name with their circuits, fixes, reviews and Insights, and choose what it shows.",
+      "The Circuit Tree traces what a Gallery circuit was branched from and what reuses it.",
+      "Wiring a MOS bulk snaps to and highlights the body pin within two grid squares.",
+      "Boards replaces Film in the menu.",
+    ],
+  },
+  {
     date: "2026-12-18",
     items: [
       "Simulation runs, batches and sweeps start from your saved edits in SPICE, the drawing or the experiment, with no Cloud Save needed.",

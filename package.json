@@ -119,6 +119,7 @@
     "fflate": "0.8.3",
     "jsdom": "26.1.0",
     "knip": "6.40.0",
+    "miniflare-artifact-storage": "npm:miniflare@5.20260911.0-alpha",
     "oxlint": "1.86.0",
     "oxlint-tsgolint": "7.0.2003",
     "pngjs": "^7.0.0",

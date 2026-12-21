@@ -141,7 +141,10 @@ serves local authorization. Resource replication is owned by
 - The scheduled job retries local stores and the existing Arena unlink. China
   pulls the ordered authority feed through the fixed transport, with the Auth
   service credential, and acknowledges only after its stores commit. A lost
-  reply is safe to repeat. Keep the authority deletion ledger across restores.
+  reply is safe to repeat. Each tick first clears every waiting account's
+  publications, likes, reviews and Projects, then erases long Project journals
+  within a time budget; the job stays pending until its journal is erased.
+  Keep the authority deletion ledger across restores.
   See [backup retention](../gallery-backup.md) and
   [regional recovery](../deployment.md#point-in-time-recovery).
 

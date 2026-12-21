@@ -40,7 +40,10 @@ import type { PendingGalleryFlags } from "./use-gallery-presentation-flags";
 import { galleryTagGroup } from "../gallery-taxonomy";
 import { galleryTagLabel } from "../gallery-tag-label";
 import { dateLabel } from "../date-label";
-import { galleryCardReadingValue } from "../gallery-card-reading";
+import {
+  galleryCardReading,
+  galleryCardReadingValue,
+} from "../gallery-card-reading";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { AddFeedback, TalkIcon } from "./gallery-feedback-button";
 import { useFeedbackCounts } from "./gallery-card-feedback-counts";
@@ -815,6 +818,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
               <span className="gallery-tile-metrics">
                 {entry.card.metrics.map((metric, index) => {
                   const reading = entry.cardReadings?.[index];
+                  const shown = reading && galleryCardReading(reading);
                   return (
                     <span
                       key={index}
@@ -824,16 +828,16 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
                       )}
                     >
                       <span className="gallery-tile-metric-label">
-                        {reading?.label ?? metric}
+                        {shown?.label ?? metric}
                       </span>
-                      {reading && (
+                      {shown && (
                         <>
                           {" "}
                           <span className="gallery-tile-metric-value">
                             {/* A design target reads as its author set it. */}
                             {entry.card?.source === "measured"
-                              ? galleryCardReadingValue(reading.value)
-                              : reading.value}
+                              ? galleryCardReadingValue(shown.value)
+                              : shown.value}
                           </span>
                         </>
                       )}
@@ -852,7 +856,8 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             {entry.cardReadings?.map((reading, index) =>
               reading.conditions?.length ? (
                 <span key={index}>
-                  {reading.label} ({reading.conditions.join(" · ")})
+                  {galleryCardReading(reading).label} (
+                  {reading.conditions.join(" · ")})
                 </span>
               ) : null,
             )}

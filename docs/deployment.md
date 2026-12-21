@@ -71,9 +71,9 @@ its same-origin archive and interfaces, stale-asset handling and one Agent
 session create/remove. [MCP promotion](agent/maintenance.md#mcp-package-release)
 must complete before a changed recommendation can deploy. It runs no
 simulation: simulations run locally in the user's browser WebAssembly runtime.
-If secret sync or verification fails it restores the recorded Worker version,
-verifies it and still fails the run; without a rollback target it reports that
-a human must intervene.
+If the deploy fails after its version goes live, or secret sync or verification
+fails, it restores the recorded Worker version, verifies it and still fails the
+run; without a rollback target it reports that a human must intervene.
 
 A Worker revert does not revert Durable Objects, D1, R2, KV or data
 migrations: data changes need their own backup plan, and after a rollback
@@ -106,10 +106,10 @@ Environment secrets are reachable only from `main` (and `v*` tags).
 - Worker-only runtime secrets: OAuth client secrets, `RESEND_API_KEY`,
   `AUTH_EMAIL_FROM`, `ADMIN_EMAILS`, `ADMIN_EMAILS_EXTRA`. Routine merges skip
   redundant secret sync and R2 reconciliation; manual `workflow_dispatch`
-  runs, `v*` tag releases, and pushes changing `cloudflare.yml` or
-  `wrangler.jsonc` run them, skipping names GitHub lacks. Change a secret by
-  adding it to `cloudflare-production` and dispatching `Deploy Cloudflare`, or
-  via `wrangler secret put <NAME>`.
+  runs, `v*` tag releases, and pushes that change `cloudflare.yml` or
+  `wrangler.jsonc` since the release now serving run them, skipping names
+  GitHub lacks. Change a secret by adding it to `cloudflare-production` and
+  dispatching `Deploy Cloudflare`, or via `wrangler secret put <NAME>`.
 - `AGENT_STATS_KEY`, the key of
   [Agent edit statistics](specs/agent-edit-statistics.md): the same value as a
   Worker secret and as the China host's `agent-stats-key` credential file. The

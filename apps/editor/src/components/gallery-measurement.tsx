@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import type { AgentGalleryEntryRead } from "@icm/agent-adapter";
-import { galleryCardReadingValue } from "../gallery-card-reading";
+import {
+  galleryCardReading,
+  galleryCardReadingValue,
+} from "../gallery-card-reading";
 import type { GalleryFeedEntry } from "../gallery-client";
 
 type Report = NonNullable<AgentGalleryEntryRead["measurement"]>;
@@ -75,14 +78,17 @@ export function GalleryMeasurement({
         onClick={() => setExpanded(!expanded)}
       >
         <span>
-          {readings.slice(0, 2).map((r, i) => (
-            <span key={i}>
-              {r.label}{" "}
-              <strong>
-                {r.actual != null ? galleryCardReadingValue(r.value) : r.value}
-              </strong>{" "}
-            </span>
-          ))}
+          {readings.slice(0, 2).map((r, i) => {
+            const { label, value } = galleryCardReading(r);
+            return (
+              <span key={i}>
+                {label}{" "}
+                <strong>
+                  {r.actual != null ? galleryCardReadingValue(value) : value}
+                </strong>{" "}
+              </span>
+            );
+          })}
         </span>
         <span>
           {source} {report.status && " · Original test " + report.status}{" "}

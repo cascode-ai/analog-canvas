@@ -304,7 +304,7 @@ export function injectGalleryReadableDocument(
   const title = escapeHtml(readable.title);
   const description = escapeHtml(readable.description);
   return shell
-    .replace(/<title>.*?<\/title>/isu, `<title>${title}</title>`)
+    .replace(SHELL_HEAD, `<title>${title}</title>`)
     .replace(
       "</head>",
       `<meta name="description" content="${description}">${readable.headHtml}</head>`,
@@ -314,6 +314,10 @@ export function injectGalleryReadableDocument(
       `<div id="root">${readable.bodyHtml}</div>`,
     );
 }
+
+/** The shell's own title and description, which a circuit's page replaces. */
+const SHELL_HEAD =
+  /<title>.*?<\/title>(?:\s*<meta\s+name="description"[^>]*>)?/isu;
 
 /** The app shell's mark: what the asset layer answers a path with no file. */
 const APP_SHELL_MARK = '<div id="root"></div>';
@@ -420,7 +424,7 @@ async function servePublicDocument(
       headers.delete(key);
     headers.set("cache-control", "no-store");
     return new Response(
-      (await response.text()).replace(/<title>.*?<\/title>/isu, () => tags),
+      (await response.text()).replace(SHELL_HEAD, () => tags),
       { headers },
     );
   }

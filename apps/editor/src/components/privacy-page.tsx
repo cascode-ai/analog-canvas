@@ -13,7 +13,7 @@ import {
 } from "./site-resource-links";
 
 /** When the notice last changed; update it with the text. */
-export const PRIVACY_UPDATED = "7 December 2026";
+export const PRIVACY_UPDATED = "22 December 2026";
 
 /**
  * Every cookie the site sets. All but `canvas_vid` belong to a feature you
@@ -44,6 +44,26 @@ export const SITE_COOKIES = [
     purpose: "Protects GitHub and Google sign-in against forged requests.",
     lifetime: "10 minutes",
     when: "While you sign in with GitHub or Google",
+  },
+  {
+    name: "icm_regional_session",
+    purpose: "Keeps you signed in on the site's server in Hangzhou, China.",
+    lifetime: "30 days",
+    when: "After you sign in through that server",
+  },
+  {
+    name: "icm_regional_login",
+    purpose:
+      "Makes sure a sign-in through the Hangzhou server ends in the browser that started it.",
+    lifetime: "10 minutes",
+    when: "While you sign in through that server",
+  },
+  {
+    name: "icm_owner_session",
+    purpose:
+      "Lets the site's administrator return to their own account from one of the site's AI accounts.",
+    lifetime: "30 days",
+    when: "Only when an administrator switches to an AI account",
   },
   {
     name: "icm_handoff",
@@ -209,12 +229,11 @@ export function PrivacyPage() {
 
         <h2>Your account</h2>
         <p>
-          Signing in is optional; you need it to save to the cloud, run
-          simulations, publish to the Gallery, share components or like
-          circuits. You can sign in with GitHub, Google or a code sent to your
-          email. The site then keeps your email address, your display name, the
-          sign-in method and that method&rsquo;s account number, and a sign-in
-          session.
+          Signing in is optional; you need it to save to the cloud, publish to
+          the Gallery, share components or like circuits. You can sign in with
+          GitHub, Google or a code sent to your email. The site then keeps your
+          email address, your display name, the sign-in method and that
+          method&rsquo;s account number, and a sign-in session.
         </p>
         <ul>
           <li>
@@ -281,9 +300,9 @@ export function PrivacyPage() {
             maintain the site can read them.
           </li>
           <li>
-            <strong>Simulations</strong> run on the site&rsquo;s servers, for
-            signed-in accounts. Runs and their results are deleted 24 hours
-            after they finish.
+            <strong>Simulations</strong> run in your own browser, and their
+            results stay in its storage. Results you let a connected agent
+            download pass through the site as part of that agent connection.
           </li>
           <li>
             <strong>Duplicate checks</strong> before publishing keep their
@@ -423,6 +442,15 @@ export function PrivacyPage() {
             security.
           </li>
           <li>
+            <strong>A server in Hangzhou, China</strong>, runs the same site for
+            visitors routed to it. It keeps copies of the Gallery and of Cloud
+            Projects, synchronized with those at Cloudflare, and recent daily
+            backups of what it stores. If you sign in through it, it also stores
+            your email address, your display name and that sign-in session. The
+            email address and sign-in method recorded with a circuit you publish
+            are not copied from one to the other.
+          </li>
+          <li>
             <strong>Resend</strong> sends sign-in codes.
           </li>
           <li>
@@ -444,7 +472,7 @@ export function PrivacyPage() {
         </ul>
         <p>
           Cloudflare, Resend, GitHub and Google may handle data in the United
-          States.
+          States. The Hangzhou server handles data in China.
         </p>
 
         <h2>Deleting your data and your rights</h2>
