@@ -5,7 +5,7 @@ import { useLayoutEffect, useState } from "react";
  * read the page since. Headers carry only this date, not the change log;
  * change-log.test.ts keeps it equal to the log's newest day.
  */
-export const LATEST_CHANGE_DATE = "2026-12-18";
+export const LATEST_CHANGE_DATE = "2026-12-21";
 
 const READ = "icm.whatsnew.seen";
 const READ_EVENT = "icm:whats-new-read";

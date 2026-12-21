@@ -278,6 +278,7 @@ export const BOARD_PAGE =
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Selection board</title>
+<link rel="icon" href="/icon.svg?v=nmos-4">
 <style>` +
   STYLE +
   String.raw`</style>

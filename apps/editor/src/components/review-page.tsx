@@ -1,3 +1,4 @@
+import { usePageTitle } from "../app/use-page-title";
 import { ReviewIcon, sendControl } from "./review-icon";
 import {
   useCallback,
@@ -148,6 +149,7 @@ export function ReviewPage({
   visitStats?: { pv: number; uv: number } | null;
   fetchLike?: typeof fetch;
 }) {
+  usePageTitle("Review");
   const [sort, setSort] = useReviewSort();
   const filters = useReviewFilters(sort);
   const {
