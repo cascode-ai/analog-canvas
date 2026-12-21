@@ -333,6 +333,39 @@
   max-width: 44rem;
 }
 
+/* Keep the complete settings surface scannable by responsibility instead of
+   presenting every account action as one long undifferentiated list. */
+.account-settings-group {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--icm-border);
+  border-radius: 12px;
+  background: var(--icm-surface-muted);
+}
+
+.account-settings-group-heading {
+  display: grid;
+  gap: 3px;
+  padding: 2px 4px 3px;
+}
+
+.account-settings-group-heading h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.account-settings-group-heading p {
+  margin: 0;
+  color: var(--icm-text-muted);
+  font-size: 12px;
+}
+
+.account-settings-group > .account-page-section {
+  margin: 0;
+}
+
 .account-page-section {
   display: grid;
   gap: 10px;

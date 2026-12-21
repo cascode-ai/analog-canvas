@@ -130,7 +130,9 @@ test("a member has no Gallery presentation controls in Settings", async ({
 }) => {
   await signIn(page, sessionUser({ role: "moderator" }));
   await page.goto("/account?tab=settings");
-  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Profile", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Gallery presentation" }),
   ).toHaveCount(0);
@@ -1750,12 +1752,12 @@ test("the account opens on its own profile, which manages its submissions there 
   await expect(panel.getByRole("heading", { name: "Ada" })).toBeVisible();
   expect(sessions).toEqual(["refresh"]);
   expect(providers).toBe(1);
-  // No contributions: no such section, and no zero counts.
+  // The profile keeps one contribution section and avoids zero-value badges.
   await expect(
     panel
       .getByRole("navigation", { name: "Profile sections" })
       .getByRole("button"),
-  ).toHaveText(["Circuits 1", "Insights", "Manage"]);
+  ).toHaveText(["Circuits 1", "Contributions", "Insights", "Manage"]);
   // The author's own cards do not repeat the author's name.
   await expect(panel.locator(".portfolio-work")).toContainText(ENTRY.name);
   await expect(

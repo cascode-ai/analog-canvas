@@ -1,36 +1,24 @@
-import {
-  lazy,
-  Suspense,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import "../styles/gallery-entry.css";
 import "./portfolio.css";
 import { GalleryChrome } from "./gallery-chrome";
-import { Masonry } from "./masonry";
-import { GalleryWallTile } from "./gallery-feed-tile";
+import { HeartIcon } from "./gallery-feed-tile";
+import { TilePreview } from "./tile-preview";
 import { requestSignIn } from "./sign-in-request";
 import { galleryLikeRequest } from "../gallery-like-request";
 import {
   announceGalleryChange,
-  loadGalleryEntry,
+  galleryPreviewUrl,
   type GalleryFeedEntry,
 } from "../gallery-client";
 import { usePageTitle } from "../app/use-page-title";
 import { dateLabel } from "../date-label";
-import {
-  creditLabel,
-  profileRecordsShown,
-  type CreditMetric,
-} from "../gallery-contributors";
+import type { CreditMetric } from "../gallery-contributors";
 import { PortfolioInsights } from "./portfolio-insights";
 
 const MyCircuitStatistics = lazy(() =>
   import("./gallery-stats").then((m) => ({ default: m.MyCircuitStatistics })),
 );
-// The owner's list of every submission, public or not.
 const MySubmissionsContent = lazy(() =>
   import("./my-submissions").then((m) => ({
     default: m.MySubmissionsContent,
@@ -55,6 +43,7 @@ function Pin() {
     </svg>
   );
 }
+
 function LinkIcon() {
   return (
     <svg
@@ -73,12 +62,16 @@ function LinkIcon() {
     </svg>
   );
 }
+
 type Work = { id: string; name: string; author: string; at: string };
+
+/** Kept for the records endpoint so old API responses remain readable. */
 export type Records = {
   reuses: (Work & { sourceId: string; sourceName: string; revision: string })[];
   fixes: (Work & { recordId: string })[];
   reviews: (Work & { recordId: string; kind: string; note: string })[];
 };
+
 export type Portfolio = {
   displayName: string;
   username: string;
@@ -92,212 +85,622 @@ export type Portfolio = {
   counts?: Record<CreditMetric, number>;
   entries: (GalleryFeedEntry & { canPin: boolean })[];
 };
-export type Category = "circuits" | "contributions" | "insights" | "manage";
+
+export type Category =
+  "overview" | "circuits" | "contributions" | "insights" | "manage";
+
+/** Legacy values are accepted for old hashes, but never rendered as tabs. */
 export type ContributionKind = "fixes" | "reviews" | "reuses";
-const kinds: ContributionKind[] = ["fixes", "reviews", "reuses"];
-// A handle the site allocated, not one its owner chose.
 const PLACEHOLDER_HANDLE = /^maker-[0-9a-f]{8}$/;
 
 function count(profile: Portfolio, key: CreditMetric) {
   return profile.counts?.[key] ?? 0;
 }
 
-type Row = {
-  key: string;
-  at: string;
-  action: ReactNode;
-  work: Work;
-  note?: string;
-  /** Fixes of one day, shown as one expandable row. */
-  group?: Records["fixes"];
-};
-// Fixes made the same day collapse into one row, so a bulk pass of many
-// fixes reads as one line instead of a page of them. Days are the reader's,
-// as the row's date label is.
-function fixRows(fixes: Records["fixes"]): Row[] {
-  const days = new Map<string, Records["fixes"]>();
-  for (const fix of fixes) {
-    const key = new Date(fix.at).toDateString();
-    const day = days.get(key);
-    if (day) day.push(fix);
-    else days.set(key, [fix]);
-  }
-  const rows: Row[] = [];
-  for (const day of days.values()) {
-    const [first] = day;
-    if (!first) continue;
-    rows.push({
-      key: "f" + first.recordId,
-      at: first.at,
-      action:
-        day.length > 1 ? (
-          <span className="record-action">Fixed</span>
-        ) : (
-          <a className="record-action" href={"/review?id=" + first.id}>
-            Fixed
-          </a>
-        ),
-      work: first,
-      ...(day.length > 1 ? { group: day } : {}),
-    });
-  }
-  return rows;
-}
-function rowsOf(records: Records, kind: ContributionKind | "all"): Row[] {
-  const rows: Row[] = [];
-  if (kind === "all" || kind === "fixes") rows.push(...fixRows(records.fixes));
-  if (kind === "all" || kind === "reviews")
-    for (const row of records.reviews)
-      rows.push({
-        key: "r" + row.recordId,
-        at: row.at,
-        action:
-          row.kind === "issue" ? (
-            <a
-              className="record-action"
-              href={"/review?id=" + row.id + "&message=" + row.recordId}
-            >
-              Reported an issue in
-            </a>
-          ) : (
-            <a className="record-action" href={"/review?id=" + row.id}>
-              Reviewed
-            </a>
-          ),
-        work: row,
-        note: row.note,
-      });
-  if (kind === "all" || kind === "reuses")
-    for (const row of records.reuses)
-      rows.push({
-        key: "u" + row.sourceId + ":" + row.id,
-        at: row.at,
-        action: (
-          <>
-            <a href={"/g/" + row.sourceId + "/r/" + row.revision}>
-              {row.sourceName}
-            </a>{" "}
-            <span className="record-action">reused in</span>
-          </>
-        ),
-        work: row,
-      });
-  return rows.sort((a, b) => b.at.localeCompare(a.at));
+function groupOf(entry: GalleryFeedEntry) {
+  return entry.classification?.group?.trim() || "Uncategorized";
 }
 
-// A byline adds nothing when it is the profile's own name, or a dataset
-// whose name already starts the circuit's ("AnalogRetriever #5050 · …").
-function Byline({ work, profile }: { work: Work; profile: Portfolio }) {
-  const source = work.author.replace(/\s*\(.*\)$/, "");
-  const repeated = source.length > 2 && work.name.startsWith(source + " ");
-  return work.author === profile.displayName || repeated ? null : (
-    <small> by {work.author}</small>
+function metric(value: number | undefined) {
+  return (value ?? 0).toLocaleString();
+}
+
+function circuitStatus(entry: GalleryFeedEntry) {
+  if (entry.simVerified) return "Verified";
+  if (entry.publicSimulation || entry.hasSimulationMaterials)
+    return "Simulation";
+  return "Published";
+}
+
+function preview(entry: GalleryFeedEntry) {
+  return (
+    <TilePreview
+      src={galleryPreviewUrl(entry.id, entry.previewRevision)}
+      alt={`Preview of ${entry.name}`}
+      {...(entry.previewWidth !== undefined && entry.previewHeight !== undefined
+        ? { width: entry.previewWidth, height: entry.previewHeight }
+        : {})}
+    />
   );
 }
-// A review note shows two lines until its reader opens the rest.
-function Note({ text }: { text: string }) {
-  const note = useRef<HTMLParagraphElement>(null);
-  const [long, measure] = useState(false);
-  const [open, toggle] = useState(false);
-  useLayoutEffect(() => {
-    const node = note.current;
-    if (node) measure(node.scrollHeight > node.clientHeight + 1);
-  }, [text]);
+
+function PortfolioCircuitCard({
+  entry,
+  pinned,
+  onPin,
+  onLike,
+}: {
+  entry: GalleryFeedEntry & { canPin: boolean };
+  pinned: boolean;
+  onPin: (entry: GalleryFeedEntry & { canPin: boolean }) => void;
+  onLike: (id: string, take: boolean) => void;
+}) {
+  const tags = entry.tags?.slice(0, 3) ?? [];
+  const group = groupOf(entry);
   return (
-    <div className="record-note">
-      <p ref={note} className={open ? undefined : "clamped"}>
-        {text}
-      </p>
-      {(long || open) && (
-        <button type="button" onClick={() => toggle(!open)}>
-          {open ? "Show less" : "Show more"}
-        </button>
-      )}
+    <article
+      className="portfolio-circuit-card portfolio-work"
+      data-testid={`portfolio-circuit-${entry.id}`}
+    >
+      <div className="portfolio-circuit-preview">
+        <a href={`/g/${encodeURIComponent(entry.id)}`} aria-label={entry.name}>
+          {preview(entry)}
+        </a>
+        {pinned && !entry.canPin ? (
+          <span
+            className="portfolio-pin-button is-pinned"
+            role="img"
+            title="Pinned"
+            aria-label="Pinned"
+          >
+            <Pin />
+          </span>
+        ) : entry.canPin ? (
+          <button
+            type="button"
+            className={
+              pinned ? "portfolio-pin-button is-pinned" : "portfolio-pin-button"
+            }
+            title={pinned ? "Unpin circuit" : "Pin circuit to profile"}
+            aria-label={pinned ? "Unpin circuit" : "Pin circuit to profile"}
+            aria-pressed={pinned}
+            onClick={() => onPin(entry)}
+          >
+            <Pin />
+          </button>
+        ) : null}
+      </div>
+      <div className="portfolio-circuit-body">
+        <div className="portfolio-circuit-title-row">
+          <div className="portfolio-circuit-title-wrap">
+            {pinned && <span className="portfolio-chip pinned">Pinned</span>}
+            <a
+              className="portfolio-circuit-title"
+              href={`/g/${encodeURIComponent(entry.id)}`}
+            >
+              {entry.name}
+            </a>
+          </div>
+          <span className="portfolio-circuit-state">
+            {circuitStatus(entry)}
+          </span>
+        </div>
+        <div className="portfolio-chip-row">
+          <span className="portfolio-chip">{group}</span>
+          {entry.netlistable && (
+            <span className="portfolio-chip green">Netlist</span>
+          )}
+          {entry.hasReference && (
+            <span className="portfolio-chip blue">Reference</span>
+          )}
+          {entry.publicSimulation && (
+            <span className="portfolio-chip violet">Simulation</span>
+          )}
+          {tags
+            .filter((tag) => tag !== group)
+            .map((tag) => (
+              <span className="portfolio-chip" key={tag}>
+                {tag}
+              </span>
+            ))}
+        </div>
+        {entry.description && (
+          <p className="portfolio-circuit-description">{entry.description}</p>
+        )}
+        <div className="portfolio-circuit-details">
+          <span>
+            <b>{entry.componentCount ?? "—"}</b>
+            <small>components</small>
+          </span>
+          <span>
+            <b>{entry.netlistable ? "Ready" : "—"}</b>
+            <small>netlist</small>
+          </span>
+          <span>
+            <b>{circuitStatus(entry)}</b>
+            <small>state</small>
+          </span>
+        </div>
+        <div className="portfolio-circuit-meta">
+          <time dateTime={entry.createdAt}>{dateLabel(entry.createdAt)}</time>
+          <button
+            type="button"
+            className="portfolio-like-button"
+            aria-label={entry.likedByViewer ? "Unlike circuit" : "Like circuit"}
+            aria-pressed={entry.likedByViewer ?? false}
+            onClick={() => onLike(entry.id, !entry.likedByViewer)}
+          >
+            <HeartIcon filled={entry.likedByViewer === true} />
+            {metric(entry.likes)}
+          </button>
+          {entry.views !== undefined && <span>◉ {metric(entry.views)}</span>}
+          {entry.reuseCount ? (
+            <button
+              type="button"
+              className="portfolio-reuse-button"
+              aria-label={`${entry.reuseCount} public reuse${
+                entry.reuseCount === 1 ? "" : "s"
+              } of ${entry.name}`}
+              onClick={() =>
+                window.location.assign(
+                  `/g/${encodeURIComponent(entry.id)}#tree`,
+                )
+              }
+            >
+              ↗ {metric(entry.reuseCount)}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function PortfolioRecentRow({ entry }: { entry: GalleryFeedEntry }) {
+  return (
+    <div className="portfolio-recent-row portfolio-work">
+      <a
+        className="portfolio-recent-preview"
+        href={`/g/${encodeURIComponent(entry.id)}`}
+        aria-label={entry.name}
+      >
+        {preview(entry)}
+      </a>
+      <div className="portfolio-recent-copy">
+        <a
+          className="portfolio-recent-title"
+          href={`/g/${encodeURIComponent(entry.id)}`}
+        >
+          {entry.name}
+        </a>
+        <span>
+          {groupOf(entry)} · {dateLabel(entry.createdAt)} ·{" "}
+          {circuitStatus(entry)}
+        </span>
+      </div>
+      <a
+        className="portfolio-section-link"
+        href={`/g/${encodeURIComponent(entry.id)}`}
+      >
+        Open
+      </a>
     </div>
   );
 }
 
-function Contributions({
+function PortfolioOverview({
   profile,
-  records,
-  kind,
+  onPin,
+  onLike,
   show,
 }: {
   profile: Portfolio;
-  records: Records | null | undefined;
-  kind: ContributionKind | "all";
-  show: (view: Category, kind?: ContributionKind | "all") => void;
+  onPin: (entry: GalleryFeedEntry & { canPin: boolean }) => void;
+  onLike: (id: string, take: boolean) => void;
+  show: (view: Category) => void;
 }) {
-  // A kind an address names stays offered even when it has nothing, so
-  // there is always a way back to All.
-  const present = kinds.filter((k) => count(profile, k) > 0 || k === kind);
-  const capped = kinds.filter(
-    (k) =>
-      (kind === "all" || kind === k) &&
-      records?.[k].length === profileRecordsShown &&
-      count(profile, k) > profileRecordsShown,
+  const pinned = profile.entries.filter((entry) =>
+    profile.pins.includes(entry.id),
   );
+  const recent = profile.entries
+    .filter((entry) => !profile.pins.includes(entry.id))
+    .slice(0, 4);
+  const groups = [
+    ...new Set(
+      profile.entries.map(groupOf).filter((group) => group !== "Uncategorized"),
+    ),
+  ].slice(0, 4);
   return (
-    <section className="portfolio-records" aria-label="Contributions">
-      {present.length > 1 && (
-        <div className="portfolio-kinds">
-          {(["all", ...present] as const).map((k) => (
+    <section className="portfolio-overview" aria-label="Profile overview">
+      <div className="portfolio-overview-layout">
+        <div>
+          <div className="portfolio-section-head">
+            <div>
+              <h2>Pinned circuits</h2>
+              <p>The work this profile wants visitors to see first.</p>
+            </div>
             <button
-              key={k}
               type="button"
-              aria-pressed={kind === k}
-              onClick={() => show("contributions", k)}
+              className="portfolio-section-link"
+              onClick={() => show("circuits")}
             >
-              {k === "all"
-                ? "All"
-                : creditLabel(k, 2) + " " + count(profile, k).toLocaleString()}
+              Customize pins
             </button>
+          </div>
+          {pinned.length ? (
+            <div className="portfolio-circuit-grid overview-grid">
+              {pinned.map((entry) => (
+                <PortfolioCircuitCard
+                  key={entry.id}
+                  entry={entry}
+                  pinned
+                  onPin={onPin}
+                  onLike={onLike}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="portfolio-empty">
+              No pinned circuits yet. Pin up to six circuits from the Circuits
+              tab.
+            </div>
+          )}
+
+          <div className="portfolio-recent-section">
+            <div className="portfolio-section-head">
+              <div>
+                <h2>Recent circuits</h2>
+                <p>The latest additions to this public profile.</p>
+              </div>
+              <button
+                type="button"
+                className="portfolio-section-link"
+                onClick={() => show("circuits")}
+              >
+                View all circuits
+              </button>
+            </div>
+            {recent.length ? (
+              <div className="portfolio-recent-list">
+                {recent.map((entry) => (
+                  <PortfolioRecentRow key={entry.id} entry={entry} />
+                ))}
+              </div>
+            ) : (
+              <div className="portfolio-empty">No recent circuits to show.</div>
+            )}
+          </div>
+        </div>
+
+        <aside className="portfolio-snapshot" aria-label="Profile snapshot">
+          <h3>Profile snapshot</h3>
+          <div className="portfolio-snapshot-row">
+            <span>Public circuits</span>
+            <strong>{metric(count(profile, "circuits"))}</strong>
+          </div>
+          <div className="portfolio-snapshot-row">
+            <span>Pinned circuits</span>
+            <strong>{metric(profile.pins.length)}</strong>
+          </div>
+          <div className="portfolio-snapshot-row">
+            <span>Top groups</span>
+            <span className="portfolio-snapshot-groups">
+              {groups.length
+                ? groups.map((group) => (
+                    <span className="portfolio-chip" key={group}>
+                      {group}
+                    </span>
+                  ))
+                : "Not grouped yet"}
+            </span>
+          </div>
+          {profile.entries[0] && (
+            <div className="portfolio-snapshot-row">
+              <span>Latest published</span>
+              <strong>{dateLabel(profile.entries[0].createdAt)}</strong>
+            </div>
+          )}
+          <div className="portfolio-snapshot-row">
+            <span>Profile URL</span>
+            <button
+              type="button"
+              className="portfolio-snapshot-link"
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(location.origin + "/@" + profile.username)
+                  .catch(() => undefined)
+              }
+            >
+              /@{profile.username}
+            </button>
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+}
+
+function PortfolioCircuits({
+  profile,
+  page,
+  go,
+  onPin,
+  onLike,
+}: {
+  profile: Portfolio;
+  page: number;
+  go: (page: number) => void;
+  onPin: (entry: GalleryFeedEntry & { canPin: boolean }) => void;
+  onLike: (id: string, take: boolean) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [group, setGroup] = useState("all");
+  const [sort, setSort] = useState<"newest" | "views" | "likes" | "reuses">(
+    "newest",
+  );
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const groups = useMemo(
+    () =>
+      [...new Set(profile.entries.map(groupOf))].sort((a, b) =>
+        a.localeCompare(b),
+      ),
+    [profile.entries],
+  );
+  const entries = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    const filtered = profile.entries.filter((entry) => {
+      const haystack = [
+        entry.name,
+        entry.description,
+        groupOf(entry),
+        ...(entry.tags ?? []),
+        ...(entry.card?.conditions ?? []),
+      ]
+        .join(" ")
+        .toLocaleLowerCase();
+      return (
+        (!needle || haystack.includes(needle)) &&
+        (group === "all" || groupOf(entry) === group) &&
+        (!pinnedOnly || profile.pins.includes(entry.id))
+      );
+    });
+    return filtered.sort((a, b) => {
+      if (sort === "views") return (b.views ?? 0) - (a.views ?? 0);
+      if (sort === "likes") return (b.likes ?? 0) - (a.likes ?? 0);
+      if (sort === "reuses") return (b.reuseCount ?? 0) - (a.reuseCount ?? 0);
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }, [group, pinnedOnly, profile.entries, profile.pins, query, sort]);
+  const shown = entries.length;
+  const total = count(profile, "circuits");
+  return (
+    <section className="portfolio-circuits" aria-label="Circuits">
+      <div className="portfolio-section-head">
+        <div>
+          <h2>Circuits</h2>
+          <p>Browse the loaded page with a few high-signal filters.</p>
+        </div>
+        <span className="portfolio-section-count">
+          {shown.toLocaleString()} shown · {total.toLocaleString()} total
+        </span>
+      </div>
+      <div className="portfolio-toolbar-shell">
+        <div className="portfolio-toolbar">
+          <input
+            type="search"
+            value={query}
+            aria-label="Search circuits"
+            placeholder="Search this page by title, group or tag"
+            onChange={(event) => setQuery(event.currentTarget.value)}
+          />
+          <select
+            aria-label="Filter by group"
+            value={group}
+            onChange={(event) => {
+              setGroup(event.currentTarget.value);
+              go(0);
+            }}
+          >
+            <option value="all">All groups</option>
+            {groups.map((item) => (
+              <option value={item} key={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Sort circuits"
+            value={sort}
+            onChange={(event) =>
+              setSort(
+                event.currentTarget.value as
+                  "newest" | "views" | "likes" | "reuses",
+              )
+            }
+          >
+            <option value="newest">Newest first</option>
+            <option value="views">Most viewed</option>
+            <option value="likes">Most liked</option>
+            <option value="reuses">Most reused</option>
+          </select>
+          <div className="portfolio-layout-switch" aria-label="Circuit layout">
+            <button
+              type="button"
+              className={layout === "grid" ? "active" : undefined}
+              aria-label="Grid view"
+              aria-pressed={layout === "grid"}
+              onClick={() => setLayout("grid")}
+            >
+              ▦
+            </button>
+            <button
+              type="button"
+              className={layout === "list" ? "active" : undefined}
+              aria-label="List view"
+              aria-pressed={layout === "list"}
+              onClick={() => setLayout("list")}
+            >
+              ☷
+            </button>
+          </div>
+        </div>
+        <div className="portfolio-toolbar-meta">
+          <label>
+            <input
+              type="checkbox"
+              checked={pinnedOnly}
+              onChange={(event) => setPinnedOnly(event.currentTarget.checked)}
+            />
+            Pinned only
+          </label>
+          <span>
+            {page > 0 ? `Page ${page + 1} · ` : ""}
+            {shown.toLocaleString()} circuits on this page
+          </span>
+        </div>
+      </div>
+      {entries.length ? (
+        <div className={`portfolio-circuit-grid ${layout}`}>
+          {entries.map((entry) => (
+            <PortfolioCircuitCard
+              key={entry.id}
+              entry={entry}
+              pinned={profile.pins.includes(entry.id)}
+              onPin={onPin}
+              onLike={onLike}
+            />
           ))}
         </div>
-      )}
-      {!records ? (
-        <p role="status">
-          {records === null ? "Contributions unavailable." : "Loading…"}
-        </p>
       ) : (
-        <>
-          <ol>
-            {rowsOf(records, kind).map((row) => (
-              <li key={row.key}>
-                {row.group ? (
-                  <details className="record-group">
-                    <summary>
-                      {row.action} {row.group.length.toLocaleString()} circuits
-                    </summary>
-                    <ol>
-                      {row.group.map((work) => (
-                        <li key={work.recordId}>
-                          <a href={"/g/" + work.id}>{work.name}</a>
-                          <Byline work={work} profile={profile} />
-                        </li>
-                      ))}
-                    </ol>
-                  </details>
-                ) : (
-                  <span>
-                    {row.action}{" "}
-                    <a href={"/g/" + row.work.id}>{row.work.name}</a>
-                    <Byline work={row.work} profile={profile} />
-                  </span>
-                )}
-                <time dateTime={row.at}>{dateLabel(row.at)}</time>
-                {row.note && <Note text={row.note} />}
-              </li>
+        <div className="portfolio-empty">No circuits match these filters.</div>
+      )}
+      <div className="portfolio-pages">
+        {page > 0 ? (
+          <button type="button" onClick={() => go(page - 1)}>
+            Previous
+          </button>
+        ) : (
+          <span />
+        )}
+        {(page + 1) * 30 < total && (
+          <button type="button" onClick={() => go(page + 1)}>
+            Next
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function PortfolioContributions({
+  profile,
+  show,
+}: {
+  profile: Portfolio;
+  show: (view: Category) => void;
+}) {
+  const months = useMemo(() => {
+    const now = new Date();
+    const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1);
+    return Array.from({ length: 12 }, (_, index) => {
+      const date = new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11 + index, 1),
+      );
+      const key = `${date.getUTCFullYear()}-${String(
+        date.getUTCMonth() + 1,
+      ).padStart(2, "0")}`;
+      const additions = profile.entries.filter((entry) => {
+        const created = Date.parse(entry.createdAt);
+        return (
+          Number.isFinite(created) &&
+          created >= start &&
+          new Date(created).toISOString().slice(0, 7) === key
+        );
+      }).length;
+      return {
+        key,
+        label: date.toLocaleDateString("en-US", {
+          timeZone: "UTC",
+          month: "short",
+        }),
+        additions,
+      };
+    });
+  }, [profile.entries]);
+  const max = Math.max(1, ...months.map((month) => month.additions));
+  const recent = profile.entries.slice(0, 5);
+  return (
+    <section className="portfolio-contributions" aria-label="Contributions">
+      <div className="portfolio-section-head">
+        <div>
+          <h2>Contributions</h2>
+          <p>
+            Keep the model simple. This profile records Circuit contributions
+            only.
+          </p>
+        </div>
+      </div>
+      <div className="portfolio-contribution-card">
+        <span className="portfolio-contribution-icon">C</span>
+        <div>
+          <h3>Circuit</h3>
+          <p>New circuits published to the public profile</p>
+        </div>
+        <div className="portfolio-contribution-total">
+          <strong>{metric(count(profile, "circuits"))}</strong>
+          <span>total circuits</span>
+        </div>
+      </div>
+      <div className="portfolio-contribution-layout">
+        <div className="portfolio-chart-panel">
+          <div className="portfolio-chart-head">
+            <strong>Recent Circuit additions</strong>
+            <span>Latest profile page</span>
+          </div>
+          <div
+            className="portfolio-bars"
+            aria-label="Circuit additions by month"
+          >
+            {months.map((month) => (
+              <i
+                key={month.key}
+                title={`${month.label}: ${month.additions}`}
+                style={{ height: `${(month.additions / max) * 100}%` }}
+              />
             ))}
-          </ol>
-          {capped.map((k) => (
-            <p key={k} className="portfolio-note">
-              Showing the latest {profileRecordsShown} of{" "}
-              {count(profile, k).toLocaleString()}{" "}
-              {creditLabel(k, 2).toLowerCase()}.
-            </p>
+          </div>
+          <div className="portfolio-chart-labels">
+            <span>{months[0]?.label}</span>
+            <span>{months[3]?.label}</span>
+            <span>{months[6]?.label}</span>
+            <span>{months[9]?.label}</span>
+            <span>{months[11]?.label}</span>
+          </div>
+        </div>
+        <aside className="portfolio-contribution-note">
+          <h3>Contribution rule</h3>
+          <p>
+            A published Circuit counts once. Editing a circuit updates that
+            record and does not create another contribution type.
+          </p>
+          <button
+            type="button"
+            className="portfolio-section-link"
+            onClick={() => show("circuits")}
+          >
+            Browse circuits
+          </button>
+        </aside>
+      </div>
+      {recent.length ? (
+        <div className="portfolio-recent-list contribution-list">
+          {recent.map((entry) => (
+            <PortfolioRecentRow key={entry.id} entry={entry} />
           ))}
-        </>
+        </div>
+      ) : (
+        <div className="portfolio-empty">No Circuit contributions yet.</div>
       )}
     </section>
   );
@@ -306,25 +709,22 @@ function Contributions({
 export default function PortfolioPage({
   visitStats,
   profile,
-  records,
-  viewer,
   page,
   go,
   view: selected,
-  kind,
   show,
   reload,
   embedded,
   onEditProfile,
 }: {
   visitStats: { pv: number; uv: number } | null | undefined;
+  /** Retained as an optional compatibility prop for older route callers. */
+  records?: Records | null | undefined;
   profile: Portfolio | null | undefined;
-  records: Records | null | undefined;
-  viewer: string | null;
   page: number;
   go: (page: number) => void;
   view: Category;
-  kind: ContributionKind | "all";
+  kind?: ContributionKind | "all";
   show: (view: Category, kind?: ContributionKind | "all") => void;
   reload: () => void;
   embedded: boolean;
@@ -332,14 +732,12 @@ export default function PortfolioPage({
 }) {
   const [notice, report] = useState("");
   usePageTitle(profile?.displayName ?? "Profile", !embedded);
-  const contributions = profile
-    ? kinds.reduce((sum, k) => sum + count(profile, k), 0)
-    : 0;
   const owner = !!profile?.mine;
-  // Inside the account page, whose own heading names the account.
+  const contributions = profile ? count(profile, "circuits") : 0;
   const Name = embedded ? "h2" : "h1";
   const tabs: { key: Category; label: string; count?: number }[] = profile
     ? [
+        ...(embedded ? [] : [{ key: "overview" as const, label: "Overview" }]),
         {
           key: "circuits",
           label: "Circuits",
@@ -350,7 +748,6 @@ export default function PortfolioPage({
               {
                 key: "contributions" as const,
                 label: "Contributions",
-                count: contributions,
               },
             ]
           : []),
@@ -360,14 +757,20 @@ export default function PortfolioPage({
         ...(owner ? [{ key: "manage" as const, label: "Manage" }] : []),
       ]
     : [];
-  const view = tabs.some((tab) => tab.key === selected) ? selected : "circuits";
-  async function pin(id: string, pinned: boolean) {
+  const view = tabs.some((tab) => tab.key === selected)
+    ? selected
+    : embedded
+      ? "circuits"
+      : "overview";
+
+  async function pin(entry: GalleryFeedEntry & { canPin: boolean }) {
+    const pinned = profile?.pins.includes(entry.id) ?? false;
     report("");
     try {
       const result = await fetch("/api/auth/portfolio", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id, pinned }),
+        body: JSON.stringify({ id: entry.id, pinned: !pinned }),
       });
       if (result.status === 409) {
         report("Unpin a circuit first. Your profile can show six pins.");
@@ -380,19 +783,7 @@ export default function PortfolioPage({
       report("Could not update pins. Check ownership and try again.");
     }
   }
-  async function filterAuthor(
-    id: string,
-    name: string | null,
-    owner?: string | null,
-  ) {
-    // Resolve the wall's public owner filter only on demand.
-    const work = owner ? null : await loadGalleryEntry(fetch, id);
-    const key = owner ?? (work && "id" in work ? work.ownerUserId : null);
-    if (!key) return report("Author filter unavailable.");
-    location.assign(
-      "/?" + new URLSearchParams({ author: name ?? "", owner: key }).toString(),
-    );
-  }
+
   async function like(id: string, take = false) {
     try {
       const result = await galleryLikeRequest(id, take);
@@ -404,83 +795,119 @@ export default function PortfolioPage({
       report("Could not confirm the like. Try again.");
     }
   }
+
   const body = !profile ? (
     <p role="status">
       {profile === null ? "Profile unavailable." : "Loading profile…"}
     </p>
   ) : (
     <>
-      <section className="portfolio-person">
-        <div className="portfolio-avatar" aria-hidden="true">
-          {Array.from(profile.displayName)[0]?.toUpperCase()}
-        </div>
-        <div>
-          <Name>{profile.displayName}</Name>
-          {/* A handle the site allocated means nothing to visitors. */}
-          {(owner || !PLACEHOLDER_HANDLE.test(profile.username)) && (
-            <span className="portfolio-handle">
-              @{profile.username}
-              <button
-                type="button"
-                className="portfolio-copy"
-                title="Copy profile link"
-                aria-label="Copy profile link"
-                onClick={() =>
-                  void navigator.clipboard
-                    .writeText(location.origin + "/@" + profile.username)
-                    .then(
-                      () => report("Profile link copied."),
-                      () => report("Copy the link from the address bar."),
-                    )
-                }
-              >
-                <LinkIcon />
-              </button>
-            </span>
-          )}
-          {profile.affiliation && <span> · {profile.affiliation}</span>}
-          {profile.bio && <p>{profile.bio}</p>}
-          <div className="portfolio-links">
-            {profile.website && (
-              <a href={profile.website} rel="noreferrer">
-                Website ↗
-              </a>
-            )}
-            {profile.github && (
-              <a href={profile.github} rel="noreferrer">
-                GitHub ↗
-              </a>
-            )}
+      <section className="portfolio-hero">
+        <div className="portfolio-person">
+          <div className="portfolio-avatar" aria-hidden="true">
+            {Array.from(profile.displayName)[0]?.toUpperCase()}
           </div>
-        </div>
-        {(owner || embedded) && (
-          <div className="portfolio-actions">
-            {owner &&
-              (onEditProfile ? (
-                <button type="button" onClick={onEditProfile}>
-                  Edit profile
+          <div className="portfolio-identity">
+            <span className="portfolio-eyebrow">Analog Canvas profile</span>
+            <Name>{profile.displayName}</Name>
+            {(owner || !PLACEHOLDER_HANDLE.test(profile.username)) && (
+              <span className="portfolio-handle">
+                @{profile.username}
+                <button
+                  type="button"
+                  className="portfolio-copy"
+                  title="Copy profile link"
+                  aria-label="Copy profile link"
+                  onClick={() =>
+                    void navigator.clipboard
+                      .writeText(location.origin + "/@" + profile.username)
+                      .then(
+                        () => report("Profile link copied."),
+                        () => report("Copy the link from the address bar."),
+                      )
+                  }
+                >
+                  <LinkIcon />
                 </button>
-              ) : (
-                <a href="/account?tab=settings">Edit profile</a>
-              ))}
-            {embedded && <a href={"/@" + profile.username}>Public view ↗</a>}
+              </span>
+            )}
+            {profile.affiliation && (
+              <span className="portfolio-affiliation">
+                {profile.affiliation}
+              </span>
+            )}
+            {profile.bio && <p>{profile.bio}</p>}
+            <div className="portfolio-links">
+              {profile.website && (
+                <a href={profile.website} rel="noreferrer">
+                  Website ↗
+                </a>
+              )}
+              {profile.github && (
+                <a href={profile.github} rel="noreferrer">
+                  GitHub ↗
+                </a>
+              )}
+            </div>
           </div>
-        )}
+          {(owner || embedded) && (
+            <div className="portfolio-actions">
+              {owner &&
+                (onEditProfile ? (
+                  <button type="button" onClick={onEditProfile}>
+                    Edit profile
+                  </button>
+                ) : (
+                  <a href="/account?tab=settings">Edit profile</a>
+                ))}
+              {embedded && <a href={`/@${profile.username}`}>Public view ↗</a>}
+            </div>
+          )}
+        </div>
+        <div className="portfolio-stat-grid" aria-label="Profile totals">
+          <div>
+            <strong>{metric(count(profile, "circuits"))}</strong>
+            <span>Circuits</span>
+          </div>
+          <div>
+            <strong>{metric(profile.pins.length)}</strong>
+            <span>Pinned</span>
+          </div>
+          <div>
+            <strong>
+              {metric(
+                profile.entries.filter((entry) => entry.netlistable).length,
+              )}
+            </strong>
+            <span>Netlistable on page</span>
+          </div>
+          <div>
+            <strong>
+              {metric(
+                profile.entries.reduce(
+                  (sum, entry) => sum + (entry.views ?? 0),
+                  0,
+                ),
+              )}
+            </strong>
+            <span>Views on page</span>
+          </div>
+        </div>
       </section>
       {owner && PLACEHOLDER_HANDLE.test(profile.username) && (
         <p className="portfolio-hint">
-          @{profile.username} was given to you by the site.{" "}
+          @{profile.username} was given to you by the site. Choose your own
+          handle in Settings so your profile link is easy to share.{" "}
           {onEditProfile ? (
             <button type="button" onClick={onEditProfile}>
               Choose your own handle
             </button>
           ) : (
             <a href="/account?tab=settings">Choose your own handle</a>
-          )}{" "}
-          so your profile link is easy to share.
+          )}
         </p>
       )}
-      <nav aria-label="Profile sections">
+      <nav className="portfolio-tabs" aria-label="Profile sections">
         {tabs.map((tab) => (
           <button
             key={tab.key}
@@ -489,7 +916,7 @@ export default function PortfolioPage({
             onClick={() => show(tab.key)}
           >
             {tab.label}
-            {tab.count ? (
+            {tab.count !== undefined ? (
               <>
                 {" "}
                 <span>{tab.count.toLocaleString()}</span>
@@ -498,89 +925,32 @@ export default function PortfolioPage({
           </button>
         ))}
       </nav>
-      {notice && <p role="status">{notice}</p>}
-      {view === "circuits" ? (
+      {notice && (
+        <p className="portfolio-notice" role="status">
+          {notice}
+        </p>
+      )}
+      {view === "overview" ? (
+        <PortfolioOverview
+          profile={profile}
+          onPin={(entry) => void pin(entry)}
+          onLike={(id, take) => void like(id, take)}
+          show={(next) => show(next)}
+        />
+      ) : view === "circuits" ? (
         !count(profile, "circuits") ? (
           <p className="portfolio-note">No public circuits yet.</p>
         ) : (
-          <>
-            <Masonry
-              aria-label="Published circuits"
-              items={profile.entries.map((entry) => {
-                const pinned = profile.pins.includes(entry.id);
-                return {
-                  key: entry.id,
-                  node: (
-                    <div className="portfolio-work">
-                      {(pinned || entry.canPin) && (
-                        <div className="portfolio-pin">
-                          {!entry.canPin && (
-                            <span title="Pinned" aria-label="Pinned">
-                              <Pin />
-                            </span>
-                          )}
-                          {entry.canPin && (
-                            <button
-                              type="button"
-                              title={pinned ? "Unpin" : "Pin to profile"}
-                              aria-label={pinned ? "Unpin" : "Pin to profile"}
-                              aria-pressed={pinned}
-                              onClick={() => void pin(entry.id, !pinned)}
-                            >
-                              <Pin />
-                            </button>
-                          )}
-                        </div>
-                      )}
-                      <GalleryWallTile
-                        entry={entry}
-                        viewerId={viewer}
-                        isOwner={false}
-                        linkedId={null}
-                        duplicates={new Map()}
-                        datasetWall={null}
-                        ownerBusy={null}
-                        selectedTags={[]}
-                        bylineHidden={entry.author === profile.displayName}
-                        toggleLike={like}
-                        selectAuthor={(name, owner) =>
-                          void filterAuthor(entry.id, name, owner)
-                        }
-                        toggleTag={(tag) =>
-                          location.assign("/?tags=" + encodeURIComponent(tag))
-                        }
-                        chooseConcept={({ filter, id }) =>
-                          location.assign(
-                            `/?${filter}=${encodeURIComponent(id)}`,
-                          )
-                        }
-                      />
-                    </div>
-                  ),
-                };
-              })}
-            />
-            <div className="portfolio-pages">
-              {page > 0 && (
-                <button type="button" onClick={() => go(page - 1)}>
-                  Previous
-                </button>
-              )}
-              {(page + 1) * 30 < count(profile, "circuits") && (
-                <button type="button" onClick={() => go(page + 1)}>
-                  Next
-                </button>
-              )}
-            </div>
-          </>
+          <PortfolioCircuits
+            profile={profile}
+            page={page}
+            go={go}
+            onPin={(entry) => void pin(entry)}
+            onLike={(id, take) => void like(id, take)}
+          />
         )
       ) : view === "contributions" ? (
-        <Contributions
-          profile={profile}
-          records={records}
-          kind={kind}
-          show={show}
-        />
+        <PortfolioContributions profile={profile} show={(next) => show(next)} />
       ) : view === "insights" ? (
         <>
           <PortfolioInsights username={profile.username} />
@@ -597,6 +967,7 @@ export default function PortfolioPage({
       )}
     </>
   );
+
   if (embedded) return <div className="portfolio embedded">{body}</div>;
   return (
     <div className="gallery-shell">

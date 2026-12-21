@@ -291,134 +291,169 @@ function AccountSettings({
   return (
     <div className="account-settings">
       <section
-        className="account-page-section"
-        aria-labelledby="account-profile"
+        className="account-settings-group"
+        aria-labelledby="account-profile-group"
       >
-        <h3 id="account-profile">Profile</h3>
-        {renaming ? (
-          <form
-            className="account-page-rename"
-            onSubmit={(event) => {
-              event.preventDefault();
-              saveName();
-            }}
-          >
-            <label htmlFor="account-rename-input">Display name</label>
-            <input
-              id="account-rename-input"
-              className="account-rename-input"
-              autoComplete="off"
-              data-testid="account-rename-input"
-              value={draftName}
-              maxLength={40}
-              autoFocus
-              onChange={(event) => setDraftName(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Escape") return;
-                setDraftName(user.displayName);
-                setRenaming(false);
+        <div className="account-settings-group-heading">
+          <h3 id="account-profile-group">Profile and public page</h3>
+          <p>Identity, public links and the profile visitors can see.</p>
+        </div>
+        <section
+          className="account-page-section"
+          aria-labelledby="account-profile"
+        >
+          <h3 id="account-profile">Profile</h3>
+          {renaming ? (
+            <form
+              className="account-page-rename"
+              onSubmit={(event) => {
+                event.preventDefault();
+                saveName();
               }}
-            />
-            <div className="account-page-actions">
-              <button
-                type="button"
-                onClick={() => {
+            >
+              <label htmlFor="account-rename-input">Display name</label>
+              <input
+                id="account-rename-input"
+                className="account-rename-input"
+                autoComplete="off"
+                data-testid="account-rename-input"
+                value={draftName}
+                maxLength={40}
+                autoFocus
+                onChange={(event) => setDraftName(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape") return;
                   setDraftName(user.displayName);
                   setRenaming(false);
                 }}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="account-page-primary"
-                disabled={!draftName.trim()}
-              >
-                Save
-              </button>
+              />
+              <div className="account-page-actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftName(user.displayName);
+                    setRenaming(false);
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="account-page-primary"
+                  disabled={!draftName.trim()}
+                >
+                  Save
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="account-page-row">
+              <div>
+                <span className="account-page-label">Display name</span>
+                <span className="account-page-value">{user.displayName}</span>
+              </div>
+              {/* An AI account's name is its model's, kept with its seat. */}
+              {user.seat ? null : (
+                <button
+                  type="button"
+                  data-testid="account-rename"
+                  onClick={() => {
+                    setDraftName(user.displayName);
+                    setRenaming(true);
+                  }}
+                >
+                  Change
+                </button>
+              )}
             </div>
-          </form>
-        ) : (
-          <div className="account-page-row">
-            <div>
-              <span className="account-page-label">Display name</span>
-              <span className="account-page-value">{user.displayName}</span>
-            </div>
-            {/* An AI account's name is its model's, kept with its seat. */}
-            {user.seat ? null : (
-              <button
-                type="button"
-                data-testid="account-rename"
-                onClick={() => {
-                  setDraftName(user.displayName);
-                  setRenaming(true);
-                }}
-              >
-                Change
-              </button>
-            )}
-          </div>
+          )}
+          <p className="account-page-note">
+            Shown on the circuits you publish.
+          </p>
+        </section>
+        {active && (
+          <PortfolioSettings
+            key={user.id}
+            account={user.id}
+            seat={!!user.seat}
+          />
         )}
-        <p className="account-page-note">Shown on the circuits you publish.</p>
       </section>
-
-      {active && (
-        <PortfolioSettings key={user.id} account={user.id} seat={!!user.seat} />
-      )}
-      {/* Only a person's own account holds API tokens, never an AI account
-          a browser was switched to; both list their trusted devices. */}
-      <AgentAccessSection
-        key={user.id}
-        withTokens={!user.seat}
-        owner={user.isOwner === true}
-      />
-      {active && user.isAdmin ? <AccountGalleryPresentation /> : null}
 
       <section
-        className="account-page-section"
-        aria-labelledby="account-session"
+        className="account-settings-group"
+        aria-labelledby="account-access-group"
       >
-        <h3 id="account-session">Sign out</h3>
-        <div className="account-page-row">
-          <span className="account-page-note">
-            Signs this browser out. Drawings kept in it stay.
-          </span>
-          <button
-            type="button"
-            data-testid="account-signout"
-            onClick={onSignOut}
-          >
-            Sign out
-          </button>
+        <div className="account-settings-group-heading">
+          <h3 id="account-access-group">Security and access</h3>
+          <p>
+            Trusted devices, API tokens and administrator presentation controls.
+          </p>
         </div>
+        {/* Only a person's own account holds API tokens, never an AI account
+            a browser was switched to; both list their trusted devices. */}
+        <AgentAccessSection
+          key={user.id}
+          withTokens={!user.seat}
+          owner={user.isOwner === true}
+        />
+        {active && user.isAdmin ? <AccountGalleryPresentation /> : null}
       </section>
 
-      {/* An AI account is the Owner's, listed in the Worker's AI_SEATS: a
-          browser switched to it does not delete it. */}
-      {user.seat ? null : (
+      <section
+        className="account-settings-group"
+        aria-labelledby="account-session-group"
+      >
+        <div className="account-settings-group-heading">
+          <h3 id="account-session-group">Session and account lifecycle</h3>
+          <p>Sign out of this browser or permanently remove the account.</p>
+        </div>
         <section
-          className="account-page-section account-page-danger"
-          aria-labelledby="account-danger"
+          className="account-page-section"
+          aria-labelledby="account-session"
         >
-          <h3 id="account-danger">Delete account</h3>
+          <h3 id="account-session">Sign out</h3>
           <div className="account-page-row">
             <span className="account-page-note">
-              {deletionUnavailableReason ??
-                "Permanently deletes this account and everything the site keeps for it. You will be asked to type your name."}
+              Signs this browser out. Drawings kept in it stay.
             </span>
             <button
               type="button"
-              className="account-page-delete"
-              data-testid="account-delete"
-              aria-haspopup="dialog"
-              disabled={!!deletionUnavailableReason}
-              onClick={() => setDeleting(true)}
+              data-testid="account-signout"
+              onClick={onSignOut}
             >
-              Delete account…
+              Sign out
             </button>
           </div>
         </section>
-      )}
+
+        {/* An AI account is the Owner's, listed in the Worker's AI_SEATS: a
+            browser switched to it does not delete it. */}
+        {user.seat ? null : (
+          <section
+            className="account-page-section account-page-danger"
+            aria-labelledby="account-danger"
+          >
+            <h3 id="account-danger">Delete account</h3>
+            <div className="account-page-row">
+              <span className="account-page-note">
+                {deletionUnavailableReason ??
+                  "Permanently deletes this account and everything the site keeps for it. You will be asked to type your name."}
+              </span>
+              <button
+                type="button"
+                className="account-page-delete"
+                data-testid="account-delete"
+                aria-haspopup="dialog"
+                disabled={!!deletionUnavailableReason}
+                onClick={() => setDeleting(true)}
+              >
+                Delete account…
+              </button>
+            </div>
+          </section>
+        )}
+      </section>
 
       {deleting && !deletionUnavailableReason ? (
         <AccountDeleteDialog

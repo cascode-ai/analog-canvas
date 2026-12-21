@@ -86,12 +86,13 @@ test("a profile reads one overview before its page code arrives, keeps it on foc
   } finally {
     script.resume();
   }
-  // One row of sections, each with its count; Insights only when offered.
+  // Public profiles start with the overview, followed by the circuit and
+  // contribution views; Insights only appears when offered.
   await expect(
     page
       .getByRole("navigation", { name: "Profile sections" })
       .getByRole("button"),
-  ).toHaveText(["Circuits 1", "Contributions 9"]);
+  ).toHaveText(["Overview", "Circuits 1", "Contributions"]);
   await expect(page.locator(".portfolio-work")).toContainText(ENTRY.name);
   expect(reads).toBe(1);
   // Coming back to the tab is not a profile change: nothing blanks or reloads.
@@ -298,11 +299,11 @@ test("the contributor directory links sorted counts to evidence and keeps the se
     .getByRole("link", { name: "4 reviews by Kai Lin" })
     .press("Enter");
   await expect(page).toHaveURL(/\/@kai_1#reviews$/);
-  await expect(page.locator(".portfolio-records")).toContainText(
-    "Reported an issue in " + ENTRY.name + " by Li",
+  await expect(page.locator(".portfolio-contributions")).toContainText(
+    ENTRY.name,
   );
   await expect(
-    page.getByRole("button", { name: "Reviews 4", exact: true }),
+    page.getByRole("button", { name: "Contributions", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await page.goBack();
   await expect(search).toHaveValue("Kai");
@@ -4317,14 +4318,12 @@ test.describe("Contributor portfolio", () => {
     await expect(
       insights.getByRole("link", { name: ENTRY.name }),
     ).toHaveAttribute("href", "/g/" + work.id);
-    await page.getByRole("button", { name: "Contributions 1" }).tap();
-    const records = page.locator(".portfolio-records");
-    await expect(records).toContainText(
-      work.name + " reused in Output stage by Sam",
-    );
+    await page.getByRole("button", { name: "Contributions" }).tap();
+    const contributions = page.locator(".portfolio-contributions");
+    await expect(contributions).toContainText(work.name);
     await expect(
-      records.getByRole("link", { name: "Output stage" }),
-    ).toHaveAttribute("href", "/g/child");
+      contributions.locator(".portfolio-recent-title"),
+    ).toHaveAttribute("href", "/g/" + work.id);
     await page.getByRole("button", { name: "Insights" }).tap();
     await expect(insights).toContainText("Nov 20");
     // A page restored from the back-forward cache rechecks the profile and
@@ -4385,43 +4384,10 @@ test.describe("Contributor portfolio", () => {
       "No circuit had views in this period.",
     );
   });
-  test("Contributions fold a day's fixes into one row, drop a repeated dataset byline and clamp long notes", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 860, height: 900 });
+  test("Contributions expose only Circuit additions", async ({ page }) => {
     await mockGallery(page, [ENTRY]);
     await mockPreviews(page);
-    const fix = (n: number, at: string, name = "Stage " + n) => ({
-      id: "w" + n,
-      name,
-      author: "AnalogRetriever (redrawn)",
-      at,
-      recordId: "f" + n,
-    });
     await page.route("**/api/gallery/portfolio/kai_1?*", (r) => {
-      if (new URL(r.request().url()).searchParams.has("records"))
-        return r.fulfill({
-          json: {
-            reuses: [],
-            fixes: [
-              fix(1, "2026-12-15T10:00:00Z", "AnalogRetriever #5050 · BJT"),
-              fix(2, "2026-12-15T09:00:00Z"),
-              fix(3, "2026-12-15T08:00:00Z"),
-              fix(4, "2026-12-10T08:00:00Z", "AnalogRetriever #12 · OTA"),
-            ],
-            reviews: [
-              {
-                id: "w9",
-                name: "Bandgap",
-                author: "Mira",
-                at: "2026-12-12T08:00:00Z",
-                recordId: "r9",
-                kind: "pass",
-                note: "Looks right. ".repeat(80),
-              },
-            ],
-          },
-        });
       return r.fulfill({
         json: {
           username: "kai_1",
@@ -4434,25 +4400,12 @@ test.describe("Contributor portfolio", () => {
       });
     });
     await page.goto("/@kai_1#contributions");
-    const rows = page.locator(".portfolio-records > ol > li");
-    await expect(rows).toHaveCount(3);
-    await expect(rows.nth(0)).toContainText("Fixed 3 circuits");
-    await expect(rows.nth(0).getByRole("link")).toHaveCount(0);
-    await rows.nth(0).getByText("Fixed 3 circuits").click();
-    await expect(rows.nth(0).getByRole("link")).toHaveCount(3);
-    // The dataset already names the circuit; others keep the byline.
-    await expect(rows.nth(0).getByRole("listitem").first()).toHaveText(
-      "AnalogRetriever #5050 · BJT",
-    );
-    await expect(rows.nth(0).getByRole("listitem").nth(1)).toContainText(
-      "by AnalogRetriever (redrawn)",
-    );
-    await expect(rows.nth(2)).toHaveText(/^Fixed AnalogRetriever #12 · OTA/);
-    const note = rows.nth(1).locator(".record-note p");
-    const clamped = (await note.boundingBox())?.height ?? 0;
-    expect(clamped).toBeLessThan(60);
-    await rows.nth(1).getByRole("button", { name: "Show more" }).click();
-    expect((await note.boundingBox())?.height ?? 0).toBeGreaterThan(clamped);
+    const contributions = page.locator(".portfolio-contributions");
+    await expect(contributions).toContainText("Circuit");
+    await expect(contributions).toContainText(ENTRY.name);
+    await expect(contributions).not.toContainText("Fixed");
+    await expect(contributions).not.toContainText("Reviewed");
+    await expect(contributions).not.toContainText("reused in");
   });
   test("circuit tree opens direct reuses by keyboard, steps back and follows a public portfolio on desktop and phone", async ({
     page,
@@ -4577,8 +4530,8 @@ test.describe("Contributor portfolio", () => {
       .getByRole("link", { name: "1 reuse" })
       .click();
     await expect(page).toHaveURL(/\/@kai_1#reuses$/);
-    await expect(page.locator(".portfolio-records")).toContainText(
-      "Output stage",
+    await expect(page.locator(".portfolio-contributions")).toContainText(
+      source.name,
     );
     await page.goBack();
     await expect(page).toHaveURL("/");
@@ -4594,11 +4547,12 @@ test.describe("Contributor portfolio", () => {
     await expect(
       page.getByRole("button", { name: "Show circuits by Kai" }),
     ).toHaveCount(0);
-    await page.getByRole("button", { name: "Contributions 1" }).click();
-    await expect(page.getByText("Output stage")).toBeVisible();
+    await page.getByRole("button", { name: "Contributions" }).click();
+    await expect(page.getByText(source.name)).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/@KAI_1");
     await expect(page).toHaveURL(/\/@kai_1$/);
+    await page.getByRole("button", { name: "Circuits 1" }).click();
     await reuse.click();
     await expect(page).toHaveURL(/\/g\/g-ring#tree$/);
     await expect(tree).toContainText("Output stage");
