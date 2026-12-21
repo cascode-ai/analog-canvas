@@ -1,25 +1,26 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { readSessionUser } from "./account";
-import type {
-  Category,
-  ContributionKind,
-  Portfolio,
-  Records,
-} from "./portfolio";
+import type { Category, ContributionKind, Portfolio } from "./portfolio";
 import { useProfileEpoch, readCredit, settle } from "./portfolio-visibility";
 
 const PortfolioPage = lazy(() => import("./portfolio"));
 
-const kinds: ContributionKind[] = ["fixes", "reviews", "reuses"];
-
-/** The section and contribution kind an address names (`#fixes` and so on). */
-function fromHash(): { view: Category; kind: ContributionKind | "all" } {
-  const key = location.hash.slice(1);
-  const kind = kinds.find((k) => k === key);
-  if (kind) return { view: "contributions", kind };
-  if (key === "contributions" || key === "insights" || key === "manage")
+/** The section an address names. Legacy record hashes open Contributions. */
+export function portfolioViewFromHash(hash: string): {
+  view: Category;
+  kind: ContributionKind | "all";
+} {
+  const key = hash.replace(/^#/, "");
+  if (key === "fixes" || key === "reviews" || key === "reuses")
+    return { view: "contributions", kind: key };
+  if (
+    key === "overview" ||
+    key === "circuits" ||
+    key === "contributions" ||
+    key === "insights" ||
+    key === "manage"
+  )
     return { view: key, kind: "all" };
-  return { view: "circuits", kind: "all" };
+  return { view: "overview", kind: "all" };
 }
 
 // Start the authorized read alongside the page download. The route owns
@@ -39,28 +40,19 @@ export default function PortfolioRoute({
 }) {
   const epoch = useProfileEpoch();
   const [profile, set] = useState<Portfolio | null>();
-  const [records, setRecords] = useState<Records | null>();
-  const [{ view, kind }, select] = useState(fromHash);
+  const [{ view, kind }, select] = useState(() =>
+    portfolioViewFromHash(location.hash),
+  );
   const [page, go] = useState(0);
   const [refresh, reload] = useState(0);
-  const [viewer, identify] = useState<string | null>(null);
   useEffect(() => {
-    const changed = () => select(fromHash());
+    const changed = () => select(portfolioViewFromHash(location.hash));
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
   }, []);
   useEffect(() => {
-    let active = true;
-    void readSessionUser(fetch).then((user) => {
-      if (active && user.available) identify(user.user?.id ?? null);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-  useEffect(() => {
     set(undefined);
-    setRecords(undefined);
+    go(0);
   }, [username]);
   useEffect(
     () =>
@@ -78,23 +70,17 @@ export default function PortfolioRoute({
       ),
     [page, refresh, username, epoch, embedded],
   );
-  const wantsRecords = view === "contributions";
-  useEffect(() => {
-    if (!wantsRecords) return;
-    return readCredit<Records>(
-      "portfolio/" + username + "?records=1",
-      (data, status) => setRecords(settle(data, status)),
-    );
-  }, [wantsRecords, username, epoch]);
   function show(next: Category, nextKind: ContributionKind | "all" = "all") {
-    const hash =
-      next === "contributions" && nextKind !== "all" ? nextKind : next;
+    // Old contribution filters are intentionally collapsed into one Circuit
+    // view. Keeping the argument makes this route compatible with older
+    // callers while the public UI stays small.
+    const hash = next;
     history.replaceState(
       history.state,
       "",
       location.pathname +
         location.search +
-        (hash === "circuits" ? "" : "#" + hash),
+        (hash === "overview" ? "" : "#" + hash),
     );
     select({ view: next, kind: nextKind });
   }
@@ -103,8 +89,6 @@ export default function PortfolioRoute({
       <PortfolioPage
         visitStats={visitStats}
         profile={profile}
-        records={records}
-        viewer={viewer}
         page={page}
         go={go}
         view={view}

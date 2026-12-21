@@ -924,14 +924,23 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   the contributor authored and still owns. Up to six visible pins precede
   the other works, newest works first. Check eligibility on every read and
   write. Personal pins never change Gallery presentation.
-- A profile has one row of sections: **Circuits**, **Contributions**,
-  **Insights** and, to its owner, **Manage** (every submission with its
-  History, Withdraw, Restore and Delete). Each shows its count when nonzero;
-  an empty Contributions is left out. Contributions merges Fixes, Reviews and
-  Reuses newest first, with a filter per kind; `#fixes`, `#reviews` and
-  `#reuses` open it filtered. The account page opens on **Profile**, the
-  signed-in account's own profile in place. An owner whose handle the site
-  allocated (`maker-` and 8 hex digits) is asked there to choose one.
+- A public profile has one row of sections: **Overview**, **Circuits**,
+  **Contributions**, **Insights** and, to its owner, **Manage** (every
+  submission with its History, Withdraw, Restore and Delete). Overview is the
+  default and presents pinned circuits, recent circuits and a compact profile
+  snapshot. Circuits offers search, group filtering, sort order, pinned-only
+  filtering and grid/list layout for the loaded page. Contributions has one
+  visible type, **Circuit**, and lists published circuits without exposing
+  Fixes, Reviews or Reuses as separate profile categories. The historical
+  `#fixes`, `#reviews` and `#reuses` hashes remain accepted and resolve to the
+  single Contributions view. The account page opens on **Profile**, the
+  signed-in account's own profile in place, with its compact embedded profile
+  view starting on Circuits. An owner whose handle the site allocated
+  (`maker-` and 8 hex digits) is asked there to choose one.
+- Account Settings groups profile/public-page controls, security/access
+  controls and session/account-lifecycle actions. Public portfolio fields stay
+  on the same versioned save endpoint and are grouped into identity, links and
+  visibility sections.
 - **Circuits** includes derivatives and keeps
   the inherited author for delegated subcomponents. Record the original
   author account privately at creation, independently of the signer. Before
@@ -1023,11 +1032,13 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
   contribute to credit. The owner's Insights add their circuits' statistics
   (`mine/stats`).
 - `?overview=1` on a portfolio returns counts and the card page without
-  records. `?records=1` returns only `reuses`, `fixes` and `reviews`: the
-  latest 100 of each across stores (`profileRecordsShown`), newest first, by
-  destination publication, edit and latest qualifying review time. A row names
-  the action, the work, its author unless that is the profile's own name, and
-  the date, and links the public source revision, work and review record.
+  records. `?records=1` remains a compatibility API that returns only
+  `reuses`, `fixes` and `reviews`: the latest 100 of each across stores
+  (`profileRecordsShown`), newest first, by destination publication, edit and
+  latest qualifying review time. The public profile UI does not request this
+  legacy records projection. A returned row names the action, the work, its
+  author unless that is the profile's own name, and the date, and links the
+  public source revision, work and review record.
 
 ## Testbench privacy
 
