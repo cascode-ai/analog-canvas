@@ -71,8 +71,9 @@ its same-origin archive and interfaces, stale-asset handling and one Agent
 session create/remove. [MCP promotion](agent/maintenance.md#mcp-package-release)
 must complete before a changed recommendation can deploy. It runs no
 simulation: simulations run locally in the user's browser WebAssembly runtime.
-If secret sync or verification fails it restores the recorded Worker version,
-verifies it and still fails the run; without a rollback target it reports that
+If the deploy fails after its version goes live, or secret sync or verification
+fails, it restores the recorded Worker version, verifies it and still fails the
+run; without a rollback target it reports that
 a human must intervene.
 
 A Worker revert does not revert Durable Objects, D1, R2, KV or data
