@@ -51,13 +51,20 @@ describe("production entrances (Deployment rationale)", () => {
 
 describe("retired Preview data boundary", () => {
   it("never deletes the retired Preview's storage", () => {
-    expect(retirementWorkflow).not.toMatch(/wrangler@[^\n]* delete/u);
+    expect(retirementWorkflow).not.toMatch(/wrangler (?:[^\n]* )?delete\b/u);
     expect(retirementWorkflow).not.toContain("r2 bucket delete");
     expect(retirementWorkflow).not.toContain("queues delete");
   });
 });
 
 describe("Cloudflare deploy workflow", () => {
+  it("runs the lockfile's Wrangler, one version for every step", () => {
+    for (const source of [workflow, retirementWorkflow, candidateAction]) {
+      expect(source).toContain("pnpm exec wrangler");
+      expect(source).not.toMatch(/dlx|wrangler@/u);
+    }
+  });
+
   it("publishes regional approval only after all live checks, using the protected CI credential", () => {
     const approval = step("Publish regional verification receipt");
     expect(workflow.indexOf(approval)).toBeGreaterThan(
@@ -130,7 +137,7 @@ describe("Cloudflare deploy workflow", () => {
     // gate rather than an outage.
     const productionJob = workflow.slice(workflow.indexOf("  deploy:\n"));
     const capture = productionJob.indexOf("Record the version to roll back to");
-    const deploy = productionJob.indexOf("wrangler@4.120.1 deploy");
+    const deploy = productionJob.indexOf("pnpm exec wrangler deploy");
     expect(capture).toBeGreaterThan(-1);
     expect(deploy).toBeGreaterThan(-1);
     // Read after deploying, the "previous" version is the broken one.
@@ -151,7 +158,7 @@ describe("Cloudflare deploy workflow", () => {
     expect(workflow.slice(rollback)).toMatch(
       /if:\s*failure\(\)\s*&&\s*steps\.deploy_worker\.outcome\s*==\s*'success'/u,
     );
-    expect(workflow).toContain("wrangler@4.120.1 rollback");
+    expect(workflow).toContain("pnpm exec wrangler rollback");
   });
 
   it("re-verifies after rolling back", () => {

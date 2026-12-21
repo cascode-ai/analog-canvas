@@ -1,6 +1,9 @@
 packages:
   - apps/*
   - packages/*
+catalog:
+  # The deploy workflows run this one too (`pnpm exec wrangler`).
+  wrangler: 4.176.2
 allowBuilds:
   # core-js only prints a funding banner from its postinstall script; its
   # runtime modules are already shipped in the package, so no build is needed.
@@ -14,3 +17,6 @@ minimumReleaseAgeExclude:
   - vite@8.2.1
   - svg2pdf.js@2.8.0
   - "@rich-netlist/runtime@0.6.0"
+  - "@cloudflare/workers-utils@0.67.1"
+  - miniflare@5.20261217.1
+  - wrangler@4.176.2

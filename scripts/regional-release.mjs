@@ -34,7 +34,6 @@ import {
 const root = fileURLToPath(new URL("../", import.meta.url));
 const FORMAL = join(root, "containers/canvas-cn/formal");
 export const RELEASE_DIRECTORY = "regional-release";
-const WRANGLER = "wrangler@4.120.1";
 /** Production redirects `.html` paths; root copies carry this suffix instead. */
 const ROOT_SUFFIX = ".bin";
 /** Files of containers/canvas-cn/formal the host installs from a release. */
@@ -103,8 +102,8 @@ function run(command, args, cwd = root) {
 async function wranglerBundle(config, outdir) {
   await rm(outdir, { recursive: true, force: true });
   run("pnpm", [
-    "dlx",
-    WRANGLER,
+    "exec",
+    "wrangler",
     "deploy",
     "--config",
     config,

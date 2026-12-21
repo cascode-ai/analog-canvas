@@ -79,7 +79,7 @@
           fi
 
           pnpm --filter @icm/editor... build
-          pnpm dlx wrangler@4.120.1 deploy "$@"
+          pnpm exec wrangler deploy "$@"
         '';
       };
     in {
