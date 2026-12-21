@@ -172,7 +172,7 @@ function loadUncertainty(path) {
     if (
       state?.version === 1 &&
       Array.isArray(state.records) &&
-      state.records.length > 0 &&
+      state.records.length >= 0 &&
       state.records.length <= maxRecordedWrites + 1 &&
       state.records.every(
         (record) =>

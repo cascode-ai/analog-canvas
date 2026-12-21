@@ -13,6 +13,7 @@ StateDirectoryMode=0700
 ExecStart=/opt/analog-canvas/runtime/node-v24.22.1-linux-x64/bin/node /opt/analog-canvas/ingress/ingress.mjs
 Restart=on-failure
 RestartSec=1
+TimeoutStopSec=120
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
