@@ -6,7 +6,7 @@ import {
   CURRENT_PROJECT_FILE_VERSION,
   serializeProject,
 } from "@icm/project-protocol";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AuthEnv } from "./auth";
 import { entryIdOf, routeBoardsRequest } from "./boards";
 import {
@@ -18,6 +18,8 @@ import {
   type Harness,
 } from "./gallery.test-support";
 import workerEntry, { AuthDO as DeployedAuthDO } from "./index";
+
+afterEach(() => vi.unstubAllGlobals());
 
 /** A one-Cell drawing of the given parts, none of them wired. */
 function partsProjectText(name: string, symbols: string[]): string {
@@ -770,6 +772,39 @@ describe("selection boards", () => {
     expect(svg).toMatch(/^<svg/u);
     expect(svg.toLowerCase()).not.toContain("#dc2626");
     expect(svg.toLowerCase()).not.toContain("#2563eb");
+  });
+
+  it("draws one plain preview per revision, whatever address asks for it", async () => {
+    await makeBoard();
+    const kept = new Map<string, Response>();
+    vi.stubGlobal("caches", {
+      default: {
+        match: async (key: Request) => kept.get(key.url)?.clone(),
+        put: async (key: Request, response: Response) => {
+          expect(kept.has(key.url)).toBe(false);
+          kept.set(key.url, response);
+        },
+      },
+    });
+    const read = (query: string) =>
+      call(env, `/api/board/preview/entry-a${query}`, { origin: null });
+    const drawn = await (await read("")).text();
+    expect(kept.size).toBe(1);
+    for (const [query, policy] of [
+      ["", "no-store"],
+      ["?v=old", "no-store"],
+      [".svg/", "no-store"],
+      ["?v=rev-entry-a&z=1", "private, max-age=86400"],
+    ]) {
+      const response = await read(query!);
+      expect(response.headers.get("cache-control")).toBe(policy);
+      expect(await response.text()).toBe(drawn);
+    }
+    expect(kept.size).toBe(1);
+    env.gallerySql.exec(
+      "UPDATE gallery_entries SET status = 'recycled' WHERE id = 'entry-a'",
+    );
+    expect((await read("?v=rev-entry-a")).status).toBe(404);
   });
 
   it("counts transistors and levels, and types each entry by its tags or by hand", async () => {

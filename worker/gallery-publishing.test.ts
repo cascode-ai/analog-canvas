@@ -1,5 +1,6 @@
 // Publishing: submissions, the daily quota, direct publishing and AI marks.
 
+import { galleryPreviewUrl } from "../apps/editor/src/gallery-client";
 import { clearFormulaArtifactCacheForTests } from "../packages/math-typesetting/src/cache";
 import {
   CURRENT_PROJECT_FILE_VERSION,
@@ -346,9 +347,7 @@ describe("gallery submissions", () => {
         id,
       )
       .one();
-    const request = new Request(
-      `${ORIGIN}/api/gallery/${id}/preview.svg?v=${revision}`,
-    );
+    const request = new Request(ORIGIN + galleryPreviewUrl(id, revision));
     const embed = async (svg: string) =>
       svg.includes("<!--faces-->") ? svg : `${svg}<!--faces-->`;
     // A cache entry from before previews embedded their faces.
@@ -489,7 +488,7 @@ describe("gallery submissions", () => {
         entries: { previewRevision: string }[];
       }
     ).entries[0]!.previewRevision;
-    const previewUrl = `${ORIGIN}/api/gallery/${id}/preview.svg?v=${revision}`;
+    const previewUrl = ORIGIN + galleryPreviewUrl(id, revision);
     const cache = memoryPreviewCache();
 
     env.galleryQueries.length = 0;
@@ -593,6 +592,68 @@ describe("gallery submissions", () => {
     expect(cache.putCalls).toHaveLength(1);
   });
 
+  it("keeps one copy of the current preview, whatever address asked for it", async () => {
+    const env = environment();
+    const cookie = await adminOf(env);
+    const id = await submitOne(env, "One copy", { cookie });
+    const { preview_revision: revision } = env.gallerySql
+      .exec<{
+        preview_revision: string;
+      }>("SELECT preview_revision FROM gallery_entries WHERE id = ?", id)
+      .one();
+    const cache = memoryPreviewCache();
+    const path = `${ORIGIN}/api/gallery/${id}/preview.svg`;
+    const read = async (query: string) =>
+      (await routeGalleryRequest(new Request(path + query), env, {
+        previewCache: cache,
+      }))!;
+    const immutable = "private, max-age=31536000, immutable";
+    // An unversioned address still gets the image, unkept by its reader, and
+    // warms the copy every other address is then answered from.
+    const cold = await read("");
+    expect(cold.headers.get("cache-control")).toBe("no-store");
+    const svg = await cold.text();
+    expect(svg).toContain("<svg");
+    env.galleryQueries.length = 0;
+    for (const [query, policy] of [
+      ["", "no-store"],
+      ["?v=", "no-store"],
+      ["?v=old-revision", "no-store"],
+      ["/", "no-store"],
+      [`?v=old-revision&z=1`, "no-store"],
+      [`?v=${revision}`, immutable],
+      [`?v=${revision}&z=1`, immutable],
+      [`?v=${revision}&exact=1`, immutable],
+    ]) {
+      const warm = await read(query!);
+      expect(warm.status).toBe(200);
+      expect(warm.headers.get("cache-control")).toBe(policy);
+      expect(warm.headers.get("content-type")).toBe("image/svg+xml");
+      expect(warm.headers.get("content-security-policy")).toContain(
+        "default-src 'none'",
+      );
+      expect(await warm.text()).toBe(svg);
+    }
+    expect(env.galleryQueries.join("\n")).not.toContain("svg_text");
+    expect(cache.putCalls).toEqual([ORIGIN + galleryPreviewUrl(id, revision)]);
+    // An exact read still serves its own revision alone.
+    for (const query of ["?exact=1", "?v=old-revision&exact=1"]) {
+      const refused = await read(query);
+      expect(refused.status).toBe(404);
+      expect(await refused.json()).toEqual({ error: "revision-unavailable" });
+    }
+    // Withdrawn, no address is answered from the copy.
+    await route(
+      env,
+      new Request(`${ORIGIN}/api/gallery/${id}/recycle`, {
+        method: "POST",
+        headers: cookieHeaders(cookie),
+      }),
+    );
+    for (const query of ["", "?v=old-revision", `?v=${revision}`])
+      expect((await read(query)).status).toBe(404);
+  });
+
   it.each(["recycle", "reject", "delete"] as const)(
     "rechecks a signed-out preview's publication after %s even with warm preview bytes",
     async (action) => {
@@ -683,7 +744,8 @@ describe("gallery submissions", () => {
     expect(current?.status).toBe(200);
     expect(current?.headers.get("cache-control")).toBe("no-store");
     expect(await current!.text()).not.toBe(oldSvg);
-    expect(cache.putCalls).toHaveLength(1);
+    // The new drawing is kept under its own revision, never the old one's.
+    expect(new Set(cache.putCalls).size).toBe(2);
   });
 
   it("publishes and updates a hierarchical Project with its top-level Cell preview", async () => {

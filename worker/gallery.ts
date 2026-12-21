@@ -145,6 +145,29 @@ async function servedPreview(
   }
 }
 
+/** A public preview: immutable when its address names the current revision. */
+function previewResponse(svg: string, immutable: boolean): Response {
+  return new Response(svg, {
+    headers: {
+      "content-type": "image/svg+xml",
+      "cache-control": immutable
+        ? "public, max-age=31536000, immutable"
+        : "no-store",
+      "content-security-policy": PREVIEW_POLICY,
+    },
+  });
+}
+
+/**
+ * The address a revision's preview is cached under: the wall's own
+ * (galleryPreviewUrl), whose `render` names how the bytes were drawn.
+ */
+function previewCacheKey(url: URL, id: string, revision: string): Request {
+  return new Request(
+    `${url.origin}/api/gallery/${id}/preview.svg?v=${encodeURIComponent(revision)}&render=formula-label-v5`,
+  );
+}
+
 function defaultPreviewCache(): GalleryPreviewCache | null {
   if (typeof caches === "undefined") return null;
   return (
@@ -929,32 +952,41 @@ export async function routeGalleryRequest(
   if (segments.length === 2 && segments[1] === "preview.svg") {
     const requestedRevision = url.searchParams.get("v");
     const previewCache =
-      request.method === "GET" && requestedRevision
+      request.method === "GET"
         ? runtime.previewCache === undefined
           ? defaultPreviewCache()
           : runtime.previewCache
         : null;
-    const cached = await matchPreviewCache(previewCache, request);
-    const cachedText = cached ? await cached.clone().text() : null;
-    // An entry stored before previews embedded their faces reads as stale.
-    const cachedCurrent =
-      cachedText !== null &&
-      !formulaPreviewNeedsRefresh(cachedText) &&
-      (await servedPreview(cachedText, runtime)).svg === cachedText;
-    if (cached && cachedText !== null && cachedCurrent) {
-      // A content URL stays immutable, but publication status does not. Check
-      // the tiny access row before serving an edge hit so recycle/reject/delete
-      // and a newer current revision retain exactly their existing behavior.
-      const access = await callGallery<{
+    // One copy per revision, under the wall's own address, answers whatever
+    // address asked. Its bytes are immutable but its publication is not: the
+    // tiny access row comes first, so a withdrawn, rejected or deleted entry
+    // is never served from the cache and a new drawing replaces the old one.
+    if (previewCache) {
+      const { status, payload } = await callGallery<{
         status?: string;
         previewRevision?: string;
       }>(env, "preview-access", { id: segments[0] });
-      if (
-        access.status === 200 &&
-        access.payload.status === "public" &&
-        access.payload.previewRevision === requestedRevision
-      ) {
-        return readerCopy(cached, cachedText, request, runtime);
+      const revision = payload.previewRevision;
+      if (status === 200 && payload.status === "public" && revision) {
+        const refused = exactRevisionRefusal(url, revision);
+        if (refused) return refused;
+        const cached = await matchPreviewCache(
+          previewCache,
+          previewCacheKey(url, segments[0]!, revision),
+        );
+        const svg = await cached?.text();
+        // An entry stored before previews embedded their faces reads as stale.
+        if (
+          svg !== undefined &&
+          !formulaPreviewNeedsRefresh(svg) &&
+          (await servedPreview(svg, runtime)).svg === svg
+        )
+          return readerCopy(
+            previewResponse(svg, requestedRevision === revision),
+            svg,
+            request,
+            runtime,
+          );
       }
     }
     const { status, payload } = await callGallery<{
@@ -973,8 +1005,7 @@ export async function routeGalleryRequest(
     }
     if (payload.status === "public") {
       // A matching revision URL names immutable bytes. Old and unversioned
-      // clients still receive the current image, but it is never stored under
-      // a mutable or incorrect cache key.
+      // clients still receive the current image, uncached by their reader.
       const currentRevision = payload.previewRevision;
       const refused = exactRevisionRefusal(url, currentRevision);
       if (refused) return refused;
@@ -985,19 +1016,14 @@ export async function routeGalleryRequest(
         await recoverFormulaPreview(payload.svgText, payload.projectText),
         runtime,
       );
-      const response = new Response(served.svg, {
-        headers: {
-          "content-type": "image/svg+xml",
-          "cache-control": immutable
-            ? "public, max-age=31536000, immutable"
-            : "no-store",
-          "content-security-policy": PREVIEW_POLICY,
-        },
-      });
-      // A preview that could not embed is not kept under its immutable URL.
-      if (immutable && served.embedded) {
-        await storePreviewCache(previewCache, request, response.clone());
-      }
+      const response = previewResponse(served.svg, immutable);
+      // A preview that could not embed is not kept.
+      if (currentRevision && served.embedded)
+        await storePreviewCache(
+          previewCache,
+          previewCacheKey(url, segments[0]!, currentRevision),
+          previewResponse(served.svg, true),
+        );
       return readerCopy(response, served.svg, request, runtime);
     }
     const allowed =

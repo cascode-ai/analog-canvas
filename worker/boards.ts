@@ -457,14 +457,14 @@ export async function routeBoardsRequest(
         "default-src 'none'; style-src 'unsafe-inline'",
     });
     // One plain drawing per revision and rule, kept at the edge for the next reader.
-    const cache = immutable ? edgeCache() : null;
+    const cache = edgeCache();
     const key = new Request(
-      `${url.origin}${url.pathname}?v=${encodeURIComponent(String(payload.previewRevision))}&rule=${PLAIN_RULE}`,
+      `${url.origin}/api/board/preview/${entryId}?v=${encodeURIComponent(String(payload.previewRevision))}&rule=${PLAIN_RULE}`,
     );
     const cached = await cache?.match(key).catch(() => undefined);
     if (cached)
       return new Response(cached.body, {
-        headers: headers("private, max-age=86400"),
+        headers: headers(immutable ? "private, max-age=86400" : "no-store"),
       });
     let svg: string;
     try {
