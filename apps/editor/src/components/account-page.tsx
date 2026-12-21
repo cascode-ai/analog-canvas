@@ -261,7 +261,8 @@ export function accountTabFromSearch(search: string): AccountTab {
 
 interface AccountActions {
   deletionUnavailableReason?: string;
-  onRename: (displayName: string) => void;
+  /** Whether the site took the name. */
+  onRename: (displayName: string) => Promise<boolean>;
   onSignOut: () => void;
   onDeleteAccount: () => Promise<DeleteAccountResult>;
   onDeleted: () => void;
@@ -282,11 +283,23 @@ function AccountSettings({
     : limitation;
   const [renaming, setRenaming] = useState(false);
   const [draftName, setDraftName] = useState(user.displayName);
+  const [nameState, setNameState] = useState<"saving" | "failed" | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const saveName = () => {
-    const name = draftName.trim();
-    if (name && name !== user.displayName) onRename(name);
+  const closeRename = () => {
     setRenaming(false);
+    setNameState(null);
+  };
+  // The form closes once the site took the name; until then it keeps it.
+  const saveName = async () => {
+    const name = draftName.trim();
+    if (name && name !== user.displayName) {
+      setNameState("saving");
+      if (!(await onRename(name))) {
+        setNameState("failed");
+        return;
+      }
+    }
+    closeRename();
   };
   return (
     <div className="account-settings">
@@ -308,7 +321,7 @@ function AccountSettings({
               className="account-page-rename"
               onSubmit={(event) => {
                 event.preventDefault();
-                saveName();
+                void saveName();
               }}
             >
               <label htmlFor="account-rename-input">Display name</label>
@@ -324,15 +337,20 @@ function AccountSettings({
                 onKeyDown={(event) => {
                   if (event.key !== "Escape") return;
                   setDraftName(user.displayName);
-                  setRenaming(false);
+                  closeRename();
                 }}
               />
+              {nameState === "failed" ? (
+                <p className="account-delete-error" role="alert">
+                  Could not save your display name. Try again.
+                </p>
+              ) : null}
               <div className="account-page-actions">
                 <button
                   type="button"
                   onClick={() => {
                     setDraftName(user.displayName);
-                    setRenaming(false);
+                    closeRename();
                   }}
                 >
                   Cancel
@@ -340,7 +358,7 @@ function AccountSettings({
                 <button
                   type="submit"
                   className="account-page-primary"
-                  disabled={!draftName.trim()}
+                  disabled={!draftName.trim() || nameState === "saving"}
                 >
                   Save
                 </button>
@@ -767,13 +785,13 @@ export function AccountPage({ initial }: { initial: Promise<AccountState> }) {
                 }
               : {})}
             initialTab={accountTabFromSearch(window.location.search)}
-            onRename={(displayName) => {
-              void renameAccount(displayName).then((user) => {
-                if (!user) return;
-                cacheSessionUser(fetch, user);
-                setState({ ...state, user });
-                window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
-              });
+            onRename={async (displayName) => {
+              const user = await renameAccount(displayName);
+              if (!user) return false;
+              cacheSessionUser(fetch, user);
+              setState({ ...state, user });
+              window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
+              return true;
             }}
             onSignOut={() => {
               setSignOutFailed(false);
