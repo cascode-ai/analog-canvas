@@ -7,6 +7,8 @@ export const REGIONAL_SCHEDULED_PATH = "/__regional/scheduled";
 
 type Window = { start: number; count: number };
 const windows = new Map<string, Map<string, Window>>();
+/** Addresses one limiter remembers; past it the oldest window goes first. */
+const MAX_WINDOWS = 10_000;
 
 /**
  * Production's simple rate limits for one process. Cloudflare's limiter is
@@ -16,7 +18,10 @@ const windows = new Map<string, Map<string, Window>>();
 export function regionalRateLimiters(
   declaration: string | undefined,
   now: () => number = Date.now,
-): Record<string, { limit(options: { key: string }): Promise<{ success: boolean }> }> {
+): Record<
+  string,
+  { limit(options: { key: string }): Promise<{ success: boolean }> }
+> {
   const limits = JSON.parse(declaration ?? "{}") as Record<
     string,
     { limit: number; period: number }
@@ -33,9 +38,13 @@ export function regionalRateLimiters(
               span = period * 1000;
             let entry = table.get(key);
             if (!entry || at - entry.start >= span) {
-              if (table.size > 10_000)
-                for (const [k, w] of table)
-                  if (at - w.start >= span) table.delete(k);
+              // A renewed key goes to the end, so the map runs oldest first
+              // and dropping from its front never walks the rest.
+              table.delete(key);
+              for (const [k, w] of table) {
+                if (table.size < MAX_WINDOWS && at - w.start < span) break;
+                table.delete(k);
+              }
               entry = { start: at, count: 0 };
               table.set(key, entry);
             }

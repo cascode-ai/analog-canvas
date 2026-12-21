@@ -102,6 +102,27 @@ it("keeps Production's simple limit per client address in one window", async () 
   expect((await limiter!.limit({ key: "203.0.113.9" })).success).toBe(true);
 });
 
+it("remembers at most 10,000 addresses, dropping the oldest window first", async () => {
+  let now = 0;
+  const { BOUNDED: limiter } = regionalRateLimiters(
+    JSON.stringify({ BOUNDED: { limit: 1, period: 60 } }),
+    () => now,
+  );
+  const ask = async (key: string) => (await limiter!.limit({ key })).success;
+  expect(await ask("first")).toBe(true);
+  for (let n = 1; n < 10_000; n++) await ask(`client-${n}`);
+  // Full, not over: every address is still held to its window.
+  expect(await ask("first")).toBe(false);
+  expect(await ask("one more")).toBe(true);
+  expect(await ask("client-9999")).toBe(false);
+  expect(await ask("first")).toBe(true);
+  // A renewed window is a new one, not the oldest.
+  now = 60_000;
+  expect(await ask("client-9999")).toBe(true);
+  for (let n = 1; n < 10_000; n++) await ask(`later-${n}`);
+  expect(await ask("client-9999")).toBe(false);
+});
+
 it("limits API floods by the proxy's address and ignores a client's own header", async () => {
   const env = target({
     REGIONAL_RATE_LIMITS: JSON.stringify({
