@@ -4,11 +4,14 @@ import { dirname, resolve } from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 // Assemble the locked upstream implementation; never fetch a different package.
+// Its own dependency, not the copy inside Wrangler: the host runs these modules
+// on the workerd qualified with them, whichever Wrangler deploys.
 const require = createRequire(
-  new URL("../../../apps/editor/package.json", import.meta.url),
+  new URL("../../../package.json", import.meta.url),
 );
-const wrangler = createRequire(require.resolve("wrangler/package.json"));
-const source = dirname(wrangler.resolve("miniflare/package.json"));
+const source = dirname(
+  require.resolve("miniflare-artifact-storage/package.json"),
+);
 const pkg = JSON.parse(await readFile(resolve(source, "package.json"), "utf8"));
 if (pkg.version !== "5.20260911.0-alpha")
   throw new Error("Artifact runtime version differs from the qualified pin");
