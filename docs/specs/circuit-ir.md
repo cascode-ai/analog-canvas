@@ -17,7 +17,8 @@ SourceBundle → lossless syntax + typed projections → elaboration
 - Port and instance terminal positions are contiguous and zero-based in source
   order; every terminal and port references a net of the same cell; every
   top-cell name resolves.
-- A model card inside a cell names that `cell`, the only one that reads it.
+- A model card or function inside a cell names that `cell`, the only one that
+  reads it.
 - Source spans stay available for diagnostics; global, cell, model and
   instance parameter expressions keep raw text.
 - Unknown statements stay opaque source references; recognized non-schematic

@@ -104,6 +104,8 @@ export interface DesignNetlistCell {
    * instances call, each as the output dialect writes it (`addCellModelCards`).
    */
   sourceModels?: { name: string; card: string }[];
+  /** The `.func` cards the source's subcircuit holds that this Cell calls. */
+  sourceFunctions?: string[];
   /** Mutual inductances between this Cell's own inductors, after its cards. */
   couplings?: DesignNetlistCoupling[];
 }

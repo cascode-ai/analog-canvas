@@ -1,5 +1,5 @@
-// The model cards a Project's imported files hold, printed again where the
-// netlist calls them.
+// The model cards and functions a Project's imported files hold, printed again
+// where the netlist calls them.
 import type {
   CircuitProject,
   ProjectModelSource,
@@ -11,10 +11,10 @@ import type { DesignNetlistCell, DesignNetlistIR } from "./ir.js";
 import type { NetlistFormat } from "./net-name-codec.js";
 import { inspectProjectModelSource } from "./project-model-source.js";
 
-/** Model statements by name, as the file writes them. */
+/** Statements of one kind by the name they define, as the file writes them. */
 type Cards = Map<string, string>;
 
-/** A file's model statements: its top level's, and each subcircuit's own. */
+/** A file's statements of one kind: its top level's, and each subcircuit's own. */
 interface FileCards {
   file: Cards;
   cells: Map<string, Cards>;
@@ -22,7 +22,8 @@ interface FileCards {
 
 /** Collects a file's cards into the scope each stands in. */
 class CardCollector {
-  readonly cards: FileCards = { file: new Map(), cells: new Map() };
+  readonly models: FileCards = { file: new Map(), cells: new Map() };
+  readonly functions: FileCards = { file: new Map(), cells: new Map() };
   readonly #open: string[] = [];
 
   enter(name: string | undefined): void {
@@ -33,30 +34,40 @@ class CardCollector {
     this.#open.pop();
   }
 
-  /** The first card of a name in a scope is the one kept. */
-  add(name: string, lines: readonly string[]): void {
+  /**
+   * Of two of a name in a scope, the first model and the last function are
+   * kept, the one ngspice reads.
+   */
+  add(kind: "models" | "functions", name: string, lines: readonly string[]) {
+    const cards = this[kind];
     const cell = this.#open.at(-1);
-    let scope = this.cards.file;
+    let scope = cards.file;
     if (cell !== undefined) {
-      scope = this.cards.cells.get(cell) ?? new Map<string, string>();
-      this.cards.cells.set(cell, scope);
+      scope = cards.cells.get(cell) ?? new Map<string, string>();
+      cards.cells.set(cell, scope);
     }
     const key = name.toLowerCase();
-    if (!scope.has(key)) scope.set(key, lines.join("\n"));
+    if (kind === "models" && scope.has(key)) return;
+    scope.delete(key);
+    scope.set(key, lines.join("\n"));
   }
 }
 
 /**
- * The `.model` cards of SPICE text by scope: `+` lines continue a card; a
+ * The `.model` and `.func` cards of SPICE text by scope: `+` lines continue a card; a
  * card in a `.lib` section, a `.control` block or a Spectre section is a
  * library corner's or a run's, not the circuit's.
  */
-function spiceCards(text: string): FileCards {
+function spiceCards(text: string): CardCollector {
   const collector = new CardCollector();
   let skipped = false;
-  let card: { name: string; lines: string[] } | null = null;
+  let card: {
+    kind: "models" | "functions";
+    name: string;
+    lines: string[];
+  } | null = null;
   const close = () => {
-    if (card) collector.add(card.name, card.lines);
+    if (card) collector.add(card.kind, card.name, card.lines);
     card = null;
   };
   for (const line of text.split(/\r?\n/u)) {
@@ -75,10 +86,16 @@ function spiceCards(text: string): FileCards {
       skipped = true;
     else if (head === ".endl" || head === ".endc") skipped = false;
     else if (head === ".model" && words[1] && !skipped)
-      card = { name: words[1], lines: [line] };
+      card = { kind: "models", name: words[1], lines: [line] };
+    else if (head === ".func" && words[1] && !skipped)
+      card = {
+        kind: "functions",
+        name: words[1].replace(/\(.*$/u, ""),
+        lines: [line],
+      };
   }
   close();
-  return collector.cards;
+  return collector;
 }
 
 /**
@@ -86,7 +103,7 @@ function spiceCards(text: string): FileCards {
  * goes on; statements in a library section or a SPICE section are not the
  * circuit's.
  */
-function spectreCards(text: string): FileCards {
+function spectreCards(text: string): CardCollector {
   const collector = new CardCollector();
   let skipped = false;
   let card: { name: string; lines: string[] } | null = null;
@@ -96,7 +113,7 @@ function spectreCards(text: string): FileCards {
       card?.lines.push(line);
       continued = /\\\s*$/u.test(line);
       if (!continued && card) {
-        collector.add(card.name, card.lines);
+        collector.add("models", card.name, card.lines);
         card = null;
       }
       continue;
@@ -115,12 +132,12 @@ function spectreCards(text: string): FileCards {
       card = { name: words[1], lines: [line] };
       continued = /\\\s*$/u.test(line);
       if (!continued) {
-        collector.add(card.name, card.lines);
+        collector.add("models", card.name, card.lines);
         card = null;
       }
     }
   }
-  return collector.cards;
+  return collector;
 }
 
 /**
@@ -151,7 +168,7 @@ function fileCards(
   file: SourceFile,
   format: NetlistFormat,
   span?: SourceSpan,
-): { cards: FileCards; print: (card: string) => string } {
+): { cards: CardCollector; print: (card: string) => string } {
   const original = file.originalContent?.text;
   // A Spectre file is kept as written beside its SPICE reading.
   if (format === "spectre" && original !== undefined)
@@ -209,7 +226,7 @@ export function addCellModelCards(
       fileCards(file, format, source.sourceRef);
     if (native) natives.set(file.id, read);
     const own = [
-      ...(read.cards.cells.get(source.cellName.toLowerCase()) ?? []),
+      ...(read.cards.models.cells.get(source.cellName.toLowerCase()) ?? []),
     ].flatMap(([name, card]) =>
       called.has(name) ? [{ name, card: read.print(card) }] : [],
     );
@@ -231,7 +248,7 @@ export function sourceModelCards(
   ir: DesignNetlistIR,
   sources: readonly ProjectModelSource[],
   format: NetlistFormat,
-): string[] {
+): { name: string; card: string }[] {
   const called = new Set(ir.cells.flatMap((cell) => [...modelsCalled(cell)]));
   for (const name of [
     ...ir.cells.flatMap((cell) =>
@@ -247,11 +264,131 @@ export function sourceModelCards(
     }),
   ])
     called.delete(name.toLowerCase());
-  const printed: string[] = [];
+  const printed: { name: string; card: string }[] = [];
   for (const file of project.source?.files ?? []) {
     const { cards, print } = fileCards(file, format);
-    for (const [name, card] of cards.file)
-      if (called.delete(name)) printed.push(print(card));
+    for (const [name, card] of cards.models.file)
+      if (called.delete(name)) printed.push({ name, card: print(card) });
   }
   return printed;
+}
+
+/** The functions a text calls, folded: each name ahead of a parenthesis. */
+const callsIn = (text: string): string[] =>
+  [...text.matchAll(/([a-z_][\w.]*)\s*\(/giu)].map((match) =>
+    match[1]!.toLowerCase(),
+  );
+
+/** What a Cell prints that can call a function. */
+const cellExpressions = (cell: DesignNetlistCell): string[] => [
+  ...(cell.formalParameters ?? []).flatMap((item) => item.defaultValue ?? []),
+  ...[...cell.instances, ...(cell.models ?? [])].flatMap((item) =>
+    item.parameters.map(({ rawValue }) => rawValue),
+  ),
+  ...(cell.sourceModels ?? []).map(({ card }) => card),
+  ...(cell.couplings ?? []).map(({ k }) => k),
+];
+
+/**
+ * The `.func` definitions of the imported files: their top level's, and each
+ * Cell's own by Document. One a Project model source defines is that source's.
+ */
+function declaredFunctions(
+  project: Pick<CircuitProject, "source" | "documents">,
+  sources: readonly ProjectModelSource[],
+): { file: Cards; own: Map<string, Cards> } {
+  const texts = new Map(
+    (project.source?.files ?? []).flatMap((file) =>
+      /\.func\b/iu.test(file.content?.text ?? "")
+        ? [[file.id, file.content!.text] as const]
+        : [],
+    ),
+  );
+  const file: Cards = new Map(
+    [...texts.values()].flatMap((text) => [...spiceCards(text).functions.file]),
+  );
+  // Only a netlist that holds functions reads the sources' for theirs.
+  for (const { text } of file.size ? sources.flatMap((s) => s.files) : [])
+    for (const name of spiceCards(text).functions.file.keys())
+      file.delete(name);
+  const own = new Map<string, Cards>();
+  for (const { id, sourceBinding: source } of project.documents) {
+    const { start, end } = source?.sourceRef ?? {};
+    const cards = spiceCards(
+      (texts.get(source?.sourceRef.fileId ?? "") ?? "").slice(
+        start?.offset,
+        end?.offset,
+      ),
+    ).functions.cells.get(source?.cellName.toLowerCase() ?? "");
+    if (cards) own.set(id, cards);
+  }
+  return { file, own };
+}
+
+/**
+ * Gives each Cell the `.func` definitions its imported subcircuit holds for
+ * the calls it prints, and answers the files' top-level ones the netlist
+ * calls, each with those it calls in turn. A Cell calls its own ahead of a
+ * file's of the name.
+ */
+export function addSourceFunctions(
+  project: Pick<CircuitProject, "source" | "documents">,
+  ir: DesignNetlistIR,
+  sources: readonly ProjectModelSource[],
+  modelCards: readonly { card: string }[],
+): string[] {
+  const { file, own } = declaredFunctions(project, sources);
+  /** Marks what a text calls, looking through the scopes nearest first. */
+  const mark = (
+    text: string,
+    scopes: { cards: Cards; called: Set<string> }[],
+  ) => {
+    for (const name of callsIn(text)) {
+      const at = scopes.findIndex(({ cards }) => cards.has(name));
+      const scope = scopes[at];
+      if (!scope || scope.called.has(name)) continue;
+      scope.called.add(name);
+      mark(scope.cards.get(name)!, scopes.slice(at));
+    }
+  };
+  const taken = ({ cards, called }: { cards: Cards; called: Set<string> }) =>
+    [...cards].flatMap(([name, card]) => (called.has(name) ? [card] : []));
+  const files = { cards: file, called: new Set<string>() };
+  for (const cell of ir.cells) {
+    const cells = {
+      cards: own.get(cell.id) ?? new Map<string, string>(),
+      called: new Set<string>(),
+    };
+    for (const text of cellExpressions(cell)) mark(text, [cells, files]);
+    if (cells.called.size) cell.sourceFunctions = taken(cells);
+  }
+  for (const { card } of modelCards) mark(card, [files]);
+  return taken(files);
+}
+
+/**
+ * The first imported function a model card of the netlist calls. A SPICE
+ * card is kept as written in Spectre, which has no `.func`; a Cell's own
+ * expressions are refused where they are translated.
+ */
+export function functionInModelCard(
+  project: Pick<CircuitProject, "source" | "documents">,
+  ir: DesignNetlistIR,
+  sources: readonly ProjectModelSource[],
+  modelCards: readonly { name: string; card: string }[],
+): { cellId: string; model: string; name: string } | undefined {
+  const { file, own } = declaredFunctions(project, sources);
+  const scopes = [
+    ...ir.cells.map((cell) => ({
+      id: cell.id,
+      cards: cell.sourceModels ?? [],
+    })),
+    { id: ir.topCellId, cards: modelCards },
+  ];
+  for (const { id, cards } of scopes)
+    for (const { name: model, card } of cards)
+      for (const name of callsIn(card))
+        if (file.has(name) || (cards !== modelCards && own.get(id)?.has(name)))
+          return { cellId: id, model, name };
+  return undefined;
 }

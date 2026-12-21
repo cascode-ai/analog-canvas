@@ -130,6 +130,14 @@ export const ModelDeclarationIRSchema = z.strictObject({
   /** The cell whose body holds the card, which only that cell reads. */
   cell: z.string().min(1).optional(),
 });
+/** A `.func` definition: its body is written in place of each call. */
+export const FunctionDeclarationIRSchema = z.strictObject({
+  name: z.string().min(1),
+  arguments: z.array(z.string().min(1)),
+  rawExpression: z.string().min(1),
+  /** The cell whose body holds it, which only that cell calls. */
+  cell: z.string().min(1).optional(),
+});
 export const OpaqueStatementSchema = z.strictObject({
   kind: z.literal("opaque"),
   rawText: z.string(),
@@ -152,6 +160,7 @@ export const CircuitIRSchema = z
     cells: z.array(CircuitCellIRSchema),
     parameters: z.array(CircuitParameterDeclarationIRSchema),
     models: z.array(ModelDeclarationIRSchema),
+    functions: z.array(FunctionDeclarationIRSchema).optional(),
     preservedStatements: z.array(PreservedStatementIRSchema),
     unresolvedStatements: z.array(OpaqueStatementSchema),
   })
@@ -186,6 +195,7 @@ export type CircuitParameterDeclarationIR = z.infer<
   typeof CircuitParameterDeclarationIRSchema
 >;
 export type ModelDeclarationIR = z.infer<typeof ModelDeclarationIRSchema>;
+export type FunctionDeclarationIR = z.infer<typeof FunctionDeclarationIRSchema>;
 export type OpaqueStatement = z.infer<typeof OpaqueStatementSchema>;
 export type PreservedStatementIR = z.infer<typeof PreservedStatementIRSchema>;
 export type CircuitIR = z.infer<typeof CircuitIRSchema>;

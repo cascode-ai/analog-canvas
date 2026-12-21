@@ -125,7 +125,7 @@ revision; it never silently changes `ngspice-46-core`.
   is not made.
 - File-level `.param` assignments are the flat top Cell's parameters. In a
   file of subcircuits alone, each Cell takes those it reads, and those they
-  read, as its own defaults. One that would change meaning there, or that a
+  read, as its own defaults, through the functions it calls too. One that would change meaning there, or that a
   called model's card reads, is named by `SPICE_IMPORT_FILE_PARAMETER_LOST`.
 - Identifiers match case-insensitively, keeping display spelling and order.
   Ports and terminals are contiguous and zero-based.

@@ -401,7 +401,12 @@ TD={td}`, Spectre `T1 (p1 n1 p2 n2) tline z0=z0 td=td`; defaults `z0` =
   file's card of its name. So the netlist never calls a model it read but no
   longer defines. A stand-in a Cell carries, or a card a Project model source
   declares, prints there instead. Cards in a `.lib` section or a `.control` block are neither the
-  file's nor a Cell's. The stand-in card itself, as the
+  file's nor a Cell's. The files' `.func` definitions follow the same scopes:
+  SPICE prints those the netlist calls, and those they call, as written, inside
+  the Cell or after the Cells (`* Functions of the imported files`); of two of
+  a name in a scope, the last. Spectre has no reviewed form for them: a value
+  that calls one blocks, and so does a model card
+  (`UNTRANSLATABLE_MODEL_FUNCTION`). The stand-in card itself, as the
   export writes it in SPICE or Spectre (type and parameters, in any case or
   order), suppresses nothing: a netlist the editor wrote, imported again, holds
   it (#1789). Spectre export carries native stand-ins with the same parameters:
