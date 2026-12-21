@@ -6,6 +6,7 @@ import { publicationResult } from "./gallery-publication-command";
 import { sha256Hex } from "@icm/derived";
 import { type SqlStorage, isRecord } from "./gallery-store";
 import { decodedFigure } from "./gallery-store-comparisons";
+import { locallyOwnedResources } from "./resource-ownership";
 
 export function installReferences(sql: SqlStorage): void {
   sql.exec(`
@@ -99,4 +100,42 @@ export function readReference(sql: SqlStorage, body: unknown): Response {
     data: row.image_base64,
     revision: row.revision,
   });
+}
+
+const ORPHANS_REMOVED = "2026-12-22-orphan-references";
+
+/**
+ * Once: the pictures of circuits deleted before a picture went with its
+ * circuit (#3151). No route reaches them, and an account's deletion promised
+ * them gone. A scheduled pass removes up to `limit` of this region's; the
+ * other region removes its own. A circuit in the recycle bin, withdrawn or
+ * rejected still exists, and keeps its picture.
+ */
+export function removeOrphanReferences(sql: SqlStorage, limit = 64): Response {
+  const finished = () =>
+    sql.exec("SELECT 1 FROM data_migrations WHERE id = ?", ORPHANS_REMOVED);
+  if (finished().toArray().length)
+    return Response.json({ removed: 0, remaining: false });
+  const orphans = sql
+    .exec<{ entry_id: string }>(
+      `SELECT r.entry_id FROM entry_references r
+         INDEXED BY idx_entry_references_revision
+       WHERE NOT EXISTS (
+           SELECT 1 FROM gallery_entries e INDEXED BY idx_gallery_entries_card
+           WHERE e.id = r.entry_id)
+         AND ${locallyOwnedResources(sql, "r.entry_id")}
+       ORDER BY r.entry_id LIMIT ?`,
+      limit,
+    )
+    .toArray();
+  for (const { entry_id } of orphans)
+    sql.exec("DELETE FROM entry_references WHERE entry_id = ?", entry_id);
+  const remaining = orphans.length === limit;
+  if (!remaining)
+    sql.exec(
+      "INSERT INTO data_migrations(id, applied_at) VALUES (?, ?)",
+      ORPHANS_REMOVED,
+      new Date().toISOString(),
+    );
+  return Response.json({ removed: orphans.length, remaining });
 }

@@ -188,6 +188,7 @@ import {
 import {
   deleteReference,
   installReferences,
+  removeOrphanReferences,
   readReference,
   setReference,
 } from "./gallery-store-references";
@@ -1208,6 +1209,15 @@ export class GalleryDO {
       case "publish-legacy-simulation":
         return this.maintenancePage(body, "migrations", () =>
           publishLegacySimulation(this.sql, body.limit),
+        );
+      case "orphan-references":
+        return this.maintenancePage(body, "migrations", () =>
+          removeOrphanReferences(
+            this.sql,
+            Number.isSafeInteger(body.limit) && Number(body.limit) > 0
+              ? Number(body.limit)
+              : undefined,
+          ),
         );
       case "testbench-privacy":
         return this.maintenancePage(body, "migrations", () =>
