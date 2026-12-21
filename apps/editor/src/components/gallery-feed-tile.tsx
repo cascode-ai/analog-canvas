@@ -33,6 +33,7 @@ import type { Reading } from "./gallery-reading-card";
 import { OpenCard, preloadReadingCard } from "./gallery-open-card";
 import { PHONE_QUERY } from "../phone-viewing";
 import { galleryPreviewUrl, type GalleryFeedEntry } from "../gallery-client";
+import type { GalleryLike } from "./gallery-feed-wall";
 import type { BundledGalleryTile } from "./gallery-bundled-fallback";
 import type { GalleryPresentationChange } from "../../../../worker/gallery-presentation";
 import type { PendingGalleryFlags } from "./use-gallery-presentation-flags";
@@ -235,7 +236,11 @@ interface GalleryWallTileProps {
     nextAuthor: string | null,
     nextOwnerUserId?: string | null,
   ) => void;
-  toggleLike: (entryId: string, take?: boolean) => Promise<void>;
+  /** Answers the circuit's likes, or nothing when they did not change. */
+  toggleLike: (
+    entryId: string,
+    take?: boolean,
+  ) => Promise<GalleryLike | undefined>;
   toggleTag: (tag: string) => void;
   /** Adds a card tag's concept to the wall's concept filters (#2751). */
   chooseConcept: (concept: GalleryCardConcept) => void;
@@ -327,6 +332,23 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
         ? [...items.slice(0, -2), target]
         : [...(items.length ? items : [entry]), target],
     );
+  }
+  // The wall keeps its own cards; one reached through the tree is kept here.
+  async function likeSelected(id: string, take?: boolean) {
+    const likes = await toggleLike(id, take);
+    if (likes)
+      setTrail((items) =>
+        items.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                likes: likes.likes,
+                likedByViewer: likes.likedByViewer,
+              }
+            : item,
+        ),
+      );
+    return likes;
   }
   const feedback = useFeedbackCounts(entry);
   const said = feedback.issues + feedback.comments;
@@ -1054,6 +1076,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
                 key={selected.id}
                 {...props}
                 entry={selected}
+                toggleLike={likeSelected}
                 reading={reading}
                 feedbackAtOpen={open === "feedback" && !trail.length}
               />
