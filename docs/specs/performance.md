@@ -36,7 +36,8 @@ Changing the pinned version requires review and normal plus four independent
 
 Raising a budget needs a recorded reason and a representative fixture
 review; a faster machine is no reason to lower one. The same policy covers
-`scripts/editor-bundle-budget.mjs`.
+`scripts/editor-bundle-budget.mjs`, whose first-paint ceilings are twice the
+measured payload.
 
 ## Editing contract
 
