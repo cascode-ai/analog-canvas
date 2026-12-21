@@ -1,4 +1,5 @@
 import { addressNetwork } from "./agent-session-limits";
+import { sameOrigin } from "./same-origin";
 import { SiteOwners } from "./site-owner";
 import type { AgentRegionalEnv } from "./agent-regional-routing";
 import {
@@ -396,20 +397,6 @@ function stateCookie(value: string, secure: boolean, maxAge: number): string {
     `${AUTH_STATE_COOKIE}=${value}; Path=/api/auth; HttpOnly; ` +
     `SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`
   );
-}
-
-// Same policy as the gallery's POST gate (duplicated to keep this module
-// free of the gallery's rendering imports): the browser's own metadata
-// must not contradict a same-origin request.
-function sameOrigin(request: Request): boolean {
-  const expected = new URL(request.url).origin;
-  const origin = request.headers.get("Origin");
-  const fetchSite = request.headers.get("Sec-Fetch-Site");
-  if (origin && origin !== expected) return false;
-  if (fetchSite && !["same-origin", "same-site", "none"].includes(fetchSite)) {
-    return false;
-  }
-  return true;
 }
 
 /** The credential in `Authorization: Bearer <credential>`, if any. */

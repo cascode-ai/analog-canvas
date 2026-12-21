@@ -1697,9 +1697,9 @@ Admin routes require a super-admin session (`GALLERY_ADMIN_TOKEN` is retired).
   reads only what changed. It re-exports changed entries' netlists by `id=`
   and still re-reads everything now and then, since an export rule can
   change while Projects stay put.
-- `POST …/schema-current`: `{apply: false}` validates; `{apply: true}` converges
+- `POST …/schema-current` (same-origin): `{apply: false}` validates; `{apply: true}` converges
   every Project to `CURRENT_PROJECT_FILE_VERSION` only if all are valid.
-- `POST …/netlist-badges` (`{limit?: 1..200}` → `{scanned, changed, unreadable,
+- `POST …/netlist-badges` (same-origin; `{limit?: 1..200}` → `{scanned, changed, unreadable,
 ruleVersion, remaining}`) re-answers marks behind `NETLIST_MARK_RULE_VERSION`
   (bump it whenever stored answers can go stale); unreadable Projects keep their
   mark and are stamped; it also runs from `triggers.crons`.
