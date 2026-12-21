@@ -330,6 +330,57 @@ describe("durable topology tasks", () => {
     expect(snapshot.name.includes("�")).toBe(false);
   });
 
+  it("stores the source once, and resumes a check saved with it inline", async () => {
+    const h = harness();
+    const { sql } = h.state.storage;
+    const exec = sql.exec.bind(sql);
+    let written = 0;
+    sql.exec = <T>(query: string, ...values: unknown[]) => {
+      if (/^\s*INSERT/u.test(query))
+        for (const value of values) written += String(value).length;
+      return exec<T>(query, ...values);
+    };
+    const name = "x".repeat(300_000);
+    expect((await start(h.create(), name)).status).toBe(200);
+    expect(written).toBeGreaterThan(name.length);
+    written = 0;
+    await h.create().alarm();
+    expect(written).toBeLessThan(name.length / 10);
+
+    // The former layout: one JSON text, the source inside every checkpoint.
+    const { report, projectText, ...job } = (await read(h.create())).job;
+    expect(report.scanned).toBe(3);
+    exec("DROP TABLE topology_source");
+    exec("DELETE FROM topology_job");
+    const former = JSON.stringify({
+      ...job,
+      createdAt: 1_000_000,
+      projectText,
+      ids: Array.from({ length: 7 }, (_, n) => `public-${n}`),
+      failures: 0,
+      report,
+    });
+    for (let part = 0; part < former.length; part += 128_000)
+      exec(
+        "INSERT INTO topology_job(part, text) VALUES (?, ?)",
+        part,
+        former.slice(part, part + 128_000),
+      );
+    await h.create().alarm();
+    await h.create().alarm();
+    const resumed = (await read(h.create())).job;
+    expect(resumed).toMatchObject({
+      id: "job-12345678",
+      running: false,
+      report: { scanned: 7, complete: true, exactMatches: 7 },
+    });
+    expect(resumed.projectText).toBe(projectText);
+
+    // It goes with its check.
+    h.advance(8 * 24 * 60 * 60_000);
+    expect((await read(h.create())).job).toBeNull();
+    expect(exec("SELECT part FROM topology_source").toArray()).toEqual([]);
+  });
   it("retries transient failures from the last checkpoint and cancels durably", async () => {
     const h = harness(),
       object = h.create();
