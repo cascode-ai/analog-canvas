@@ -793,4 +793,69 @@ describe("an imported netlist exported again", () => {
     );
     expect(text).toContain(".subckt inv i o\nR1 i o 5k\n.ends inv");
   });
+
+  it("gives each Cell the file-level parameters it reads, where no top Cell holds them", async () => {
+    const file = [
+      ".param wn='4*lmin' lmin=0.15u unused=1",
+      ".subckt inv a y vss",
+      "M1 y a vss vss nch W=wn L=lmin",
+      ".ends inv",
+      ".subckt buf a y vss rl={2*rl0}",
+      "X1 a y vss inv",
+      "R1 y vss {rl}",
+      ".ends buf",
+      ".param rl0=1k",
+      ".model nch nmos level=1",
+    ].join("\n");
+    const { text } = await reexported(file);
+    // In reading order, each name before what reads it.
+    expect(text).toContain(
+      ".subckt inv a y vss params: lmin=0.15u wn='4*lmin'\n",
+    );
+    expect(text).toContain(".subckt buf a y vss params: rl0=1k rl={2*rl0}\n");
+    expect(text).not.toContain("unused");
+    expect((await reexported(file, "spectre")).text).toContain(
+      "subckt inv (a y vss)\nparameters lmin=0.15u wn=4*lmin\n",
+    );
+    expect((await reexported(text!)).text).toContain(
+      ".subckt inv a y vss params: lmin=0.15u wn='4*lmin'\n",
+    );
+  });
+
+  it("says which file-level parameter a Cell or a model card cannot take", async () => {
+    const imported = await importSpiceSources(
+      [
+        {
+          path: "deck.sp",
+          bytes: new TextEncoder().encode(
+            [
+              "* deck",
+              ".param lmin=0.15u wn={4*lmin} vt0=0.5",
+              // Its own lmin would change what wn is.
+              ".subckt inv a y vss lmin=0.3u",
+              "M1 y a vss vss nch W={wn} L={lmin}",
+              ".ends inv",
+              ".model nch nmos level=1 vto={vt0}",
+              "",
+            ].join("\n"),
+          ),
+        },
+      ],
+      "deck.sp",
+    );
+    expect(imported.successful).toBe(true);
+    expect(imported.project!.documents[0]!.netlist!.formalParameters).toEqual([
+      { name: "lmin", defaultValue: "0.3u" },
+    ]);
+    expect(
+      imported.diagnostics.flatMap((item) =>
+        item.code === "SPICE_IMPORT_FILE_PARAMETER_LOST"
+          ? [`${item.severity} ${item.message}`]
+          : [],
+      ),
+    ).toEqual([
+      expect.stringMatching(/^warning .*\bwn\b.*\binv\b.*\blmin\b/u),
+      expect.stringMatching(/^warning .*\bvt0\b.*\bnch\b/u),
+    ]);
+  });
 });

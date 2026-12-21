@@ -49,6 +49,7 @@ import {
 } from "./source.js";
 import { modelGroupNames } from "./conversion.js";
 import { parseSpiceNumber } from "./expression.js";
+import { withFileParameters } from "./file-parameters.js";
 import { importLimitDiagnostics } from "./import-limits.js";
 import { parseNgspiceSourceParameters } from "./source-parameters.js";
 import {
@@ -1979,24 +1980,26 @@ function importCircuitIR(
   );
   const library = libraryCells(ir, options, isBody, spectreFileIds);
   const inLibrary = (name: string) => library.has(name.toLowerCase());
-  const cells = ir.cells
-    .filter((cell) => !isBody(cell.name) && !inLibrary(cell.name))
-    .map((cell) => ({
-      ...cell,
-      // A call of a library body calls it as the external subcircuit it is.
-      instances: cell.instances.map((instance) =>
-        instance.target.kind === "subcircuit" &&
-        inLibrary(instance.target.cellName)
-          ? {
-              ...instance,
-              target: {
-                kind: "external-subcircuit" as const,
-                masterName: instance.target.cellName,
-              },
-            }
-          : instance,
-      ),
-    }));
+  const cells = withFileParameters(
+    ir,
+    ir.cells.filter((cell) => !isBody(cell.name) && !inLibrary(cell.name)),
+    diagnostics,
+  ).map((cell) => ({
+    ...cell,
+    // A call of a library body calls it as the external subcircuit it is.
+    instances: cell.instances.map((instance) =>
+      instance.target.kind === "subcircuit" &&
+      inLibrary(instance.target.cellName)
+        ? {
+            ...instance,
+            target: {
+              kind: "external-subcircuit" as const,
+              masterName: instance.target.cellName,
+            },
+          }
+        : instance,
+    ),
+  }));
   const kept = library.size
     ? librarySource(bundle, library, spectreFileIds)
     : null;
