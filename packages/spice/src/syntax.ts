@@ -583,6 +583,52 @@ function positionalTail(
   );
 }
 
+/** The names ngspice reads an R, C or L card's value by. */
+const PASSIVE_VALUE_NAMES: Readonly<Record<string, readonly string[]>> = {
+  R: ["r", "resistance"],
+  C: ["c", "cap", "capacitance"],
+  L: ["l", "inductance"],
+};
+
+/** An R, C or L value given by name (`R1 a b R=1k`), as the card's value. */
+function namedPassiveValue(
+  prefix: string,
+  parameters: RawSpiceParameter[],
+): RawSpiceParameter[] {
+  const names = PASSIVE_VALUE_NAMES[prefix] ?? [];
+  const given = parameters.filter((parameter) =>
+    names.includes(parameter.name.toLowerCase()),
+  );
+  return given.length === 1
+    ? parameters.map((parameter) =>
+        parameter === given[0] ? { ...parameter, name: "value" } : parameter,
+      )
+    : parameters;
+}
+
+/**
+ * The word that makes an E, G, F or H card another form than the linear
+ * source: `POLY(n)`, which ngspice reads there whatever follows, or a word
+ * such as `LAPLACE` or `VCVS` ahead of more than the linear card holds. A
+ * node of that name in a linear card is the node.
+ */
+function nonlinearSourceForm(
+  prefix: string,
+  positional: readonly string[],
+): string | undefined {
+  const word = positional[2];
+  if (word === undefined) return undefined;
+  if (/^poly(?:\(|$)/iu.test(word)) return word;
+  const linear = prefix === "E" || prefix === "G" ? 5 : 4;
+  return /^(?:value|vol|cur|table|laplace|freq|chebyshev|vcvs|vccs|cccs|ccvs|vcr|vccap|delay|pwl|npwl|ppwl)$/iu.test(
+    word,
+  ) &&
+    (positional.length !== linear ||
+      positional.slice(3).some((token) => /[{(]/u.test(token)))
+    ? word
+    : undefined;
+}
+
 function parseInstance(
   fields: string[],
   line: LogicalLine,
@@ -609,6 +655,13 @@ function parseInstance(
     E: { family: "vcvs", nodes: 4, value: "gain" },
     G: { family: "vccs", nodes: 4, value: "gain" },
   };
+  const form = "EGFH".includes(prefix)
+    ? nonlinearSourceForm(prefix, positional)
+    : undefined;
+  if (form)
+    return malformed(
+      `${name} is not a linear controlled source: its ${form} form is not imported`,
+    );
   const shape = simple[prefix];
   if (shape) {
     if (
@@ -624,8 +677,9 @@ function parseInstance(
       shape.family === "voltage-source" || shape.family === "current-source";
     const hasExplicitDc =
       isIndependentSource && rawValueTokens[0]?.toLowerCase() === "dc";
-    const isBareDcValue = isIndependentSource && rawValueTokens.length === 1;
-    const valueName = hasExplicitDc || isBareDcValue ? "dc" : shape.value;
+    // An independent source's whole tail is its dc text: the importer splits
+    // it into fields where it can, and keeps the rest as written.
+    const valueName = isIndependentSource ? "dc" : shape.value;
     const rawValue = (
       hasExplicitDc ? rawValueTokens.slice(1) : rawValueTokens
     ).join(" ");
@@ -636,7 +690,7 @@ function parseInstance(
         family: shape.family,
         nodes: positional.slice(0, shape.nodes),
         parameters: [
-          ...parameters,
+          ...(rawValue ? parameters : namedPassiveValue(prefix, parameters)),
           ...valueParameter(valueName, rawValue, line.sourceRef),
         ],
       },
@@ -920,7 +974,7 @@ function parseLogicalLine(line: LogicalLine): {
   const keyword = fields[0]?.toLowerCase() ?? "";
   const rawText = line.rawText;
   const sourceRef = line.sourceRef;
-  if (keyword === ".include") {
+  if (keyword === ".include" || keyword === ".inc") {
     const requestedPath = fields[1]?.replace(/^(?:"|')|(?:"|')$/gu, "");
     if (!requestedPath)
       return opaque(line, "include path is missing", "directive", "error");

@@ -37,7 +37,7 @@ adapter.
   statement where it is. Each import reports it as `SPICE_IMPORT_COVERAGE`:
   each fate's count and where statements went unresolved or were refused (a
   warning when any did).
-- `.include`, `.incpslt` and `.lib file section` share one sandboxed resolver:
+- `.include` (or `.inc`), `.incpslt` and `.lib file section` share one sandboxed resolver:
   relative to the including file; root-escaping paths denied; missing targets
   and cycles are errors; repeats suppressed; unreachable files excluded; no
   network or simulator search paths. `.lib` elaborates only the named section
@@ -106,8 +106,12 @@ revision; it never silently changes `ngspice-46-core`.
   `pwl`) with its arguments, so its value label shows the DC value, not the
   card. A plain DC value stays `dc` alone, with no waveform. A tail that fits
   no field (EXP, a PULSE with defaulted arguments, a parameter reference)
-  stays whole as written. The SCS import reaches the same fields through its
+  stays whole as written. A card with no DC value gains none. The SCS import reaches the same fields through its
   SPICE conversion; the export prints them as the same card.
+- An R, C or L card may give its value by name (`R=1k`, `resistance=1k`).
+- An E, G, F or H card imports in its linear form only. `POLY`, `LAPLACE`,
+  `TABLE`, an HSPICE `VCVS` word and the like are refused by name, never read
+  as nodes.
 - A bounded evaluator handles conditions. A reachable condition it cannot
   evaluate excludes all its branches with a warning and marks them
   unresolved: the devices they add are unknown, not absent, so a structural

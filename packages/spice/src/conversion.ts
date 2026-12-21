@@ -407,7 +407,7 @@ export function spectreSourceIncludes(
         { path: spectreInclude(fields(s.text, s), s).path, line: s.line },
       ];
     }
-    if (!/^\.(?:include|incpslt|lib)\s/iu.test(s.text)) return [];
+    if (!/^\.(?:include|inc|incpslt|lib)\s/iu.test(s.text)) return [];
     const directive = parseSpiceSource({
       text: s.text,
       path: "",

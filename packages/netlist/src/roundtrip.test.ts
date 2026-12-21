@@ -716,4 +716,81 @@ describe("an imported netlist exported again", () => {
     expect(text).toContain("V2 (a c) vsource type=sine dc=900m ampl=1");
     expect(text).toContain("V3 (c vss) vsource type=sine dc=0.5 ampl=1");
   });
+
+  it("reads an R, C or L value given by name as the part's value", async () => {
+    const { text } = await reexported(
+      cellOf(
+        "R1 a b R=1k tc1=1m\nC1 a b c = 1p\nL1 a b L=1n\nR2 a b resistance={rv}\nR3 a c rmod L=1u W=2u",
+      ),
+    );
+    expect(text).toContain("R1 a b 1k tc1=1m\n");
+    expect(text).toContain("C1 a b 1p\n");
+    expect(text).toContain("L1 a b 1n\n");
+    expect(text).toContain("R2 a b {rv}\n");
+    // A length and width beside a model stay what they are.
+    expect(text).toContain("R3 a c rmod l=1u w=2u\n");
+  });
+
+  it.each([
+    ["0 EXP(0 1 1n 1n 5n 1n)", "DC 0 EXP(0 1 1n 1n 5n 1n)"],
+    ["0 PULSE(0 1.8 0 1n 1n)", "DC 0 PULSE(0 1.8 0 1n 1n)"],
+    ["vcm AC 1", "DC vcm AC 1"],
+    // A card with no DC value gains none: ngspice's is then the waveform's
+    // value at time zero.
+    ["PULSE(1 1.8 0 1n 1n)", "PULSE(1 1.8 0 1n 1n)"],
+    ["PULSE(0 vdd 0 1n 1n 5n 10n) AC 1", "PULSE(0 vdd 0 1n 1n 5n 10n) AC 1"],
+    ["EXP(0 1 1n 1n 5n 1n)", "EXP(0 1 1n 1n 5n 1n)"],
+  ])("exports the source tail %s", async (tail, written) => {
+    const { text } = await reexported(cellOf(`V1 a b ${tail}\nR1 a b 1k`));
+    expect(text).toContain(`V1 a b ${written}\n`);
+  });
+
+  it.each([
+    "E1 a b POLY(1) c vss 0 10",
+    "E1 a b POLY (1) c vss 0 10",
+    "E1 a b LAPLACE {V(c)} {1/(1+s)}",
+    "E1 a b VCVS c vss 10",
+    "G1 a b VCCS c vss 1m",
+    "V1 a b 0\nF1 a b POLY(1) V1 0 2",
+    "V1 a b 0\nH1 a b CCVS V1 50",
+  ])(
+    "refuses a controlled source that is not the linear form: %s",
+    async (cards) => {
+      const imported = await importSpiceSources(
+        [
+          {
+            path: "deck.sp",
+            bytes: new TextEncoder().encode(`* deck\n${cellOf(cards)}\n`),
+          },
+        ],
+        "deck.sp",
+      );
+      expect(imported.project).toBeNull();
+      expect(imported.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: "error",
+          message: expect.stringMatching(/not a linear controlled source/u),
+        }),
+      );
+    },
+  );
+
+  it("keeps a linear source whose control node starts with a form's name", async () => {
+    const { text } = await reexported(
+      cellOf(
+        "R1 poly_sense vss 1k\nR2 value vss 1k\nE1 a b poly_sense vss 10\nG1 a c value vss 1m",
+      ),
+    );
+    expect(text).toContain("E1 a b poly_sense vss 10\n");
+    expect(text).toContain("G1 a c value vss 1m\n");
+  });
+
+  it("reads .inc as .include", async () => {
+    const { text } = await reexported(
+      ".inc 'inv.sp'\nX1 a b inv\nR1 a b 1k",
+      "spice",
+      { "inv.sp": ".subckt inv i o\nR1 i o 5k\n.ends\n" },
+    );
+    expect(text).toContain(".subckt inv i o\nR1 i o 5k\n.ends inv");
+  });
 });

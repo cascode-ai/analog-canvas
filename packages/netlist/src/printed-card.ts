@@ -82,6 +82,13 @@ function sourceFieldsFromText(
 }
 
 /**
+ * A source's dc text that opens with its AC clause or its waveform, as an
+ * import keeps a card with no DC value: `DC` ahead of it would state one, 0.
+ */
+const SOURCE_TEXT_WITHOUT_DC =
+  /^\s*(?:AC|PULSE|SINE?|EXP|PWL|SFFM|AM|TRNOISE|TRRANDOM|EXTERNAL)\s*[\s(]\S/iu;
+
+/**
  * The name a Spectre card prints each field of an independent source under,
  * by the waveform it is set to: the waveform's own fields and its dc, where
  * a sine's offset takes that name unless the DC value is another
@@ -375,7 +382,10 @@ export function printInstanceCard(
       source.dc === undefined
         ? []
         : format === "spice"
-          ? [plain("DC"), value("dc", source.dc)]
+          ? [
+              ...(SOURCE_TEXT_WITHOUT_DC.test(source.dc) ? [] : [plain("DC")]),
+              value("dc", source.dc),
+            ]
           : [assignment(SPECTRE_SOURCE_NAMES.dc.dc, "dc", source.dc)];
     const ac = source.ac
       ? format === "spice"
