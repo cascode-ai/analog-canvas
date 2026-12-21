@@ -78,6 +78,9 @@ export function reapplySolFromAstra(state: DurableObjectStateLike): void {
 }
 
 export function syncAiSeatBylines(state: DurableObjectStateLike): void {
+  // Every start runs this, almost always finding nothing to change: seat
+  // circuits come off the card index, and versions from a scan (`+entry_id`),
+  // since a lookup by either table's key compares whole rows.
   const sql = state.storage.sql;
   state.storage.transactionSync(() => {
     for (const { userId, displayName, formerName } of AI_SEATS) {
@@ -90,8 +93,8 @@ export function syncAiSeatBylines(state: DurableObjectStateLike): void {
       sql.exec(
         `UPDATE gallery_entry_versions SET author = ?
          WHERE author <> ? AND author NOT IN (${others.map(() => "?").join(", ")})
-           AND entry_id IN (
-           SELECT id FROM gallery_entries
+           AND +entry_id IN (
+           SELECT id FROM gallery_entries INDEXED BY idx_gallery_entries_card
            WHERE owner_user_id = ? AND author IN (?, ?) AND ${locallyOwnedResources(sql)}
          )`,
         displayName,
@@ -103,8 +106,12 @@ export function syncAiSeatBylines(state: DurableObjectStateLike): void {
       );
       sql.exec(
         `UPDATE gallery_entries SET author = ?, ai_generated = 1
-         WHERE owner_user_id = ? AND author IN (?, ?) AND ${locallyOwnedResources(sql)}
-           AND (author <> ? OR ai_generated <> 1)`,
+         WHERE id IN (
+           SELECT id FROM gallery_entries INDEXED BY idx_gallery_entries_card
+           WHERE owner_user_id = ? AND author IN (?, ?)
+             AND ${locallyOwnedResources(sql)}
+             AND (author <> ? OR ai_generated <> 1)
+         )`,
         displayName,
         userId,
         displayName,

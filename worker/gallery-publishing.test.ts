@@ -571,6 +571,19 @@ describe("gallery submissions", () => {
     env.galleryCalls.length = 0;
     env.galleryQueries.length = 0;
     const warm = await read();
+    // Off the card index: a lookup in the table itself compares whole rows,
+    // each holding its Project and preview.
+    const [access] = env.galleryQueries.filter((query) =>
+      query.includes("preview_revision"),
+    );
+    expect(
+      env.gallerySql
+        .exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${access}`, id)
+        .toArray()
+        .map(({ detail }) => detail),
+    ).toEqual([
+      expect.stringContaining("COVERING INDEX idx_gallery_entries_card"),
+    ]);
     expect(warm?.status).toBe(200);
     expect(await warm!.text()).toBe(svg);
     expect(env.galleryCalls).toHaveLength(1);
@@ -1208,13 +1221,19 @@ describe("direct publishing (the review queue is retired)", () => {
   it("publishes community subcomponents keeping parent author/ownership and enforces parent permissions (#2658)", async () => {
     const env = environment();
     const authorCookie = await makerOf(env);
-    const strangerCookie = await signIn(env.authDurable, "stranger@example.com");
+    const strangerCookie = await signIn(
+      env.authDurable,
+      "stranger@example.com",
+    );
     const adminCookie = await adminOf(env);
     const parentId = await submitOne(env, "Parent SAR ADC", {
       cookie: authorCookie,
     });
     const parentBefore = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`),
+      )
     ).json()) as { entry: { author: string }; ownerUserId: string };
 
     // A non-owner stranger cannot attach a subcomponent to someone else's parent.
@@ -1276,7 +1295,10 @@ describe("direct publishing (the review queue is retired)", () => {
 
     // The parent lists its subcomponents.
     const parentDetail = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`),
+      )
     ).json()) as { entry: { subcomponents?: { id: string; name: string }[] } };
     expect(parentDetail.entry.subcomponents).toEqual([
       { id: childId, name: "Parent SAR ADC · Comparator" },
@@ -1320,7 +1342,10 @@ describe("direct publishing (the review queue is retired)", () => {
     expect(aiChildRes.status).toBe(201);
     const { id: aiChildId } = (await aiChildRes.json()) as { id: string };
     const aiChild = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${aiChildId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${aiChildId}?summary=1`),
+      )
     ).json()) as { entry: { aiGenerated?: boolean } };
     expect(aiChild.entry.aiGenerated).toBe(true);
   });
@@ -1328,7 +1353,10 @@ describe("direct publishing (the review queue is retired)", () => {
   it("updates and clears community parentEntryId via PUT with permissions and nesting guards (#2658)", async () => {
     const env = environment();
     const authorCookie = await makerOf(env);
-    const strangerCookie = await signIn(env.authDurable, "stranger@example.com");
+    const strangerCookie = await signIn(
+      env.authDurable,
+      "stranger@example.com",
+    );
     const adminCookie = await adminOf(env);
     const parentId = await submitOne(env, "Parent SAR ADC", {
       cookie: authorCookie,
@@ -1355,7 +1383,10 @@ describe("direct publishing (the review queue is retired)", () => {
     expect(childRes.status).toBe(201);
     const { id: childId } = (await childRes.json()) as { id: string };
     const childBefore = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as { entry: { author: string }; ownerUserId: string };
 
     const putEntry = (id: string, cookie: string, body: object) =>
@@ -1427,7 +1458,10 @@ describe("direct publishing (the review queue is retired)", () => {
     );
     expect(ownerAttach.status).toBe(200);
     const attachedDetail = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as {
       entry: {
         author: string;
@@ -1446,7 +1480,10 @@ describe("direct publishing (the review queue is retired)", () => {
     });
     expect(attachedDetail.entry.fixedBy).toBeUndefined();
     const parentAfterAttach = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`),
+      )
     ).json()) as { entry: { subcomponents?: { id: string; name: string }[] } };
     expect(parentAfterAttach.entry.subcomponents).toEqual([
       { id: childId, name: "Parent SAR ADC · Comparator" },
@@ -1465,7 +1502,10 @@ describe("direct publishing (the review queue is retired)", () => {
     });
     expect(preservePut.status).toBe(200);
     const preservedDetail = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as { entry: { parentEntryId?: string } };
     expect(preservedDetail.entry.parentEntryId).toBe(parentId);
 
@@ -1525,7 +1565,10 @@ describe("direct publishing (the review queue is retired)", () => {
     expect(directMalformed.status).toBe(400);
     expect(await directMalformed.json()).toEqual({ error: "invalid-parent" });
     const stillAttached = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as { entry: { parentEntryId?: string } };
     expect(stillAttached.entry.parentEntryId).toBe(parentId);
 
@@ -1564,11 +1607,17 @@ describe("direct publishing (the review queue is retired)", () => {
     });
     expect(reparentPut.status).toBe(200);
     const reparentedDetail = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as { entry: { parentEntryId?: string } };
     expect(reparentedDetail.entry.parentEntryId).toBe(otherParentId);
     const oldParentAfterReparent = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${parentId}?summary=1`),
+      )
     ).json()) as { entry: { subcomponents?: unknown } };
     expect(oldParentAfterReparent.entry.subcomponents).toBeUndefined();
     const newParentAfterReparent = (await (
@@ -1586,7 +1635,10 @@ describe("direct publishing (the review queue is retired)", () => {
     });
     expect(detachPut.status).toBe(200);
     const detachedDetail = (await (
-      await route(env, new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`))
+      await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${childId}?summary=1`),
+      )
     ).json()) as { entry: { parentEntryId?: string; parentEntry?: unknown } };
     expect(detachedDetail.entry.parentEntryId).toBeUndefined();
     expect(detachedDetail.entry.parentEntry).toBeUndefined();
