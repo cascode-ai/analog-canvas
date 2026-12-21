@@ -130,7 +130,12 @@ export const AUTH_HANDOFF_TTL_MS = 60 * 1000;
 /** Wrong guesses one code takes before it stops working. */
 export const AUTH_LOGIN_CODE_ATTEMPTS = 5;
 export const AUTH_EMAIL_DAILY_LIMIT = 5;
-export const AUTH_EMAIL_IP_DAILY_LIMIT = 20;
+/**
+ * Codes one client network may ask for in a UTC day. The China region's
+ * visitors all count as its host's, and an office or campus shares one too;
+ * each email address keeps its own, smaller limit.
+ */
+export const AUTH_EMAIL_IP_DAILY_LIMIT = 200;
 export const AUTH_DISPLAY_NAME_MAX = 40;
 /** The provider of AI accounts, which nothing signs in to directly. */
 export const AI_ACCOUNT_PROVIDER = "ai";

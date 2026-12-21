@@ -1560,7 +1560,7 @@ tokens and codes are stored.
   `/?auth=failed`. Providers are distinct accounts.
 - Email codes via Resend (`RESEND_API_KEY`, optional `AUTH_EMAIL_FROM`):
   `POST /api/auth/email/start` `{email}`, `/verify` `{email, code}`; six digits,
-  single use, 10 minutes, 5 wrong guesses, 5 sends per email address and 20
+  single use, 10 minutes, 5 wrong guesses, 5 sends per email address and 200
   per client network (an IPv4 address or an IPv6 /64) per UTC day.
 - `GET /api/auth/me` → `{user}`: `id`, `displayName`, `email`, `provider`,
   `role`, per-request `isAdmin`, AI `seat`, `switchedFrom`, `isOwner`.
