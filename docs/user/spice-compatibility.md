@@ -23,7 +23,8 @@ For in-browser SKY130 execution, use the
 
 Imported `.subckt` defaults become editable Cell parameters and are exported
 again. A file of subcircuits alone gives each Cell the file-level `.param`
-values it uses as defaults. Required parameters without defaults block export. Independent
+values it uses as defaults. SPICE export keeps the `.func` definitions the
+circuit calls; Spectre export refuses a value that calls one. Required parameters without defaults block export. Independent
 voltage and current sources import supported DC, AC, PULSE, SIN and PWL
 values into editable fields. The [SPICE frontend](../specs/spice-frontend.md#expressions-and-elaboration)
 preserves source expressions the editor cannot map to fields.

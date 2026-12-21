@@ -18,6 +18,7 @@ import type {
   CircuitInstanceTargetIRSchema,
   CircuitNetIR,
   CircuitParameterDeclarationIR,
+  FunctionDeclarationIR,
   ModelDeclarationIR,
   OpaqueStatement,
   PreservedStatementIR,
@@ -119,6 +120,7 @@ function collectDefinitions(
   definitions: CellDefinition[];
   parameters: CircuitParameterDeclarationIR[];
   models: ModelDeclarationIR[];
+  functions: FunctionDeclarationIR[];
   globalNames: Map<string, string>;
   opaque: OpaqueStatement[];
   preserved: PreservedStatementIR[];
@@ -141,6 +143,7 @@ function collectDefinitions(
   const definitions: CellDefinition[] = [];
   const parameters: CircuitParameterDeclarationIR[] = [];
   const models: ModelDeclarationIR[] = [];
+  const functions: FunctionDeclarationIR[] = [];
   const globalNames = new Map([["0", "0"]]);
   let firstGlobalDeclaration: SourceSpan | undefined;
   const opaque: OpaqueStatement[] = [];
@@ -433,6 +436,12 @@ function collectDefinitions(
           break;
         case "function":
           preserve(statement, "function", statement.name);
+          functions.push({
+            name: statement.name,
+            arguments: statement.arguments,
+            rawExpression: statement.rawExpression,
+            ...(current ? { cell: current.name } : {}),
+          });
           break;
         case "control_boundary":
           preserve(statement, "control", statement.form);
@@ -497,6 +506,7 @@ function collectDefinitions(
     definitions,
     parameters,
     models,
+    functions,
     globalNames,
     opaque,
     preserved,
@@ -782,6 +792,7 @@ export function compileSourceBundle(
     cells,
     parameters: collected.parameters,
     models: collected.models,
+    ...(collected.functions.length ? { functions: collected.functions } : {}),
     preservedStatements: collected.preserved,
     unresolvedStatements: collected.opaque,
   });

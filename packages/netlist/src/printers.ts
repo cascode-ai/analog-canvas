@@ -194,7 +194,11 @@ function spiceCell(
       : []),
   ]);
   // Inside the body, so each Cell stays whole wherever it is included.
-  lines.push(...spiceModels(cell), ...sourceModels(cell));
+  lines.push(
+    ...(cell.sourceFunctions ?? []),
+    ...spiceModels(cell),
+    ...sourceModels(cell),
+  );
   let offset = lines.join("\n").length + 1;
   for (const instance of cell.instances) {
     const card = printInstanceCard(
@@ -313,7 +317,11 @@ function renderSpice(
         ]),
       );
     if (root) {
-      append(...spiceModels(root), ...sourceModels(root));
+      append(
+        ...(root.sourceFunctions ?? []),
+        ...spiceModels(root),
+        ...sourceModels(root),
+      );
       for (const instance of root.instances) {
         const card = printInstanceCard(
           instance,

@@ -162,3 +162,94 @@ describe("the model cards of the imported files", () => {
     );
   });
 });
+
+describe("the functions of the imported files", () => {
+  const functions = [
+    "* functions",
+    ".func par(x,y) {x*y/(x+y)}",
+    ".func Dbl (x) = {2*x}",
+    ".func quad(x)",
+    "+ {dbl(dbl(x))}",
+    ".func unused(x) {x}",
+    ".subckt own a b vss params: r=1k",
+    ".func half(x) {x/2}",
+    ".func dbl(x) {half(4*x)}",
+    ".func spare(x) {x}",
+    "R1 a b {DBL(r)}",
+    ".ends own",
+    ".subckt shared a b vss",
+    "R1 a b 'quad(1k)'",
+    "M1 a b vss vss nch W=1u L=1u",
+    "X1 a b vss own",
+    ".ends shared",
+    ".model nch nmos level=1 vto={par(1,1)}",
+    "",
+  ].join("\n");
+
+  it("prints the ones the netlist calls, each in its own scope", async () => {
+    const text = printed(await imported(functions), "spice");
+    expect(text).toContain(
+      [
+        ".subckt own a b vss params: r=1k",
+        ".func half(x) {x/2}",
+        ".func dbl(x) {half(4*x)}",
+        "R1 a b {DBL(r)}",
+        ".ends own",
+      ].join("\n"),
+    );
+    // A function another one or a model card calls comes along.
+    expect(text).toContain(
+      [
+        "* Functions of the imported files",
+        ".func par(x,y) {x*y/(x+y)}",
+        ".func Dbl (x) = {2*x}",
+        ".func quad(x)",
+        "+ {dbl(dbl(x))}",
+        "",
+      ].join("\n"),
+    );
+    expect(text).not.toMatch(/unused|spare/u);
+    // Read again, the netlist writes itself.
+    expect(printed(await imported(text), "spice")).toBe(text);
+  });
+
+  it("keeps the last of two definitions, as ngspice does", async () => {
+    const text = printed(
+      await imported(
+        "* t\n.func f(x) {2*x}\n.func f(x) {4*x}\nR1 a 0 {f(1k)}\n",
+      ),
+      "spice",
+    );
+    expect(text).toContain(".func f(x) {4*x}\n");
+    expect(text).not.toContain("2*x");
+  });
+
+  it("gives a Cell the file-level parameters a function it calls reads", async () => {
+    const text = printed(
+      await imported(
+        "* t\n.param k={2*k0} k0=1 x=9\n.func gain(x) {k*x}\n.subckt d a b\nR1 a b {gain(1k)}\n.ends d\n",
+      ),
+      "spice",
+    );
+    // The function's own argument x is not the parameter x.
+    expect(text).toContain(".subckt d a b params: k0=1 k={2*k0}\n");
+    expect(text).toContain(".func gain(x) {k*x}\n");
+  });
+
+  it("refuses Spectre where a model card calls one", async () => {
+    const result = createDesignNetlistExport(
+      await imported(
+        "* t\n.func f(x) {2*x}\n.model nch nmos level=1 vto={f(0.2)}\nM1 a b 0 0 nch W=1u L=1u\nR1 a b 1k\n",
+      ),
+      { format: "spectre" },
+    );
+    expect(result.status).toBe("blocked");
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "UNTRANSLATABLE_MODEL_FUNCTION",
+        severity: "error",
+        message: expect.stringMatching(/nch.*\bf\b/u),
+      }),
+    );
+  });
+});

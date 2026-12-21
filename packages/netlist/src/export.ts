@@ -15,7 +15,12 @@ import {
 } from "./printers.js";
 import { designNodeLocations } from "./node-location.js";
 import type { NetlistPortCase } from "./net-name-codec.js";
-import { addCellModelCards, sourceModelCards } from "./source-model-cards.js";
+import {
+  addCellModelCards,
+  addSourceFunctions,
+  functionInModelCard,
+  sourceModelCards,
+} from "./source-model-cards.js";
 
 import type { DesignNetlistLocations } from "./printed-netlist.js";
 import {
@@ -356,6 +361,35 @@ export function createDesignNetlistExport(
   const deadEnds = deadEndNodeDiagnostics(project, ir, analysis.diagnostics);
   if (options.portCase) applyPortCase(ir, options.portCase);
   addCellModelCards(project, ir, format);
+  const cards = sourceModelCards(project, ir, models.sources, format);
+  const unwritable =
+    format === "spectre"
+      ? functionInModelCard(project, ir, models.sources, cards)
+      : undefined;
+  if (unwritable)
+    return {
+      status: "blocked",
+      diagnostics: [
+        ...analysis.diagnostics,
+        ...modelDiagnostics,
+        {
+          code: "UNTRANSLATABLE_MODEL_FUNCTION",
+          severity: "error",
+          message: `The card of model ${unwritable.model} calls the function ${unwritable.name}, which has no reviewed Spectre form. Write its value in the card, or export SPICE`,
+          documentId: unwritable.cellId,
+          objectIds: [],
+          primary: directObjectLocator(
+            unwritable.cellId,
+            "document",
+            unwritable.cellId,
+          ),
+        },
+      ],
+    };
+  const functions =
+    format === "spice"
+      ? addSourceFunctions(project, ir, models.sources, cards)
+      : [];
   const printedIr = options.bodyPortOrder
     ? withBodyPortOrder(ir, options.bodyPortOrder)
     : ir;
@@ -388,10 +422,14 @@ export function createDesignNetlistExport(
   }
   const shift = file.text.length - originalLength;
   const composed = appendProjectModelSources(file.text, models.sources, format);
-  const cards = sourceModelCards(project, ir, models.sources, format);
-  file.text = cards.length
-    ? `${composed.text}\n${format === "spice" ? "*" : "//"} Models of the imported files\n${cards.join("\n")}\n`
-    : composed.text;
+  const imported = (title: string, lines: readonly string[]) =>
+    lines.length
+      ? `\n${format === "spice" ? "*" : "//"} ${title} of the imported files\n${lines.join("\n")}\n`
+      : "";
+  file.text = `${composed.text}${imported("Functions", functions)}${imported(
+    "Models",
+    cards.map(({ card }) => card),
+  )}`;
   const locations = printed
     ? shiftDesignNetlistLocations(printed.locations, shift)
     : { instances: [], fields: [] };

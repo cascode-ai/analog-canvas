@@ -1100,17 +1100,17 @@ function parseLogicalLine(line: LogicalLine): {
     };
   }
   if (keyword === ".func") {
-    const signature = fields[1] ?? "";
-    const match = /^([a-z_][a-z0-9_.]*)\(([^)]*)\)$/iu.exec(signature);
-    const rawExpression = fields.slice(2).join(" ");
-    if (!match || !rawExpression) {
+    // ngspice allows a blank before the arguments and an `=` before the body.
+    const match = /^([a-z_][a-z0-9_.]*)\s*\(([^)]*)\)\s*=?\s*(\S.*)$/isu.exec(
+      fields.slice(1).join(" "),
+    );
+    if (!match)
       return opaque(
         line,
         "function signature is malformed",
         "directive",
         "error",
       );
-    }
     return {
       statement: {
         kind: "function",
@@ -1119,7 +1119,7 @@ function parseLogicalLine(line: LogicalLine): {
           .split(",")
           .map((argument) => argument.trim())
           .filter(Boolean),
-        rawExpression,
+        rawExpression: match[3]!,
         rawText,
         sourceRef,
       },
