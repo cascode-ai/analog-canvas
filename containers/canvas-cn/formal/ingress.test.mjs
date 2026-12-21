@@ -1041,6 +1041,28 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+test.skipIf(process.platform === "win32")(
+  "an explicitly empty uncertainty journal does not create a write fence",
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), "canvas-empty-uncertainty-"));
+    const uncertaintyPath = join(root, "uncertain-write");
+    const controlPath = join(root, "control.sock");
+    await writeFile(uncertaintyPath, '{"version":1,"records":[]}');
+    const runtime = await serveIngress({
+      release: root,
+      uncertaintyPath,
+      controlPath,
+      port: 0,
+    });
+    t.onTestFinished(async () => {
+      await runtime.stop();
+      await rm(root, { recursive: true, force: true });
+    });
+    assert.equal(runtime.ingress.status().uncertain, false);
+    assert.equal(await runtime.ingress.hold(), true);
+  },
+);
+
 test("disconnecting a client does not cancel an accepted save or permit a handover", async (t) => {
   let accepted, finish;
   const started = new Promise((resolve) => {
