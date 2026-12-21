@@ -130,7 +130,9 @@ test("a member has no Gallery presentation controls in Settings", async ({
 }) => {
   await signIn(page, sessionUser({ role: "moderator" }));
   await page.goto("/account?tab=settings");
-  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Profile", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Gallery presentation" }),
   ).toHaveCount(0);
