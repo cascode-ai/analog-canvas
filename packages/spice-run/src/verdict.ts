@@ -101,6 +101,19 @@ const ERROR_PATTERNS = [
   /simulation\(s\) aborted/iu,
 ];
 
+/** The nodes ngspice names when the circuit leaves its equations singular. */
+const SINGULAR_PATTERN = /singular matrix(?::\s*check nodes?\s+(.+))?/iu;
+/** Its own word that it then found an operating point another way. */
+const RECOVERED_PATTERN =
+  /(?:(?:gmin|source) stepping completed|transient op finished successfully)/iu;
+
+/** Whether a run went on although the circuit leaves a node open at DC. */
+export function leavesNodeOpen(
+  diagnostic: Pick<SimulationDiagnostic, "text">,
+): boolean {
+  return SINGULAR_PATTERN.test(diagnostic.text);
+}
+
 const LOCATION_PATTERN = /^in line no\.\s*(\d+)\s+from file\s+(.+)$/iu;
 const GENERIC_FAILURE_PATTERN =
   /^(?:simulation interrupted|error:\s*incomplete or empty netlist)/iu;
@@ -183,8 +196,12 @@ export function readNgspiceDiagnostics(
   const defined =
     sources === undefined ? undefined : definedModelNames(sources);
   let modelCard: ModelCardEcho | "header" | undefined;
+  /** Whether ngspice recovered from the last singular matrix it met. */
+  let recovered = false;
   for (const raw of lines) {
     const text = raw.trim();
+    if (SINGULAR_PATTERN.test(text)) recovered = false;
+    else if (RECOVERED_PATTERN.test(text)) recovered = true;
     if (text.length === 0) {
       modelCard = undefined;
       continue;
@@ -219,6 +236,20 @@ export function readNgspiceDiagnostics(
       severity: isError ? "error" : isWarning ? "warning" : "info",
       text,
       ...(dropped ? { droppedInput: true } : {}),
+    });
+  }
+  const errors = diagnostics.filter(({ severity }) => severity === "error");
+  if (recovered && errors.length && errors.every(leavesNodeOpen)) {
+    const names = new Set(
+      errors.flatMap(({ text }) => SINGULAR_PATTERN.exec(text)?.[1] ?? []),
+    );
+    for (const error of errors) error.severity = "warning";
+    diagnostics.splice(diagnostics.indexOf(errors.at(-1)!) + 1, 0, {
+      severity: "warning",
+      text:
+        `The circuit does not determine ${[...names].join(", ") || "every node"} at DC: ` +
+        "nothing but capacitors, gates or an ideal loop reaches it. ngspice " +
+        "started from a value of its own, so do not rely on that operating point.",
     });
   }
   const genericFailure = diagnostics.some((diagnostic) =>

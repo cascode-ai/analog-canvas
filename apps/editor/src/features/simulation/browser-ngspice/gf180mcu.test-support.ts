@@ -1,3 +1,4 @@
+import { leavesNodeOpen } from "@icm/spice-run";
 import { expect } from "vitest";
 import { createSimulationFolder, type CircuitProject } from "@icm/model";
 import { importSpiceSources } from "@icm/spice";
@@ -62,6 +63,8 @@ export async function experiment(
       crypto.randomUUID(),
     );
     expect(result.outcome, result.log).toEqual({ status: "completed" });
+    // A qualified call determines every node; ngspice may go on without.
+    expect(result.diagnostics.filter(leavesNodeOpen), result.log).toEqual([]);
     return { plots: result.data!.analyses, prepared };
   };
 }

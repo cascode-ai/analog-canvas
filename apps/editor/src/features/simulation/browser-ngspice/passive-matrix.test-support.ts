@@ -1,3 +1,4 @@
+import { leavesNodeOpen } from "@icm/spice-run";
 import { readFile } from "node:fs/promises";
 import { expect } from "vitest";
 import { createDesignNetlistExport } from "@icm/netlist";
@@ -125,6 +126,8 @@ export async function checkPassives(
   const run = async (input: ExecutionInput) => {
     const { result } = await executor.execute(input, crypto.randomUUID());
     expect(result.outcome, result.log).toEqual({ status: "completed" });
+    // A qualified call determines every node; ngspice may go on without.
+    expect(result.diagnostics.filter(leavesNodeOpen), result.log).toEqual([]);
     return samples(result.log);
   };
   const raw = (text: string) => ({

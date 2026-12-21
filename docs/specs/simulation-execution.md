@@ -339,6 +339,9 @@ type ModelLibrarySelection =
 
 ### Results
 
+- A `singular matrix` notice fails the run, unless ngspice then reports a
+  completed stepping or start-up transient and nothing else failed: that run
+  completes, with a warning naming the node the circuit leaves open at DC.
 - The workspace offers Specs and Console; Plot, Compare, OP views and
   result-to-Canvas are retired (`simulation-plot` export returns
   `SIMULATION_PLOT_RETIRED`).

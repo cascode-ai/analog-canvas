@@ -1095,9 +1095,11 @@ same inputs return 409 `stale-check`.
 The Sim mark says the testbench ran again on the Owner's machine, completed,
 and every stated Spec passed.
 
-- Every folder must complete, at least one Spec must be stated, and every stated
-  Spec (including malformed ones) must pass. Statuses: `error` (unpreparable or
-  incomplete), `fail` (missed or unjudgeable Spec, `no-specs`), `no-testbench`,
+- Every folder must complete and leave no node open at DC (ngspice's
+  `singular matrix`, even where it then recovers and the run itself completes
+  with a warning), at least one Spec must be stated, and every stated
+  Spec (including malformed ones) must pass. Statuses: `error` (unpreparable,
+  incomplete or an open node), `fail` (missed or unjudgeable Spec, `no-specs`), `no-testbench`,
   `pass`. Only `pass` under the current rule version earns the mark. Checks
   judge a folder's run and make the verdict with the simulation service's
   `judgeSimulationCheckFolder` and `simulationCheckVerdict`; an erring or failing

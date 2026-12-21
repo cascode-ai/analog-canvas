@@ -101,6 +101,45 @@ describe("ngspice 46 failures (#1261)", () => {
     expectNoFollowOnNoise(run.diagnostics);
   });
 
+  it("keeps a run ngspice recovered, and says which node the circuit leaves open", () => {
+    const observed = {
+      log: capture("recovered-node", "log"),
+      exitCode: 0,
+      signal: null,
+      timedOut: false,
+      durationMs: 10,
+      rawfile: capture("recovered-node", "raw"),
+      rawfileFormat: "ascii" as const,
+      rawfileTruncated: false,
+    };
+    const run = evaluateSimulationRun({ rawfile: "required" }, observed, {
+      timeoutMs: 30_000,
+    });
+    expect(run.outcome).toEqual({ status: "completed" });
+    expect(run.data?.analyses).toHaveLength(1);
+    expect(run.diagnostics.slice(0, 2)).toEqual([
+      {
+        severity: "warning",
+        text: "Warning: singular matrix:  check node x",
+        count: 6,
+      },
+      {
+        severity: "warning",
+        text: expect.stringMatching(/does not determine x at DC/u),
+      },
+    ]);
+    // Another analysis that stops on it later is a failure still.
+    const again = evaluateSimulationRun(
+      { rawfile: "required" },
+      {
+        ...observed,
+        log: `${observed.log}\nWarning: singular matrix:  check node x\n`,
+      },
+      { timeoutMs: 30_000 },
+    );
+    expect(again.outcome).toEqual({ status: "failed" });
+  });
+
   it("does not blame the constants plot for a failed operating point", () => {
     const run = evaluate("failed-op-constants", { rawfile: true });
     expect(run.outcome).toEqual({ status: "failed" });

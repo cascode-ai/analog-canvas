@@ -1,0 +1,43 @@
+
+Note: No compatibility mode selected!
+
+
+Circuit: * a node only capacitors reach
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+in                                           0
+x                                            0
+v1#branch                                    0
+
+
+No. of Data Rows : 67
+ASCII raw file "out.raw"
+Note: Simulation executed from .control section 
+Warning: singular matrix:  check node x
+
+Note: Starting dynamic gmin stepping
+Warning: singular matrix:  check node x
+
+Warning: Dynamic gmin stepping failed
+Note: Starting true gmin stepping
+Warning: singular matrix:  check node x
+
+Warning: singular matrix:  check node x
+
+Warning: singular matrix:  check node x
+
+Warning: singular matrix:  check node x
+
+Warning: True gmin stepping failed
+Note: Starting source stepping
+Warning: source stepping failed
+Note: Transient op started
+Note: Transient op finished successfully
