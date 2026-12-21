@@ -17,6 +17,7 @@ import {
   type AuthEnv,
   type SessionUser,
 } from "./auth";
+import { GALLERY_SOURCES } from "./gallery-sources";
 import { REGIONAL_LEASE_MS } from "./regional-auth-contract";
 import { sha256Text } from "./sha256-text";
 
@@ -601,6 +602,11 @@ describe("emailed sign-in code", () => {
         url: "https://components/delete-author",
         body: { userId: leaving!.id },
       },
+      // Then the community store, each dataset's and the components' forget it.
+      ...Array.from({ length: GALLERY_SOURCES.length + 2 }, () => ({
+        url: "https://resources/retire-account",
+        body: { userId: leaving!.id },
+      })),
     ]);
     // The devices it trusted for Agent tasks on this site are forgotten too.
     expect(trustRequests).toEqual([

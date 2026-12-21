@@ -1567,7 +1567,8 @@ tokens and codes are stored.
 - `POST /api/auth/profile` (1–40 chars) and `/logout` are same-origin.
 - `POST /api/auth/account/delete` `{confirm: "delete-account"}` (same-origin):
   an AI seat gets 409 `ai-account`. GalleryDO deletes the account's circuits,
-  versions, reference images, likes and Cloud Projects;
+  versions, reference images, likes and Cloud Projects, and in the
+  single-region flow its bookmarks and reviews, in every dataset's store too;
   ComponentLibraryDO its components; AnalogArena unlinks its Voter
   ([Account deletion](analog-arena.md#account-deletion)); AuthDO last removes
   sessions, Owner tokens, codes, counters and the row. A failing step answers 503 leaving the

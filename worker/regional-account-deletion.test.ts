@@ -4,11 +4,16 @@ import { routeAuthRequest } from "./auth";
 import {
   adminOf,
   environment,
+  type Harness,
   makerOf,
   ORIGIN,
+  ownerAccountOf,
+  projectText,
   route,
   saveRequest,
+  signIn,
   sqliteState,
+  submitOne,
 } from "./gallery.test-support";
 import { GalleryDO } from "./gallery-do";
 import { RegionalProjectDO } from "./regional-projects";
@@ -17,6 +22,63 @@ import { sha256Text } from "./sha256-text";
 import { RegionalSessionDO } from "./regional-session";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("forgets a single-region account in every Gallery store, other readers kept", async () => {
+  const env: Harness = environment({
+    GALLERY: { getByName: (name) => env.GALLERY.getByName(name) },
+  });
+  const owner = await ownerAccountOf(env);
+  const leaving = await makerOf(env);
+  const staying = await signIn(env.authDurable, "staying@example.com");
+  const call = (path: string, cookie: string, body: object = {}) =>
+    route(
+      env,
+      new Request(ORIGIN + "/api/gallery/" + path, {
+        method: "POST",
+        headers: { Origin: ORIGIN, Cookie: cookie },
+        body: JSON.stringify(body),
+      }),
+    );
+  const community = await submitOne(env, "Someone else's", { cookie: owner });
+  await call("sources/analoggenie/entries", owner, {
+    entries: [{ id: "ag-1", name: "ag-1", projectText: projectText("ag-1") }],
+  });
+  for (const cookie of [leaving, staying])
+    for (const id of [community, "ag-1"]) {
+      const read = await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery/${id}?summary=1`),
+      );
+      const revision = (await read.json()).entry.previewRevision;
+      for (const response of [
+        await call(id + "/like", cookie),
+        await call(id + "/bookmark", cookie),
+        await call(id + "/reviews", cookie, {
+          kind: "comment",
+          note: "Seen",
+          revision,
+        }),
+      ])
+        expect(response.status).toBe(200);
+    }
+  const deleted = await env.authDurable.fetch(
+    new Request(ORIGIN + "/api/auth/account/delete", {
+      method: "POST",
+      headers: { origin: ORIGIN, cookie: leaving },
+      body: JSON.stringify({ confirm: "delete-account" }),
+    }),
+  );
+  expect(deleted.status).toBe(200);
+  for (const store of ["gallery", "source:analoggenie"])
+    for (const table of ["gallery_likes", "entry_bookmarks", "entry_reviews"])
+      expect(
+        env.galleryStoreStates
+          .get(store)!
+          .storage.sql.exec(`SELECT * FROM ${table}`)
+          .toArray(),
+        `${store} ${table}`,
+      ).toHaveLength(1);
+});
 
 it("binds a slow deletion request to the AI identity that started it", async () => {
   const enabled = JSON.stringify({

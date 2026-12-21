@@ -818,6 +818,7 @@ export class GalleryDO {
         retireAccount(this.sql, userId);
         this.sql.exec("DELETE FROM gallery_copies WHERE user_id=?", userId);
         forgetBoardAccount(this.sql, userId);
+        this.sql.exec("DELETE FROM entry_bookmarks WHERE user_id=?", userId);
         this.sql.exec("DELETE FROM entry_reviews WHERE reviewer_id=?", userId);
         this.sql.exec(
           "DELETE FROM entry_review_replies WHERE reviewer_id=?",
