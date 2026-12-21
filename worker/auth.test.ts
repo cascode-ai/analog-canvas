@@ -789,6 +789,23 @@ describe("emailed sign-in code", () => {
       body: JSON.stringify({ email: "another-victim@example.com" }),
     });
     expect(otherIp.status).toBe(202);
+
+    // An IPv6 subscriber's whole /64 is one client.
+    const ipv6 = [];
+    for (let index = 0; index <= AUTH_EMAIL_IP_DAILY_LIMIT; index += 1)
+      ipv6.push(
+        (
+          await auth.call("/api/auth/email/start", {
+            method: "POST",
+            headers: { "cf-connecting-ip": `2001:db8:1:2::${index + 1}` },
+            body: JSON.stringify({ email: `v6-${index}@example.com` }),
+          })
+        ).status,
+      );
+    expect(ipv6).toEqual([
+      ...Array<number>(AUTH_EMAIL_IP_DAILY_LIMIT).fill(202),
+      429,
+    ]);
   });
 
   it("rejects a rename that is empty, oversized, or anonymous", async () => {

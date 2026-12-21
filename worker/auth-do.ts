@@ -1,3 +1,4 @@
+import { addressNetwork } from "./agent-session-limits";
 import { SiteOwners } from "./site-owner";
 import type { AgentRegionalEnv } from "./agent-regional-routing";
 import {
@@ -1590,7 +1591,9 @@ export class AuthDO {
     const day = now.toISOString().slice(0, 10);
     const emailHash = await sha256(`login:${email}`);
     const clientIp = request.headers.get("cf-connecting-ip")?.trim();
-    const ipHash = clientIp ? await sha256(`login-ip:${clientIp}`) : null;
+    const ipHash = clientIp
+      ? await sha256(`login-ip:${addressNetwork(clientIp)}`)
+      : null;
     // The limit is per day; earlier days' counts serve no purpose.
     this.sql.exec("DELETE FROM login_rates WHERE day < ?", day);
     const used =

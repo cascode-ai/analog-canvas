@@ -117,7 +117,8 @@ restrictive CSP.
   bypass the API flood limiter, including Projects, previews, reference
   images and bulk netlists. Private and owner-only routes still authenticate.
   Other `/api/*` requests keep a flood limit of 1200 requests a minute per
-  client address (Workers rate limiting, `API_RATE_LIMITER`). Past it:
+  client network (an IPv4 address or an IPv6 /64; Workers rate limiting,
+  `API_RATE_LIMITER`). Past it:
   `429 {"error":"too-many-requests","retryAfterSeconds":60,"usage":…}` with
   `Retry-After: 60`. It is neither a download quota nor a daily allowance.
   Also uncounted: the
@@ -1557,7 +1558,8 @@ tokens and codes are stored.
   `/?auth=failed`. Providers are distinct accounts.
 - Email codes via Resend (`RESEND_API_KEY`, optional `AUTH_EMAIL_FROM`):
   `POST /api/auth/email/start` `{email}`, `/verify` `{email, code}`; six digits,
-  single use, 10 minutes, 5 wrong guesses, 5 sends per address per UTC day.
+  single use, 10 minutes, 5 wrong guesses, 5 sends per email address and 20
+  per client network (an IPv4 address or an IPv6 /64) per UTC day.
 - `GET /api/auth/me` → `{user}`: `id`, `displayName`, `email`, `provider`,
   `role`, per-request `isAdmin`, AI `seat`, `switchedFrom`, `isOwner`.
 - `POST /api/auth/profile` (1–40 chars) and `/logout` are same-origin.
