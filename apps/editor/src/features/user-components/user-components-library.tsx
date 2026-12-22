@@ -94,6 +94,9 @@ export default function UserComponentsLibrary({
     setCatalogState(value);
   };
   const [mineOpen, setMineOpen] = useState(remembered.mine);
+  /** The search during which the person folded the matches away. */
+  const [foldedQuery, setFoldedQuery] = useState("");
+  const searching = query.trim() !== "";
   const [removedOpen, setRemovedOpen] = useState(remembered.removed);
   // Public discovery is the same for every account, so it does not wait
   // for the account read; the member's own lists do.
@@ -105,13 +108,17 @@ export default function UserComponentsLibrary({
     refresh,
   });
   const mine = useComponentCatalog({
-    active: open && authReady && !!user && mineOpen,
+    active: open && authReady && !!user && (mineOpen || searching),
     accountId,
     query,
     catalog: user ? { ...catalog, authorId: user.id } : catalog,
     includePrivate: true,
     refresh,
   });
+  // A search opens the fold on what it finds there, and leaves it as it was.
+  const mineShown =
+    mineOpen ||
+    (searching && foldedQuery !== query && mine.page.entries.length > 0);
   const removed = useComponentCatalog({
     active: open && authReady && !!user && mineOpen && removedOpen,
     accountId,
@@ -540,17 +547,20 @@ export default function UserComponentsLibrary({
         <details
           className="user-components-nested"
           data-testid="community-mine"
-          open={mineOpen}
+          open={mineShown}
           onToggle={(event) => {
-            remembered.mine = event.currentTarget.open;
-            setMineOpen(event.currentTarget.open);
+            const { open: shown } = event.currentTarget;
+            if (shown === mineShown) return;
+            if (!shown) setFoldedQuery(query);
+            remembered.mine = shown;
+            setMineOpen(shown);
           }}
         >
           <summary>
             <span>My components</span>
             {mineCount ? <small>{mineCount}</small> : null}
           </summary>
-          {user && mineOpen ? (
+          {user && mineShown ? (
             <>
               <ComponentRows
                 surface={surface}

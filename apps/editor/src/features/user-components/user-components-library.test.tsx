@@ -216,6 +216,57 @@ describe("User Components catalog wiring", () => {
 });
 
 describe("My library against the component library service", () => {
+  it("finds a person's own components while their fold is closed, and closes it after the search", async () => {
+    const library = componentLibraryHarness();
+    const symbol = structuredClone(
+      builtInSymbols.find((item) => item.id === "resistor")!,
+    );
+    await library(
+      "PUT",
+      "/private-bias",
+      {
+        definition: { symbol: { ...symbol, name: "Bias" } },
+        revision: 0,
+        visibility: "private",
+      },
+      "alice",
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/auth/me")
+          return Response.json({
+            user: { id: "alice", displayName: "alice", isAdmin: false },
+          });
+        return library(
+          init?.method ?? "GET",
+          url.pathname.slice("/api/components".length) + url.search,
+          undefined,
+          "alice",
+        );
+      }),
+    );
+    const mine = () =>
+      container.querySelector<HTMLDetailsElement>(
+        '[data-testid="community-mine"]',
+      )!;
+    const search = async (query: string) => {
+      await render(true, query);
+      await tick();
+      await tick();
+    };
+    await search("");
+    expect(mine().open).toBe(false);
+    await search("bias");
+    expect(mine().open).toBe(true);
+    expect(mine().querySelectorAll(".component-row")).toHaveLength(1);
+    await search("nothing");
+    expect(mine().open).toBe(false);
+    await search("");
+    expect(mine().open).toBe(false);
+  });
+
   it("lists a private record only in My components and publishes it after confirmation", async () => {
     const library = componentLibraryHarness();
     const definition = (name: string, width: number) => {
