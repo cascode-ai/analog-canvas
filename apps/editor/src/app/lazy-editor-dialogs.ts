@@ -106,6 +106,12 @@ export const LazySaveSignInDialog = lazyChunk("dialog", () =>
   })),
 );
 
+export const LazySaveConflictDialog = lazyChunk("dialog", () =>
+  import("../components/cloud-save-sign-in").then((module) => ({
+    default: module.SaveConflictDialog,
+  })),
+);
+
 export const LazyRecentRecoveryDialog = lazyChunk("dialog", () =>
   import("../components/recent-recovery-dialog").then((module) => ({
     default: module.RecentRecoveryDialog,

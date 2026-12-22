@@ -74,7 +74,7 @@ export async function withdrawGalleryWallEntry(
       ok: true,
       text: isOwner
         ? `“${entry.name}” was moved to the recycle bin.`
-        : `“${entry.name}” was withdrawn. Restore it from My submissions.`,
+        : `“${entry.name}” was withdrawn. Restore it in your account, under Profile › Manage.`,
     };
   } catch {
     return {

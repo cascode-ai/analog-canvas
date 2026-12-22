@@ -7,7 +7,6 @@ import { ACCOUNT_CHANGED_EVENT } from "../../components/account";
 import {
   PROJECT_NAME_REQUIREMENT,
   ProjectWriteNameSchema,
-  MAX_PROJECT_NAME_LENGTH,
   type CircuitProject,
 } from "@icm/model";
 import {
@@ -16,6 +15,7 @@ import {
   parseProject,
   serializeCompactProject,
 } from "@icm/project-protocol";
+import { projectCopyName } from "../../document/project-copy-name";
 import {
   OFFLINE_FAILURE,
   requestFailureOf,
@@ -417,7 +417,7 @@ export async function editShelfProject(
         createIndependentProject(
           project,
           crypto.randomUUID(),
-          `${loaded.project.name.slice(0, MAX_PROJECT_NAME_LENGTH - " (copy)".length)} (copy)`,
+          projectCopyName(loaded.project.name),
         ),
         null,
         fetchLike,

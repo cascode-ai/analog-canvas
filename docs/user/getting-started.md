@@ -367,8 +367,8 @@ Testbenches, then confirm **Publish to Gallery** or **Update in Gallery**.
 Copying a link or citation leaves visibility unchanged. Look under **All
 circuits** if your public entry is absent from **Verified**.
 
-Open your Gallery entry, choose **Share to Gallery**, then **Version history** (also on
-**My submissions**) to open the [previous publication](../specs/community-gallery.md#version-history).
+Open your Gallery entry, choose **Share to Gallery**, then **Version history** (also in
+your account, under **Profile › Manage**) to open the [previous publication](../specs/community-gallery.md#version-history).
 **Compare** highlights added (green), removed (red) and changed
 (amber) components per Cell; **Branch** opens a version as an independent
 draft; **Restore** republishes it, keeping link and likes. Private Shelf

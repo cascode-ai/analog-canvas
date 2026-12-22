@@ -341,13 +341,15 @@ function PortfolioOverview({
               <h2>Pinned circuits</h2>
               <p>The work this profile wants visitors to see first.</p>
             </div>
-            <button
-              type="button"
-              className="portfolio-section-link"
-              onClick={() => show("circuits")}
-            >
-              Customize pins
-            </button>
+            {profile.mine ? (
+              <button
+                type="button"
+                className="portfolio-section-link"
+                onClick={() => show("circuits")}
+              >
+                Customize pins
+              </button>
+            ) : null}
           </div>
           {pinned.length ? (
             <div className="portfolio-circuit-grid overview-grid">
@@ -363,8 +365,9 @@ function PortfolioOverview({
             </div>
           ) : profile.pins.length ? null : (
             <div className="portfolio-empty">
-              No pinned circuits yet. Pin up to six circuits from the Circuits
-              tab.
+              {profile.mine
+                ? "No pinned circuits yet. Pin up to six circuits from the Circuits tab."
+                : "No pinned circuits."}
             </div>
           )}
 

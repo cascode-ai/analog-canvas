@@ -1,4 +1,5 @@
 [
+  "apps/editor/src/account-changed-event.ts",
   "apps/editor/src/agent/agent-service-options.ts",
   "apps/editor/src/agent/browser-agent-command.ts",
   "apps/editor/src/agent/browser-agent-components.ts",
@@ -24,6 +25,7 @@
   "apps/editor/src/date-label.ts",
   "apps/editor/src/document/document-controller.ts",
   "apps/editor/src/document/editor-session.ts",
+  "apps/editor/src/document/project-copy-name.ts",
   "apps/editor/src/document/project-file-service.ts",
   "apps/editor/src/document/project-import-normalization.ts",
   "apps/editor/src/features/clipboard/clipboard.ts",

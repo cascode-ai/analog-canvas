@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -23,6 +23,8 @@ interface ReplicaAccount {
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const SESSION_COOKIE = "icm_session";
+/** The Owner's way back from an AI account. */
+const OWNER_COOKIE = "icm_owner_session";
 /** Set by Sign out, so the next page stays signed out. */
 const SIGNED_OUT_COOKIE = "icm_replica_signed_out";
 
@@ -113,6 +115,8 @@ export function localReplica(enabled = process.env.ICM_LOCAL_REPLICA): Plugin {
   let worker: Promise<Unstable_DevWorker> | undefined;
   let proxyOptions: ProxyOptions;
   let closing = false;
+  /** Sessions of the AI accounts the Owner switched to. */
+  const seatSessions = new Set<string>();
 
   function start(): Promise<Unstable_DevWorker> {
     if (closing) return Promise.reject(new Error("Local replica is closing"));
@@ -170,8 +174,37 @@ export function localReplica(enabled = process.env.ICM_LOCAL_REPLICA): Plugin {
   const replicaProxy: ProxyOptions = {
     // Keep the editor's Host, so the Worker answers for this origin.
     changeOrigin: false,
-    configure(_server, options) {
+    configure(server, options) {
       proxyOptions = options;
+      // Switching to an AI account ends the Owner's session and starts
+      // another for the way back: the switcher hands that one out from now on.
+      server.on("proxyRes", (answered, request) => {
+        if (
+          request.url !== "/api/auth/ai-accounts/switch" ||
+          answered.statusCode !== 200
+        )
+          return;
+        const ended = cookies(request.headers.cookie).get(SESSION_COOKIE);
+        const started = (name: string) =>
+          answered.headers["set-cookie"]
+            ?.map((cookie) => cookies(cookie.split(";")[0]).get(name))
+            .find(Boolean);
+        const seat = started(SESSION_COOKIE);
+        const renewed = started(OWNER_COOKIE);
+        if (!ended || !seat || !renewed) return;
+        seatSessions.add(seat);
+        writeFileSync(
+          join(directory, "accounts.json"),
+          JSON.stringify(
+            accounts().map((account) =>
+              account.token === ended
+                ? { ...account, token: renewed }
+                : account,
+            ),
+          ),
+          { mode: 0o600 },
+        );
+      });
     },
     async bypass(request, response) {
       try {
@@ -261,6 +294,7 @@ export function localReplica(enabled = process.env.ICM_LOCAL_REPLICA): Plugin {
         (request.headers.accept ?? "").includes("text/html") &&
         !url.pathname.startsWith("/api/") &&
         !known.some((account) => account.token === session) &&
+        !seatSessions.has(session ?? "") &&
         !held.has(SIGNED_OUT_COOKIE)
       ) {
         const owner = known.find((account) => account.role === "owner");

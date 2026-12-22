@@ -2,7 +2,7 @@
 import { File as NodeFile } from "node:buffer";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createEmptyDocument,
   createEmptyProject,
@@ -83,6 +83,7 @@ async function mount(
   store: CloudProjectStore | null = null,
   fetchImpl: typeof fetch = vi.fn(),
   initial = project(),
+  openProjectInTab?: UseProjectFileLifecycleOptions["openProjectInTab"],
 ) {
   const recovery: UseProjectFileLifecycleOptions["recovery"] = {
     workingCopyId: "working-copy",
@@ -110,6 +111,7 @@ async function mount(
     const doc = useDocumentController(initial, () => {});
     const file = useProjectFileLifecycle({
       projectStore: store,
+      ...(openProjectInTab ? { openProjectInTab } : {}),
       project: doc.project,
       projectSessionId: doc.projectSessionId,
       viewBox: view,
@@ -183,7 +185,7 @@ async function mount(
   };
 }
 
-const saved: CloudProjectSaveOutcome = {
+const saved = {
   status: "saved",
   project: {
     id: "cloud-A",
@@ -193,7 +195,7 @@ const saved: CloudProjectSaveOutcome = {
     schemaVersion: CURRENT_PROJECT_FILE_VERSION,
     updatedAt: "2026-11-04T00:00:00Z",
   },
-};
+} satisfies CloudProjectSaveOutcome;
 
 it("opens a Cloud Project in the current tab while the local writer is one schema behind", async () => {
   const incoming = project("MOS Project", 0);
@@ -302,6 +304,86 @@ it("asks how to keep the work when Save finds no account (#2161)", async () => {
   await act(async () => editor.current.file.closeSaveSignIn());
   expect(editor.current.file.saveSignInOpen).toBe(false);
   expect(editor.current.doc.project.name).toBe("Sketch");
+});
+
+describe("a Cloud Project saved elsewhere since it was opened (#3170)", () => {
+  /** A Project opened at revision 1, edited here and saved elsewhere. */
+  async function conflicted(open: CloudProjectStore["open"]) {
+    const newer = { ...saved.project, revision: 2 };
+    const written: (string | undefined)[] = [];
+    const store = cloudStore(async (_, binding) => {
+      written.push(binding?.id);
+      return binding
+        ? { status: "conflict", project: newer }
+        : { status: "saved", project: { ...newer, id: "cloud-copy" } };
+    });
+    store.open = open;
+    const tabs = vi.fn(async (next: CircuitProject) => {
+      left = {
+        binding: editor.current.file.cloudBinding,
+        unsaved: editor.current.file.hasUnsavedChanges(),
+        name: editor.current.doc.project.name,
+        opened: next.name,
+      };
+      return true;
+    });
+    let left: Record<string, unknown> | undefined;
+    const editor = await mount(store, undefined, project(), tabs);
+    await act(async () =>
+      editor.current.file.replaceActiveProject(project("A"), view, {
+        cloudBinding: { id: "cloud-A", revision: 1 },
+        persistenceState: "clean",
+      }),
+    );
+    await editor.rename("Edited here");
+    await act(async () => editor.current.file.saveByHand());
+    expect(editor.current.file.saveConflictOpen).toBe(true);
+    return { editor, tabs, written, left: () => left };
+  }
+
+  it("opens the newer version beside the drawing, which stays unsaved in its own tab", async () => {
+    const { editor, left } = await conflicted(async () => ({
+      status: "opened",
+      project: {
+        ...saved.project,
+        revision: 2,
+        projectText: serializeProject(project("Saved elsewhere")),
+      },
+    }));
+    await act(async () => editor.current.file.openNewerCloudVersion());
+    expect(editor.current.file.saveConflictOpen).toBe(false);
+    expect(left()).toEqual({
+      binding: null,
+      unsaved: true,
+      name: "Edited here",
+      opened: "Saved elsewhere",
+    });
+  });
+
+  it("keeps the drawing where it is when the newer version cannot be read", async () => {
+    const { editor, tabs } = await conflicted(async () => ({
+      status: "unreachable",
+      message: "offline",
+    }));
+    await act(async () => editor.current.file.openNewerCloudVersion());
+    expect(tabs).not.toHaveBeenCalled();
+    expect(editor.current.file.cloudBinding).toEqual({
+      id: "cloud-A",
+      revision: 1,
+    });
+    expect(editor.current.file.hasUnsavedChanges()).toBe(true);
+    expect(editor.statuses.at(-1)).toContain("offline");
+  });
+
+  it("saves a copy as another Cloud Project", async () => {
+    const { editor, written } = await conflicted(vi.fn());
+    await act(async () =>
+      editor.current.file.saveProjectToCloud(undefined, true),
+    );
+    expect(written).toEqual(["cloud-A", undefined]);
+    expect(editor.current.file.cloudBinding?.id).toBe("cloud-copy");
+    expect(editor.current.file.hasUnsavedChanges()).toBe(false);
+  });
 });
 
 it("tells the dialog why Save and continue stopped (#2155)", async () => {

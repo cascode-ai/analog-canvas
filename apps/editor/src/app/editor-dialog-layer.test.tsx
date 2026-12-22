@@ -66,6 +66,7 @@ it("stands every notice in one column under the chrome (#2182)", async () => {
     recentRecovery: null,
     replaceGuard: null,
     saveSignIn: null,
+    saveConflict: null,
     search: null,
     insertComponent: null,
     cellManager: null,

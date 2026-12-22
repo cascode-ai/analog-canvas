@@ -1383,6 +1383,9 @@ function WorkspaceEditor({
     exportAndContinueReplaceGuard,
     saveSignInOpen,
     closeSaveSignIn,
+    saveConflictOpen,
+    closeSaveConflict,
+    openNewerCloudVersion,
     dismissStartupRecovery,
     createNewProject,
     revertToSavedProjectBaseline,
@@ -6522,6 +6525,10 @@ function WorkspaceEditor({
         exportAndContinueReplaceGuard={exportAndContinueReplaceGuard}
         saveSignInOpen={saveSignInOpen}
         closeSaveSignIn={closeSaveSignIn}
+        saveConflictOpen={saveConflictOpen}
+        closeSaveConflict={closeSaveConflict}
+        openNewerCloudVersion={openNewerCloudVersion}
+        saveProjectToCloud={saveProjectToCloud}
         exportProjectFile={exportProjectFile}
         dismissStartupRecovery={dismissStartupRecovery}
         restoreRecoverySession={restoreRecoverySession}
@@ -6704,7 +6711,16 @@ function WorkspaceEditor({
               onDelete={deleteShelfProject}
               onOpen={(id) =>
                 guardRef.current?.(() => {
-                  void openCloudProjectById(id, true);
+                  void openCloudProjectById(id, true).then(({ applied }) => {
+                    // The Shelf keeps plain keys; the drawing just opened
+                    // takes them, so I inserts a part at once (#3171).
+                    if (applied)
+                      window.document
+                        .querySelector<SVGSVGElement>(
+                          '[data-testid="schematic-canvas"]',
+                        )
+                        ?.focus({ preventScroll: true });
+                  });
                 })
               }
             />

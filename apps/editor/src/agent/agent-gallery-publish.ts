@@ -514,6 +514,7 @@ export function createAgentGalleryPublisher<
         ...(outcome.previewRevision === undefined
           ? {}
           : { previewRevision: outcome.previewRevision }),
+        ...(outcome.hidden ? { hidden: outcome.hidden } : {}),
       },
       state,
     );

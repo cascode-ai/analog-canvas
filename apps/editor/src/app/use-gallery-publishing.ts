@@ -14,6 +14,7 @@ import {
   type SubmissionGateReport,
 } from "@icm/derived";
 import type { CircuitProject } from "@icm/model";
+import { ACCOUNT_CHANGED_EVENT } from "../account-changed-event";
 import type { SessionUser } from "../components/account";
 import type {
   EditorDocumentController,
@@ -143,17 +144,22 @@ export function useGalleryPublishing({
   useEffect(() => {
     let cancelled = false;
     if (!identity) return;
-    void identity.getSessionUser().then(async (user) => {
-      if (cancelled) return;
-      setPublishSession(user);
-      if (!user) {
-        setCloudProjectsReady(true);
-        return;
-      }
-      await reloadCloudProjects();
-    });
+    const load = () =>
+      void identity.getSessionUser().then(async (user) => {
+        if (cancelled) return;
+        setPublishSession(user);
+        if (!user) {
+          setCloudProjects([]);
+          setCloudProjectsReady(true);
+          return;
+        }
+        await reloadCloudProjects();
+      });
+    load();
+    window.addEventListener(ACCOUNT_CHANGED_EVENT, load);
     return () => {
       cancelled = true;
+      window.removeEventListener(ACCOUNT_CHANGED_EVENT, load);
     };
   }, [identity, reloadCloudProjects]);
 
@@ -425,6 +431,7 @@ export function useGalleryPublicationRecord({
       ownerUserId,
       author,
       referenceFailed,
+      hidden,
     }: GalleryPublicationRecord,
     sessionId: string,
     by: "person" | "agent",
@@ -481,13 +488,15 @@ export function useGalleryPublicationRecord({
           ? `The Agent updated "${name}" in the gallery`
           : `The Agent published "${name}" to the gallery`
         : (updated
-            ? `Updated "${name}" in the gallery`
+            ? hidden
+              ? `Saved "${name}"; it is still not shown in the gallery`
+              : `Updated "${name}" in the gallery`
             : `Published "${name}" to the gallery`) +
             (referenceFailed
               ? "; the reference image could not be saved (the card's ⋯ › Reference image… attaches it)"
               : ""),
     );
-    setPublishedNotice({ id, name, updated });
+    setPublishedNotice({ id, name, updated, ...(hidden ? { hidden } : {}) });
     return true;
   }
   recordGalleryPublicationRef.current = recordGalleryPublication;

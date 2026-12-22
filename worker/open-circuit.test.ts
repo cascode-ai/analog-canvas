@@ -120,13 +120,19 @@ it("binds affirmative publication to account, revision, material and a fresh act
   for (const dedication of [
     undefined,
     { ...proof, action: "Save" },
-    dedicationFor(input, "someone", "new"),
     dedicationFor(input, user.id, "new", Date.now() - 310000),
     dedicationFor({ ...input, description: "changed" }, user.id, "new"),
     dedicationFor({ ...input, publicSimulation: true }, user.id, "new"),
   ]) {
     expect((await send({ ...input, dedication }))?.status).toBe(400);
   }
+  // Another account signed in from another tab: nothing goes out as it.
+  const switched = await send({
+    ...input,
+    dedication: dedicationFor(input, "someone", "new"),
+  });
+  expect(switched?.status).toBe(409);
+  expect(await switched!.json()).toEqual({ error: "account-changed" });
   const restricted = parseProject(input.projectText);
   restricted.simulationFolders[0]!.input.files.push({
     path: "foundry.lib",

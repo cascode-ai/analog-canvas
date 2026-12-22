@@ -38,11 +38,18 @@ export function confirmed(
     received: new Date().toISOString(),
   };
 }
-export const missing = () =>
-  Response.json(
-    { error: "open-circuit-confirmation-required" },
-    { status: 400 },
-  );
+/** Why `confirmed` refused: the browser now holds another account's session,
+ * or the confirmation is not a usable one. */
+export function refused(body: object, user: { id: string }) {
+  const publisher = (body as { dedication?: { publisher?: unknown } })
+    .dedication?.publisher;
+  return typeof publisher === "string" && publisher !== user.id
+    ? Response.json({ error: "account-changed" }, { status: 409 })
+    : Response.json(
+        { error: "open-circuit-confirmation-required" },
+        { status: 400 },
+      );
+}
 export function publicName(name: string) {
   return name.includes("@") ? "Contributor" : name;
 }

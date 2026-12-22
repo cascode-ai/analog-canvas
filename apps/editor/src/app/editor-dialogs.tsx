@@ -45,6 +45,7 @@ import { arrangeAdvisedLabelEdits } from "../features/editor-shell/publish-label
 import type { projectWithTopologyRoot } from "../features/editor-shell/gallery-topology-project";
 import type { PublishGalleryDraft } from "../features/editor-shell/publish-gallery-dialog";
 import type { useEditorPanels } from "../features/editor-shell/use-editor-panels";
+import { projectCopyName } from "../document/project-copy-name";
 import { loadCloudProjectForCellImport } from "../features/hierarchy/cloud-cell-import";
 import type { createEditorNavigationController } from "../features/hierarchy/editor-navigation-controller";
 import type { createProjectStructureCommands } from "../features/hierarchy/project-structure-commands";
@@ -195,6 +196,10 @@ export function EditorDialogs({
   exportAndContinueReplaceGuard,
   saveSignInOpen,
   closeSaveSignIn,
+  saveConflictOpen,
+  closeSaveConflict,
+  openNewerCloudVersion,
+  saveProjectToCloud,
   exportProjectFile,
   dismissStartupRecovery,
   restoreRecoverySession,
@@ -333,6 +338,10 @@ export function EditorDialogs({
   exportAndContinueReplaceGuard: ProjectFileLifecycle["exportAndContinueReplaceGuard"];
   saveSignInOpen: ProjectFileLifecycle["saveSignInOpen"];
   closeSaveSignIn: ProjectFileLifecycle["closeSaveSignIn"];
+  saveConflictOpen: ProjectFileLifecycle["saveConflictOpen"];
+  closeSaveConflict: ProjectFileLifecycle["closeSaveConflict"];
+  openNewerCloudVersion: ProjectFileLifecycle["openNewerCloudVersion"];
+  saveProjectToCloud: ProjectFileLifecycle["saveProjectToCloud"];
   exportProjectFile: ProjectFileLifecycle["exportProjectFile"];
   dismissStartupRecovery: ProjectFileLifecycle["dismissStartupRecovery"];
   restoreRecoverySession: ProjectFileLifecycle["restoreRecoverySession"];
@@ -566,6 +575,19 @@ export function EditorDialogs({
                   void exportProjectFile();
                 },
                 onClose: closeSaveSignIn,
+              }
+            : null
+        }
+        saveConflict={
+          saveConflictOpen
+            ? {
+                onSaveCopy: () => {
+                  closeSaveConflict();
+                  renameProject(projectCopyName(project.name));
+                  void saveProjectToCloud(undefined, true);
+                },
+                onOpenNewer: () => void openNewerCloudVersion(),
+                onClose: closeSaveConflict,
               }
             : null
         }

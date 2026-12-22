@@ -62,6 +62,15 @@ it("distinguishes a confirmed publication awaiting delivery from an unanswered c
   expect(describe("action-superseded")).toContain("changed since");
 });
 
+it("says what to do when the account or its confirmation no longer fits", () => {
+  const describe = (message: string) =>
+    describePublishOutcome({ status: "rejected", message });
+  expect(describe("account-changed")).toContain("signed in as another account");
+  expect(describe("open-circuit-confirmation-required")).toContain(
+    "date and time",
+  );
+});
+
 describe("canUpdateGalleryPublication", () => {
   const context = (id: string, ownerUserId: string | null) => ({
     id,
@@ -296,6 +305,19 @@ describe("publishProjectToGallery", () => {
       expect(describePublishOutcome(outcome)).not.toHaveLength(0);
     }
   });
+
+  it.each(["recycled", "rejected"])(
+    "says an updated entry is still off the wall (%s)",
+    async (status) => {
+      expect(
+        await publishProjectToGallery(
+          project,
+          { name: "N", description: "", tags: [], aiGenerated: false },
+          fetchReturning(200, { id: "e", status }),
+        ),
+      ).toEqual({ status: "published", id: "e", hidden: status });
+    },
+  );
 
   it("reads a 422 as the quality gates, not as a refusal", async () => {
     const outcome = await publishProjectToGallery(

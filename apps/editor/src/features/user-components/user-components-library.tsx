@@ -287,6 +287,8 @@ export default function UserComponentsLibrary({
     if (accountIdentity.current !== account) return;
     details.current.clear();
     for (const list of lists.current) list.forget(entry.id);
+    // The row leaves Community: show where it went.
+    if (action === "make-private") setMineOpen(true);
     showNotice(
       action === "delete"
         ? "Removed from library."
@@ -294,7 +296,7 @@ export default function UserComponentsLibrary({
           ? "Restored to library."
           : action === "make-public"
             ? "Published to Community."
-            : "Moved to my library. Only you can see it now.",
+            : "Moved to My components. Only you can see it now.",
       true,
     );
     setRestorable(action === "delete" ? result.entry : null);

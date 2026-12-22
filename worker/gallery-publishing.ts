@@ -1,5 +1,5 @@
 import { authorEvidence, retainedCheck } from "./gallery-simulation-checks";
-import { confirmed, missing, restricted } from "./open-circuit";
+import { confirmed, refused, restricted } from "./open-circuit";
 import { galleryRights } from "./usage-policy";
 import { proposesGalleryTerms } from "../apps/editor/src/open-circuit";
 // Publishing: a submission, an entry's update, and the routes of a
@@ -388,7 +388,7 @@ export async function handleSubmission(
   const cover = coveringDrafting(project);
   if (cover) return cover;
   const grant = confirmed(body, user, "new");
-  if (!grant) return missing();
+  if (!grant) return refused(body, user);
   if (restricted(project, body.publicSimulation === true))
     return Response.json({ error: "private-source" }, { status: 400 });
   const projectResolver = createProjectSymbolResolver(project, builtInSymbols);
@@ -509,7 +509,7 @@ export async function handleEntryDetails(
   if (publicationAccountChanged(details.expectedAccountId, user.id))
     return Response.json({ error: "account-changed" }, { status: 409 });
   const grant = confirmed(details, user, id);
-  if (!grant) return missing();
+  if (!grant) return refused(details, user);
   const { status, payload } = await callGallery(env, "entry-details", {
     id,
     grant,
@@ -687,7 +687,7 @@ export async function handleEntryUpdate(
   const cover = coveringDrafting(project);
   if (cover) return cover;
   const grant = confirmed(body, user, id, fixing);
-  if (!grant) return missing();
+  if (!grant) return refused(body, user);
   if (restricted(project, body.publicSimulation === true))
     return Response.json({ error: "private-source" }, { status: 400 });
   const projectResolver = createProjectSymbolResolver(project, builtInSymbols);
