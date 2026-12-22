@@ -44,7 +44,7 @@ describe("environment workflow execution boundaries", () => {
       "scripts/gallery-sim-verify.test.mjs",
       "apps/editor/src/headless/simulation-check.ts",
       "apps/editor/src/headless/simulation-check.test.ts",
-      "pdk-lock.json",
+      "config/pdk-lock.json",
       "scripts/pdk-sync.mjs",
       "scripts/run-environment-tests.mjs",
     ])

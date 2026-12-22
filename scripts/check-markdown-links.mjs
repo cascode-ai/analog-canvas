@@ -7,8 +7,8 @@ const contributorFiles = [
   "README.md",
   "AGENTS.md",
   "CLAUDE.md",
-  "CODING_STANDARDS.md",
-  "references/README.md",
+  "docs/CODING_STANDARDS.md",
+  "docs/references/README.md",
   ".github/pull_request_template.md",
 ];
 const adrRoot = resolve(root, "docs", "adr");

@@ -32,10 +32,10 @@ local work or silently move a pin.
 
 ## Development skill references
 
-Follow the [development workflow](../docs/development-workflow.md) for stage
-selection and the [test system](../docs/testing/README.md#validation-timing)
+Follow the [development workflow](../development-workflow.md) for stage
+selection and the [test system](../testing/README.md#validation-timing)
 for validation scope. Both clients share the original skills in
-[.agents/skills/](../.agents/skills/).
+[.agents/skills/](../../.agents/skills/).
 
 The manifest pins Matt Pocock's skills at `49dd158` and HumanLayer's skills at
 `ca7c808`. Both are optional fetches. Follow the original relative references
@@ -73,7 +73,7 @@ pnpm setup:skills -- --check
 ```
 
 Start Claude Code in this checkout after setup. Invoke `/<skill-name>` using the
-[workflow stage entries](../docs/development-workflow.md). Original invocation
+[workflow stage entries](../development-workflow.md). Original invocation
 policies and dependency calls are retained. If a command is absent,
 check this checkout's registration and restart the session; check for a
 same-name personal Skill shadowing the project version.
@@ -84,10 +84,10 @@ See [Codex skill locations](https://learn.chatgpt.com/docs/build-skills#where-to
 and [Claude project skills](https://code.claude.com/docs/en/skills#where-skills-live).
 
 The original
-[`setup-matt-pocock-skills`](../.agents/skills/setup-matt-pocock-skills/SKILL.md)
+[`setup-matt-pocock-skills`](../../.agents/skills/setup-matt-pocock-skills/SKILL.md)
 has been applied using the user-approved configuration:
-[GitHub Issues and ready-for-agent](../docs/agents/issue-tracker.md), and
-[single-context domain documents](../docs/agents/domain.md). No empty glossary
+[GitHub Issues and ready-for-agent](../agents/issue-tracker.md), and
+[single-context domain documents](../agents/domain.md). No empty glossary
 or historical ADR copies are created. Triage is absent; only the publication
 label needed by to-spec/to-tickets is configured. Configuration can be edited
 directly; rerun setup when switching tracker or layout. The upstream
@@ -115,12 +115,12 @@ Dependencies are installed because the selected originals call them directly:
 
 | Dependency                                                                      | Required by                                                       |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| [grilling](../.agents/skills/grilling/SKILL.md)                                 | `grill-with-docs`, `improve-codebase-architecture`                |
-| [domain-modeling](../.agents/skills/domain-modeling/SKILL.md)                   | `grill-with-docs`, `improve-codebase-architecture`                |
-| [tdd](../.agents/skills/tdd/SKILL.md)                                           | `implement`, `implement-spec`                                     |
-| [codebase-design](../.agents/skills/codebase-design/SKILL.md)                   | `tdd`, `improve-codebase-architecture`                            |
-| [writing-for-agents](../.agents/skills/writing-for-agents/SKILL.md)             | `retro`                                                           |
-| [setup-matt-pocock-skills](../.agents/skills/setup-matt-pocock-skills/SKILL.md) | Tracker and domain configuration expected by the engineering flow |
+| [grilling](../../.agents/skills/grilling/SKILL.md)                                 | `grill-with-docs`, `improve-codebase-architecture`                |
+| [domain-modeling](../../.agents/skills/domain-modeling/SKILL.md)                   | `grill-with-docs`, `improve-codebase-architecture`                |
+| [tdd](../../.agents/skills/tdd/SKILL.md)                                           | `implement`, `implement-spec`                                     |
+| [codebase-design](../../.agents/skills/codebase-design/SKILL.md)                   | `tdd`, `improve-codebase-architecture`                            |
+| [writing-for-agents](../../.agents/skills/writing-for-agents/SKILL.md)             | `retro`                                                           |
+| [setup-matt-pocock-skills](../../.agents/skills/setup-matt-pocock-skills/SKILL.md) | Tracker and domain configuration expected by the engineering flow |
 
 Fetch the originals when needed:
 

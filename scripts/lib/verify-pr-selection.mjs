@@ -3,14 +3,14 @@
 /** What `pnpm format:check` covers: code, JSON and YAML, not Markdown. */
 /**
  * The files `format:check` reads, by the same globs as package.json, so the
- * merge queue and this check agree. docs/, fixtures/ and worker/ are not
+ * merge queue and this check agree. Other docs/, fixtures/ and worker/ are not
  * among them: generated files there, such as the Agent API artifacts and the
  * Agent distribution manifest, keep their generator's layout.
  */
 const FORMAT_CHECKED = [
   /^apps\/.+\.(?:ts|tsx|json|css|html)$/u,
   /^packages\/.+\.(?:ts|tsx|json)$/u,
-  /^references\/.+\.json$/u,
+  /^docs\/references\/.+\.json$/u,
   /^scripts\/.+\.mjs$/u,
   /^[^/]+\.(?:json|yaml)$/u,
 ];

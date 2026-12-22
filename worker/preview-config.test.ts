@@ -33,7 +33,7 @@ function readConfig(file: string): {
 }
 
 describe("the retired Preview storage authority", () => {
-  const preview = readConfig("wrangler.preview.jsonc");
+  const preview = readConfig("config/wrangler.preview.jsonc");
   const production = readConfig("wrangler.jsonc");
 
   it("has no public or background execution entrance", () => {

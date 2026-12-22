@@ -20,7 +20,7 @@ invocation policies, human checkpoints, dependencies and review separation.
 - Domain documentation: docs/agents/domain.md.
 - Choose a stage and its required inputs: docs/development-workflow.md.
 - Implement or validate behavior: docs/testing/README.md.
-- Review changes: CODING_STANDARDS.md and the originating Spec.
+- Review changes: docs/CODING_STANDARDS.md and the originating Spec.
 - Deliver or recover Production: docs/deployment.md.
 - Changes to stored data or formats follow the
   [regional backup policy](containers/canvas-cn/formal/README.md#operating-rules).

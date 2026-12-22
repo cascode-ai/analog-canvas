@@ -147,7 +147,7 @@ resource epoch and cursor with the live peer before serving traffic. The local r
 
 Preview is retired and its domain detached, but its data (accounts, Projects,
 Gallery, simulation state, R2, queues) is retained, unreachable, by the
-route-free `wrangler.preview.jsonc` Worker that
+route-free `config/wrangler.preview.jsonc` Worker that
 `.github/workflows/retire-preview.yml` deploys and verifies. Never run
 `wrangler delete`: it can make Durable Object data unrecoverable.
 Reactivation is a deliberate migration, not ordinary delivery.

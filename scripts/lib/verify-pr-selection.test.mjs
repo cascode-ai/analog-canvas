@@ -122,14 +122,14 @@ describe("verify:pr selection", () => {
   });
 
   it("checks the files format:check reads, and no others", () => {
-    // config/, docs/, fixtures/ and worker/ are outside format:check's
+    // config/, most of docs/, fixtures/ and worker/ are outside format:check's
     // globs: generated artifacts there keep their generator's layout.
     expect(
       formattedPaths([
         ...changed,
         "fixtures/agent-api/agent-circuit.openapi.json",
         "worker/agent-session-do.ts",
-        "references/manifest.json",
+        "docs/references/manifest.json",
         "package.json",
       ]),
     ).toEqual([
@@ -139,7 +139,7 @@ describe("verify:pr selection", () => {
       "apps/editor/e2e/gallery.spec.ts",
       "apps/mcp-server/src/resources.generated.ts",
       "scripts/verify-pr.mjs",
-      "references/manifest.json",
+      "docs/references/manifest.json",
       "package.json",
     ]);
   });

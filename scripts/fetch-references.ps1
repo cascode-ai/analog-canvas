@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$manifestPath = Join-Path $repositoryRoot "references/manifest.json"
+$manifestPath = Join-Path $repositoryRoot "docs/references/manifest.json"
 $destinationRoot = Join-Path $repositoryRoot ".reference-src"
 $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 

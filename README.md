@@ -113,11 +113,11 @@ package changes, rerun `pnpm build` and restart `pnpm dev`.
 - `fixtures/`: test inputs and goldens, including the
   [Razavi visual reference](fixtures/visual-reference/razavi-reference-v1/).
 - `scripts/`: build, generation, validation-gate, release and deployment
-  tooling; `config/` holds the Gallery, validation-gate and MCP-distribution
-  settings.
-- `references/` and `.agents/`: pinned external sources and the original
-  development skills.
-- `docs/`: the documentation ([index](docs/README.md)).
+  tooling; `config/` holds the Gallery, validation-gate, MCP-distribution, PDK
+  release and tool settings.
+- `.agents/`: the original development skills.
+- `docs/`: the documentation ([index](docs/README.md)), with the pinned
+  [external sources](docs/references/README.md).
 
 ## Contributing
 

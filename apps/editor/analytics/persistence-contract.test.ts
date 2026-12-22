@@ -39,7 +39,7 @@ describe("analytics persistence identity", () => {
   });
 
   it("keeps Preview isolated under the same analytics contract", () => {
-    const config = readWranglerConfig("wrangler.preview.jsonc");
+    const config = readWranglerConfig("config/wrangler.preview.jsonc");
     expect(config.name).toBe("interactive-circuit-maker-preview");
     expect(config.durable_objects.bindings).toContainEqual({
       name: "ANALYTICS",

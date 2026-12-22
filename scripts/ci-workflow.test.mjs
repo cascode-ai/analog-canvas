@@ -90,8 +90,8 @@ describe("CI workflow", () => {
       ]),
     );
     expect(scripts.deadcode.split(" && ")).toEqual([
-      "knip --no-progress",
-      "knip --production --no-progress",
+      "knip --config config/knip.config.js --no-progress",
+      "knip --config config/knip.config.js --production --no-progress",
     ]);
   });
 
@@ -133,7 +133,7 @@ describe("CI workflow", () => {
       );
       expect(cacheStep).toBeDefined();
       expect(cacheStep.with.key).toBe(
-        "pdk-cache-${{ hashFiles('pdk-lock.json') }}",
+        "pdk-cache-${{ hashFiles('config/pdk-lock.json') }}",
       );
       const installIndex = jobs[id].steps.findIndex(
         (step) => step.run?.trim() === "pnpm install --frozen-lockfile",

@@ -42,11 +42,11 @@ function check({
   writeFileSync(join(root, "README.md"), readme);
   writeFileSync(join(root, "AGENTS.md"), entry);
   writeFileSync(join(root, "CLAUDE.md"), "");
-  writeFileSync(join(root, "CODING_STANDARDS.md"), "");
+  writeFileSync(join(root, "docs", "CODING_STANDARDS.md"), "");
   mkdirSync(join(root, ".github"));
   writeFileSync(join(root, ".github", "pull_request_template.md"), "");
-  mkdirSync(join(root, "references"));
-  writeFileSync(join(root, "references", "README.md"), "");
+  mkdirSync(join(root, "docs", "references"));
+  writeFileSync(join(root, "docs", "references", "README.md"), "");
   writeFileSync(join(root, "docs", "adr", "README.md"), index);
   writeFileSync(
     join(root, "docs", "adr", "adr.template.md"),

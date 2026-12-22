@@ -21,7 +21,7 @@ A process package connects [design calls](netlist-export.md#process-configuratio
 
 ## Build and release
 
-- Pin exact public artifacts by process, release version, contract version and SHA-256 in [the lock](../../pdk-lock.json). Setup verifies archive bytes before installing and reuses matching cached archives. A missing or invalid package fails setup.
+- Pin exact public artifacts by process, release version, contract version and SHA-256 in [the lock](../../config/pdk-lock.json). Setup verifies archive bytes before installing and reuses matching cached archives. A missing or invalid package fails setup.
 - Generate the device catalogue and browser asset registrations from the installed packages. After changing the lock, run `pnpm pdk:sync`, `pnpm pdk:generate` and the applicable Agent artifact generators. Review the generated electrical changes before promotion.
 - Set `ANALOG_CANVAS_PDK_CACHE` to reuse the archive cache across checkouts. Run `pnpm pdk:sync -- --cache-only` when the package host is unavailable. Roll back a process by restoring its previous pin and rebuilding.
 - Serve the installed runtime artifacts with the application. The browser loads the matching model tree on its first simulation and records process release, upstream revision and verified engine and model digests. Qualification inputs stay in the build environment.

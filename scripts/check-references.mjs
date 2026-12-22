@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const repositoryRoot = resolve(import.meta.dirname, "..");
-const manifestPath = resolve(repositoryRoot, "references/manifest.json");
+const manifestPath = resolve(repositoryRoot, "docs/references/manifest.json");
 const gitignorePath = resolve(repositoryRoot, ".gitignore");
 const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
 const gitignore = await readFile(gitignorePath, "utf8");
