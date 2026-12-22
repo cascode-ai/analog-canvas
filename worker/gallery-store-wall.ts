@@ -67,6 +67,11 @@ import {
 const GALLERY_DEFAULT_LIST_LIMIT = 30;
 const GALLERY_MAX_LIST_LIMIT = 60;
 
+// Concept matches supply IDs. A primary-key probe for each match walks
+// past the Project and SVG to reach the fields used by the filters.
+const WALL_METADATA =
+  "gallery_entries e INDEXED BY idx_gallery_entries_feed_stats_wall";
+
 /** The search a feed request asks, if any. */
 export function requestedSearch(body: Record<string, unknown>): string | null {
   return typeof body.q === "string" ? gallerySearchQuery(body.q) || null : null;
@@ -926,7 +931,7 @@ export function list(
     page = rowsOf(
       sql
         .exec<{ id: string }>(
-          `SELECT e.id FROM gallery_entries e
+          `SELECT e.id FROM ${WALL_METADATA}
            WHERE ${conditions.join(" AND ")} AND e.pinned_at IS NOT NULL
            ORDER BY e.pinned_at DESC, e.id DESC LIMIT ?`,
           ...bindings,
@@ -967,7 +972,7 @@ export function list(
     // from the metadata index to avoid visiting wide Project and SVG rows.
     const table =
       (order === "newest" || order === "oldest") && filtersOnMetadata
-        ? "gallery_entries e INDEXED BY idx_gallery_entries_feed_stats_wall"
+        ? WALL_METADATA
         : "gallery_entries e";
     // Each order's sort, its cursor's tag, and the comparison that resumes
     // after the cursor's row.
@@ -1206,7 +1211,7 @@ function pairCounts(
       .exec<{ yes: number; no: number }>(
         `SELECT COUNT(CASE WHEN ${yes} THEN 1 END) AS yes,
            COUNT(CASE WHEN ${no} THEN 1 END) AS no
-         FROM gallery_entries e WHERE ${conditions.join(" AND ")}`,
+         FROM ${WALL_METADATA} WHERE ${conditions.join(" AND ")}`,
         ...bindings,
       )
       .one();

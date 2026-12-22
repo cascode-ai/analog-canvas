@@ -111,6 +111,7 @@ export class ProjectSyncJournal {
     return this.fenced;
   }
   private reconciledAt = 0;
+  private reconciliationAttempt = 0;
   private peerAcknowledgements = { outbound: 0, inbound: 0 };
   constructor(
     private readonly sql: SqlStorage,
@@ -939,6 +940,7 @@ export class ProjectSyncJournal {
   }
 
   async reconcile(peer: ProjectSyncStatus): Promise<Response> {
+    const attempt = ++this.reconciliationAttempt;
     if (
       !isRecord(peer) ||
       typeof peer.epoch !== "string" ||
@@ -976,7 +978,13 @@ export class ProjectSyncJournal {
     let valid =
       ["cn", "overseas"].includes(peer.origin) &&
       peer.origin !== local.origin &&
-      (!local.received || local.received.epoch === peer.epoch) &&
+      (peer.compactedThrough === undefined ||
+        (Number.isSafeInteger(peer.compactedThrough) &&
+          peer.compactedThrough >= 0 &&
+          peer.compactedThrough <= peer.sequence)) &&
+      (!local.received ||
+        (local.received.epoch === peer.epoch &&
+          local.received.sequence <= peer.sequence)) &&
       (!received ||
         (received.origin === local.origin &&
           received.epoch === local.epoch &&
@@ -989,15 +997,34 @@ export class ProjectSyncJournal {
     if (valid && received && received.sequence > 0) {
       valid = await this.matchesReceipt(received.sequence, received.hash);
     }
-    this.fenced = !valid;
+    // A newer check may have recorded a higher recovery floor while we
+    // hashed the receipt. Only the latest check can publish its verdict.
+    if (attempt !== this.reconciliationAttempt)
+      return Response.json(
+        { error: "superseded-reconciliation" },
+        { status: 409 },
+      );
     const compactedThrough = this.compactedThrough();
-    if (valid && (received?.sequence ?? 0) < compactedThrough) {
+    const inbound = local.received?.sequence ?? 0;
+    if (
+      valid &&
+      ((received?.sequence ?? 0) < compactedThrough ||
+        inbound < peer.compactedThrough)
+    ) {
+      // A stale cursor cannot change the current write fence in either direction.
       this.peerAcknowledgements = { outbound: 0, inbound: 0 };
       return Response.json(
-        { error: "compacted-cursor", floor: compactedThrough },
+        {
+          error: "compacted-cursor",
+          floor:
+            inbound < peer.compactedThrough
+              ? peer.compactedThrough
+              : compactedThrough,
+        },
         { status: 409 },
       );
     }
+    this.fenced = !valid;
     if (valid) this.reconciledAt = Date.now();
     if (valid)
       this.peerAcknowledgements = {

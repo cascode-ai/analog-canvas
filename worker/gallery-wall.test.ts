@@ -460,8 +460,8 @@ describe("newest-first gallery feed", () => {
     const createIndex = env.galleryQueries.find((q) =>
       q.includes("CREATE INDEX IF NOT EXISTS idx_gallery_entries_feed_stats"),
     )!;
-    // Shuffle lets the statistics run before and after the metadata index
-    // exists. Chronological filters rely on it for their page of IDs.
+    // Give the required index only status for the baseline. The pair
+    // counts then have to read the full rows for the missing fields.
     const first = await orderedPage(env, "random", "gallery");
     const variants = [
       "",
@@ -499,7 +499,11 @@ describe("newest-first gallery feed", () => {
       return results;
     };
     env.gallerySql.exec("DROP INDEX idx_gallery_entries_feed_stats_wall");
+    env.gallerySql.exec(
+      "CREATE INDEX idx_gallery_entries_feed_stats_wall ON gallery_entries(status)",
+    );
     const before = await read();
+    env.gallerySql.exec("DROP INDEX idx_gallery_entries_feed_stats_wall");
     env.gallerySql.exec(createIndex);
     const after = await read();
     expect(after).toEqual(before);
