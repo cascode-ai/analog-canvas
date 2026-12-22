@@ -13,7 +13,11 @@ import {
   type GalleryTreeConcept,
 } from "../gallery-concept-tree";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
-import { compareGalleryLabels, galleryTagLabel } from "../gallery-tag-label";
+import {
+  ANY_CUSTOM_TAG,
+  compareGalleryLabels,
+  galleryTagLabel,
+} from "../gallery-tag-label";
 import type { GalleryConceptTreeProps } from "./gallery-concept-tree";
 
 const CUSTOM = "Custom & legacy";
@@ -33,7 +37,12 @@ export default function GalleryConceptTreeBody({
     const byTag = new Map(counts.tags.map(({ tag, count }) => [tag, count]));
     for (const tag of selection.tags) if (!byTag.has(tag)) byTag.set(tag, 0);
     return [...byTag]
-      .filter(([tag]) => !galleryOriginTagMark(tag) && !tree.resolveTag(tag))
+      .filter(
+        ([tag]) =>
+          tag !== ANY_CUSTOM_TAG &&
+          !galleryOriginTagMark(tag) &&
+          !tree.resolveTag(tag),
+      )
       .map(([tag, count]) => ({ tag, count, label: galleryTagLabel(tag) }))
       .sort((a, b) => compareGalleryLabels(a.label, b.label));
   }, [tree, counts.tags, selection.tags]);
@@ -153,6 +162,11 @@ export default function GalleryConceptTreeBody({
 
   const attributeIds = tree.attributes.concepts.map((concept) => concept.id);
   const customTags = custom.map(({ tag }) => tag);
+  const anyCustom = selection.tags.includes(ANY_CUSTOM_TAG);
+  // The other tags chosen are origins, the Source row's.
+  const otherTags = selection.tags.filter(
+    (tag) => tag !== ANY_CUSTOM_TAG && !customTags.includes(tag),
+  );
   return (
     <div className="gallery-tag-groups" aria-busy={countsLoading}>
       {tree.groups.map(({ name, functions }, index) => {
@@ -266,13 +280,13 @@ export default function GalleryConceptTreeBody({
         ? group(
             CUSTOM,
             customTags,
-            customTags.filter((tag) => selection.tags.includes(tag)).length,
+            anyCustom
+              ? customTags.length
+              : customTags.filter((tag) => selection.tags.includes(tag)).length,
             counts.custom ?? custom.reduce((sum, each) => sum + each.count, 0),
             (all) =>
               onChange({
-                tags: all
-                  ? [...new Set([...selection.tags, ...customTags])]
-                  : selection.tags.filter((tag) => !customTags.includes(tag)),
+                tags: all ? [...otherTags, ANY_CUSTOM_TAG] : otherTags,
               }),
             custom.map(({ tag, count, label }) =>
               option(
@@ -283,7 +297,13 @@ export default function GalleryConceptTreeBody({
                 },
                 selection.tags.includes(tag),
                 count,
-                () => onChange({ tags: toggle(selection.tags, tag) }),
+                // One tag narrows the whole group to itself.
+                () =>
+                  onChange({
+                    tags: anyCustom
+                      ? [...otherTags, tag]
+                      : toggle(selection.tags, tag),
+                  }),
               ),
             ),
             tree.groups.length + 1,

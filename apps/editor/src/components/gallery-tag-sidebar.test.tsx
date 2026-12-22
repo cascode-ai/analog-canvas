@@ -1,6 +1,11 @@
-import { createElement } from "react";
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
+import { createDefaultGalleryFilters } from "../gallery-filters";
+import { ANY_CUSTOM_TAG } from "../gallery-tag-label";
+import { chosenGalleryFilters } from "./gallery-sidebar-filters";
 import type { GalleryConceptSelection } from "../gallery-concept-selection";
 import { galleryConceptTree } from "../gallery-concept-tree";
 import {
@@ -12,6 +17,8 @@ import {
   GalleryTagSidebar,
   stickySidebarMaxHeight,
 } from "./gallery-tag-sidebar";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const NONE: GalleryConceptSelection = {
   functions: [],
@@ -45,6 +52,49 @@ const render = (
       tree: galleryConceptTree(),
     }),
   );
+
+it("chooses every custom tag as one filter, with one chip (#3176)", () => {
+  const picked: Partial<GalleryConceptSelection>[] = [];
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const show = (tags: string[]) =>
+    act(() =>
+      root.render(
+        createElement(GalleryConceptTreeView, {
+          counts: COUNTS,
+          selection: { ...NONE, tags },
+          onChange: (patch) => picked.push(patch),
+          tree: galleryConceptTree(),
+        }),
+      ),
+    );
+  const press = (selector: string) =>
+    act(() => host.querySelector<HTMLElement>(selector)!.click());
+  const group = '[role="checkbox"][aria-label="Custom & legacy"]';
+  show(["virtuoso-exported"]);
+  press(group);
+  expect(picked.pop()).toEqual({
+    tags: ["virtuoso-exported", ANY_CUSTOM_TAG],
+  });
+
+  show(["virtuoso-exported", ANY_CUSTOM_TAG]);
+  expect(host.querySelector(group)?.getAttribute("aria-checked")).toBe("true");
+  press(group);
+  expect(picked.pop()).toEqual({ tags: ["virtuoso-exported"] });
+  // One of its tags narrows the group to itself.
+  press('[data-testid="gallery-tag-option-new-custom-tag"]');
+  expect(picked.pop()).toEqual({
+    tags: ["virtuoso-exported", "new custom tag"],
+  });
+  act(() => root.unmount());
+
+  expect(
+    chosenGalleryFilters({
+      ...createDefaultGalleryFilters(),
+      tags: [ANY_CUSTOM_TAG],
+    }).map(({ label, remove }) => [label, remove]),
+  ).toEqual([["Custom & legacy", { tags: [] }]]);
+});
 
 it("lists groups with their functions' counts, the attributes, and only tags that name no concept as custom (#2751)", () => {
   const markup = render({ tags: ["legacy tag"] });

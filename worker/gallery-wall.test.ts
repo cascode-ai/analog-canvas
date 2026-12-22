@@ -1803,6 +1803,40 @@ describe("gallery circuit tags", () => {
     });
   });
 
+  it("counts and filters the circuits with any custom tag alike (#3176)", async () => {
+    const env = environment();
+    const cookie = await adminOf(env);
+    for (const [name, tags] of [
+      ["Custom", ["my bench", "ota"]],
+      ["Two custom", ["8t", "+trimming"]],
+      ["Named by an alias", ["op-amp"]],
+      ["Exported", ["virtuoso-exported"]],
+      ["Untagged", []],
+    ] as const)
+      await route(
+        env,
+        submissionRequest(
+          { name, tags, projectText: projectText(name) },
+          { cookie },
+        ),
+      );
+    // Rows written before tags were canonicalized keep an alias as written.
+    env.gallerySql.exec(
+      "UPDATE gallery_entries SET tags=',op-amp,' WHERE name='Named by an alias'",
+    );
+    const read = async (path: string) =>
+      (await route(env, new Request(`${ORIGIN}/api/gallery${path}`))).json();
+    const { groups } = await read("/tags");
+    expect(groups).toContainEqual({ group: "Custom & legacy", count: 2 });
+    const { entries, total } = await read("?tags=*custom");
+    expect(total).toBe(2);
+    expect(entries.map((entry: { name: string }) => entry.name).sort()).toEqual(
+      ["Custom", "Two custom"],
+    );
+    // Beside a named tag, either will do.
+    expect((await read("?tags=*custom,virtuoso-exported")).total).toBe(3);
+  });
+
   it("normalizes tags on write, filters as an OR-union, and aggregates", async () => {
     const env = environment();
     const adminCookie = await adminOf(env);

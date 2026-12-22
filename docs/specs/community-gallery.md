@@ -192,7 +192,8 @@ restrictive CSP.
   refresh or filter change.
 - Filters, all applied before the first page's statistics:
   `author` (byline, ignoring ASCII letter case) or `owner` (account),
-  `tags=a,b` (ANY, exact stored text), `functions=`, `implementations=` and
+  `tags=a,b` (ANY, exact stored text; `*custom` is any tag that names no
+  concept), `functions=`, `implementations=` and
   `attributes=` (comma-separated [concept](#classification-and-attention)
   ids: ANY within one, every one given must match; at most 64 each; an id
   the taxonomy lacks narrows to nothing),
@@ -392,7 +393,7 @@ restrictive CSP.
   Attributes**, then **Custom & legacy**: only tags that name no concept,
   each an exact `tags` filter. A group counts its functions' circuits and
   opens by itself while one of them is chosen; its checkbox chooses or lets
-  go all of them. Choosing a function opens its implementations beneath it;
+  go all of them, and that of **Custom & legacy** is one choice with one chip. Choosing a function opens its implementations beneath it;
   letting it go lets go the implementations no chosen function still
   offers. Choosing a concept's tag on a card chooses the concept. Gallery
   Review's Filter shows the same tree over its queue, with the same rule.
@@ -415,7 +416,8 @@ diagrams`.
   removed in one click
   (`Remove Liked for 12 circuits or the 2 tags for 4.`). Several tags or
   sizes go as one, since a circuit with any of them matches.
-- Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed.
+- Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed;
+  a `q` of symbols alone asks nothing.
   Without `fields`, the [concept rule](#classification-and-attention) reads
   the longest runs of words naming a concept as that concept, so `运放`,
   `op-amp`, `OPA` and `Operational Amplifier` answer the same. Each concept

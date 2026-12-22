@@ -306,6 +306,10 @@ describe("gallery filter preferences", () => {
 
   it("bounds the search a link carries", () => {
     expect(
+      // Symbols alone ask nothing (#3176).
+      parseGalleryFilterQuery("?q=%25").filters.search,
+    ).toBe("");
+    expect(
       parseGalleryFilterQuery(`?q=${"s".repeat(400)}`).filters.search,
     ).toBe("s".repeat(200));
   });
