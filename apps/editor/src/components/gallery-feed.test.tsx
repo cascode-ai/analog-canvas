@@ -897,7 +897,7 @@ describe("The Sim mark", () => {
     expect(card("target")).toContain(">11.9664 MHz<");
   });
 
-  it("opens with the wall card's Sim mark and readings, before and without better ones (#3175)", () => {
+  it("opens with the wall card's Sim mark and readings (#3175)", () => {
     const opened = tile(
       {
         ...entry,

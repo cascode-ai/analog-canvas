@@ -239,12 +239,12 @@ button.gallery-tile-reference[aria-pressed="true"] {
   color: inherit;
   cursor: pointer;
 }
-.gallery-measurement button > span:first-child {
+.gallery-measurement-readings {
   display: flex;
   flex-wrap: wrap;
   gap: 0 16px;
 }
-.gallery-measurement button > span:last-child {
+.gallery-measurement-conditions {
   flex-basis: 100%;
   color: var(--icm-text-muted);
 }
