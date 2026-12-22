@@ -27,7 +27,8 @@ export function entryResult(name: string, result: unknown) {
   if (name === "render" && !failed) {
     const response = result as Awaited<
       ReturnType<AgentSessionClient["render"]>
-    >;
+    > & { png?: { data: string } | { omitted: string } };
+    const { png } = response;
     return {
       content: [
         {
@@ -38,6 +39,7 @@ export function entryResult(name: string, result: unknown) {
             byteLength: response.artifact.byteLength,
             sha256: response.artifact.sha256,
             diagnostics: response.diagnostics.length,
+            ...(png && "omitted" in png ? { pngOmitted: png.omitted } : {}),
           }),
         },
         {
@@ -45,6 +47,9 @@ export function entryResult(name: string, result: unknown) {
           data: response.artifact.data,
           mimeType: "image/svg+xml",
         },
+        ...(png && "data" in png
+          ? [{ type: "image" as const, data: png.data, mimeType: "image/png" }]
+          : []),
       ],
     };
   }

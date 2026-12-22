@@ -208,6 +208,9 @@ describe("the Agent client's receipts and revisions against the live editor", ()
     expect(report.mode).toBe("claimed");
     expect(report.context).toBeNull();
     expect(client.connection.snapshot.state).toBe("editor-offline");
+    // A closed page never comes back: the Agent is told what to ask for.
+    const refused = await client.refreshSnapshot().catch((error) => error);
+    expect(refused.toJSON().nextAction).toContain("new connection message");
     // The active pairing survives: once the editor is back, connect()
     // resumes it without another claim.
     detached = false;

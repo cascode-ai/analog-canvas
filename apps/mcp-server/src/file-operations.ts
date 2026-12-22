@@ -116,13 +116,7 @@ export async function exportFile(
   const outputPath = resolve(options.outputPath);
   await mkdir(dirname(outputPath), { recursive: true });
   await writeFile(outputPath, bytes);
-  const dimensions =
-    options.artifact === "png" &&
-    bytes.length >= 24 &&
-    bytes.readUInt32BE(0) === 0x89504e47 &&
-    bytes.toString("ascii", 12, 16) === "IHDR"
-      ? { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
-      : {};
+  const dimensions = options.artifact === "png" ? pngSize(bytes) : undefined;
   return {
     ok: true,
     artifact: options.artifact,
@@ -136,6 +130,56 @@ export async function exportFile(
     ...(response.review ? { review: response.review } : {}),
     ...(response.warnings ? { warnings: response.warnings } : {}),
   };
+}
+
+/** Model hosts refuse an image past 8000 px a side or about 5 MB of base64. */
+const IMAGE_MAX_PX = 8000;
+const IMAGE_MAX_BASE64 = 5_000_000;
+
+/**
+ * The formal drawing as a PNG with its own fonts, for a host that shows no
+ * SVG. A page or grant that cannot give one leaves the SVG to stand alone.
+ */
+export async function renderPng(
+  client: AgentSessionClient,
+  documentId: string,
+  bounds?: { x: number; y: number; width: number; height: number },
+): Promise<{ data: string } | { omitted: string }> {
+  const omitted = (reason: string) => ({
+    omitted: `${reason}. export_file artifact "png" saves one`,
+  });
+  try {
+    const response = await client.fileResource({
+      apiVersion: AGENT_API_VERSION,
+      requestId: requestId(),
+      operation: "download",
+      artifact: "png",
+      documentId,
+      ...(bounds ? { bounds } : {}),
+    });
+    if (!response.ok || response.operation !== "download")
+      return omitted(response.ok ? "No PNG" : response.error.message);
+    const { data } = response.artifact;
+    const size = pngSize(Buffer.from(data, "base64"));
+    return size &&
+      (Math.max(size.width, size.height) > IMAGE_MAX_PX ||
+        data.length > IMAGE_MAX_BASE64)
+      ? omitted(
+          `The PNG is ${size.width} × ${size.height} px, more than a chat takes: render parts with bounds`,
+        )
+      : { data };
+  } catch (error) {
+    if (!(error instanceof AgentSessionError)) throw error;
+    return omitted(error.message);
+  }
+}
+
+function pngSize(bytes: Buffer): { width: number; height: number } | undefined {
+  return bytes.length >= 24 &&
+    bytes.readUInt32BE(0) === 0x89504e47 &&
+    bytes.toString("ascii", 12, 16) === "IHDR"
+    ? { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
+    : undefined;
 }
 
 async function workspaceIds(

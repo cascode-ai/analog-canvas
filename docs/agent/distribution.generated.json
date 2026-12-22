@@ -141,7 +141,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "2c77b5ccbbb727b427aa8227bb133c36dff7941db92e2a3b32c8d5841323cb51"
+      "sha256": "acf94c609396bc14bae9c9e9a75044980c61da55e01616a0db8eb893745d3e7f"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -719,7 +719,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "eccffb50ecf65758c393677eac294af7b6579e150a275308b16ec2dd026dcd10"
+      "sha256": "565df0724f3e0e2f1a5dd7cc3fc53aa84bb19f1188c81a28bb895b68a26ef055"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",

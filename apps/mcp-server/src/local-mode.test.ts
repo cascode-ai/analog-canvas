@@ -446,6 +446,9 @@ describe("MCP local mode (#1498)", () => {
     expect(Buffer.from(artifact.data, "base64").toString("utf8")).toContain(
       "<svg",
     );
+    // Beside it, a PNG for a host that shows no SVG (#3180).
+    const { data } = rendered.png as { data: string };
+    expect(Buffer.from(data, "base64").toString("latin1", 1, 4)).toBe("PNG");
     expect(await tool("netlist_code", { action: "read" })).toMatchObject({
       ok: true,
       netlist: { status: "ready", text: expect.stringContaining("R2") },

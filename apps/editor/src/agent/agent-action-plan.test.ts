@@ -2369,4 +2369,33 @@ describe("the editor plans an Agent's action list", () => {
     });
     expect(controller.document).toEqual(before);
   });
+
+  it("names what a refused edit would lose or join (#3180)", async () => {
+    const { client } = await editor();
+    const target = { kind: "instance", reference: "R1" };
+    const built = await client.applyActions([
+      place("resistor", "R1", 100),
+      place("resistor", "R2", 200),
+      place("vdd-port", "VDD", 300),
+      { ...place("ground", "G", 400), id: "gnd", reference: undefined },
+      { kind: "connect", from: pin("R1", "1"), to: pin("R2", "1") },
+      { kind: "add-label", target: pin("R1", "1"), text: "VX" },
+    ]);
+    expect(built.ok, built.message).toBe(true);
+    const collapsed = await client.applyActions([
+      {
+        kind: "move",
+        target,
+        pinAnchor: { pinName: "1", position: { x: 200, y: 80 } },
+      },
+    ]);
+    expect(collapsed.ok).toBe(false);
+    expect(collapsed.message).toContain('the label "VX"');
+    const shorted = await client.applyActions([
+      { kind: "connect", from: pin("VDD", "P"), to: pin("gnd", "0") },
+    ]);
+    expect(shorted.message).toMatch(
+      /incompatible power domains: (?:VDD and 0|0 and VDD)$/u,
+    );
+  });
 });

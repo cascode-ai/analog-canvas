@@ -2722,10 +2722,11 @@ export class AgentSessionDO {
         allowedOrigin,
         headers,
       );
+    const cells = machine.documentIds;
     return jsonResponse(
       errorBody(
         "TOKEN_SCOPE_INSUFFICIENT",
-        `Document ${documentId} is outside the authorized session: it is not a Cell of the Project the editor tab has open. Call connect() to resume onto the tab's current Project and use its documentIds.`,
+        `"${documentId}" is not the ID of a Cell of the Project the editor tab has open. Its Cell IDs: ${cells.slice(0, 20).join(", ")}${cells.length > 20 ? ` and ${cells.length - 20} more` : ""}. Call connect() to resume onto a Project opened since.`,
       ),
       403,
       allowedOrigin,

@@ -1941,6 +1941,8 @@ describe("MCP tools on the live editor", () => {
       byteLength: bytes.byteLength,
       sha256: createHash("sha256").update(bytes).digest("hex"),
       diagnostics: expect.any(Number),
+      // Node has no page to draw the PNG: the SVG stands alone, and says why.
+      pngOmitted: expect.stringContaining("export_file"),
     });
   });
 

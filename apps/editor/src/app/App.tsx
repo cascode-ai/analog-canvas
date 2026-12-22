@@ -875,8 +875,13 @@ function WorkspaceEditor({
     // the session's completion would otherwise plan on the pointer-down
     // document and stamp the live revision, silently reverting this commit
     // (audit #8). The session's own commit runs after its cleanup, so this
-    // is a no-op for ordinary drags.
-    canvasDragSessionRef.current?.cancel();
+    // is a no-op for ordinary drags. An Agent's edit in another Cell leaves
+    // the pointer-down document as it was.
+    const open = project.documents.find((item) => item.id === document.id);
+    if (canvasDragSessionRef.current && open?.revision !== document.revision) {
+      canvasDragSessionRef.current.cancel();
+      setStatus("Drag cancelled: the drawing changed. Drag again.");
+    }
     stageRecovery(project, { cloudBinding });
   });
   const rnlImports = useRef(

@@ -89,7 +89,7 @@ export class AgentSessionError extends Error {
         this.message,
         this.category,
         this.httpStatus,
-        "No dispatch. Wait for this editor to reconnect and confirm its target before retrying.",
+        "No dispatch. Wait for this editor to reconnect and confirm its target before retrying. If the person closed the page, it does not come back: ask for a new connection message (Agent > New connection), or for a Canvas task retry open_canvas with its taskRef.",
         { ...target, state: "not-dispatched" },
       );
     } else return this;

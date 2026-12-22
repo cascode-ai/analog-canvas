@@ -1208,7 +1208,9 @@ export class BrowserAgentProjectHost {
       return this.error(
         request,
         "NETLIST_EDIT_INVALID",
-        plan.message,
+        plan.line === undefined
+          ? plan.message
+          : `Line ${plan.line} changes more than a value. A netlist edit changes device names, models and parameter values, in the lines read-netlist gave; change connections with circuit edits. Nothing was changed.`,
         "fix-input",
       );
     }

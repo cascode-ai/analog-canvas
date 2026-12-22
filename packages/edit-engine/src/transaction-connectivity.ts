@@ -59,7 +59,12 @@ export function mergeBaseNets(
     return {
       ok: false,
       code: "EDIT_PRECONDITION",
-      message: "Cannot merge Nets with incompatible power domains",
+      message: `Cannot merge Nets with incompatible power domains: ${[
+        target,
+        source,
+      ]
+        .map(({ id }) => logicalNets.byBaseNetId.get(id)?.name ?? id)
+        .join(" and ")}`,
       netIds: [target.id, source.id],
     };
   }

@@ -30,7 +30,14 @@ export type NetlistCodeEditPlan =
       edits: ProjectStructureEdit[];
       instances: PrintedNetlistInstance[];
     }
-  | { ok: false; message: string };
+  | NetlistCodeEditRefusal;
+
+type NetlistCodeEditRefusal = {
+  ok: false;
+  message: string;
+  /** The first line that changes more than a printed value. */
+  line?: number;
+};
 
 type NetlistCodeEditAnalysis =
   | {
@@ -43,7 +50,7 @@ type NetlistCodeEditAnalysis =
       }[];
       modelUpdates?: ProjectModelSource[];
     }
-  | { ok: false; message: string };
+  | NetlistCodeEditRefusal;
 
 const literal = (text: string) =>
   text
@@ -100,7 +107,16 @@ function compilePrintedFields(baseline: ReadyExport) {
   if (fieldIndex !== fields.length) return null;
   return (source: string) => {
     const after = lines(source);
-    if (steps.length !== after.length) return null;
+    // The scaffold's first line that differs, counted as an editor counts it.
+    const lineAt = (index: number) =>
+      source.slice(0, after[index]?.index ?? source.length).split(/\r\n?|\n/u)
+        .length;
+    if (steps.length !== after.length) {
+      const changed = after.findIndex(
+        (line, index) => !steps[index]?.pattern.test(line[0]),
+      );
+      return lineAt(changed < 0 ? after.length : changed);
+    }
     const values: string[] = [];
     const ranges: [number, number][] = [];
     for (let lineIndex = 0; lineIndex < steps.length; lineIndex++) {
@@ -114,7 +130,7 @@ function compilePrintedFields(baseline: ReadyExport) {
           return null;
         throw error;
       }
-      if (!match) return null;
+      if (!match) return lineAt(lineIndex);
       for (let index = firstField; index < endField; index++) {
         const capture = index - firstField + 1;
         values.push(match[capture]!);
@@ -191,9 +207,10 @@ export function createNetlistCodeEditSession(
     const fields = baseline.locations.fields;
     if (matcher === undefined) matcher = compilePrintedFields(baseline);
     const match = matcher?.(source);
-    if (!match)
+    if (!match || typeof match === "number")
       return {
         ok: false,
+        ...(match ? { line: match } : {}),
         message:
           "Edit device names, models and parameter values here. Use node actions or the canvas for connection changes. Discard the draft to restore the circuit's netlist.",
       };

@@ -4065,7 +4065,9 @@ describe("public Agent session routes", () => {
     expect(await stale!.json()).toMatchObject({
       error: {
         code: "TOKEN_SCOPE_INSUFFICIENT",
-        message: expect.stringContaining("Call connect()"),
+        message: expect.stringMatching(
+          /Its Cell IDs: ag-1755-main\. Call connect\(\)/u,
+        ),
       },
     });
     const status = await routeAgentSessionRequest(

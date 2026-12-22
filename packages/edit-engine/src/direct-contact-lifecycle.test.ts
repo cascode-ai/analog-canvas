@@ -629,7 +629,9 @@ describe("direct-contact transform lifecycle", () => {
       ok: false,
       error: {
         code: "EDIT_PRECONDITION",
-        message: "Cannot merge Nets with incompatible power domains",
+        message: expect.stringMatching(
+          /^Cannot merge Nets with incompatible power domains: .+ and .+$/u,
+        ),
       },
     });
   });

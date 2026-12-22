@@ -36,6 +36,8 @@ describe("HTTP executable adapter", () => {
     expect(httpCommandReadsStdin("list-tools")).toBe(false);
     expect(httpCommandReadsStdin("resource")).toBe(true);
     expect(httpCommandReadsStdin("circuit_place")).toBe(true);
+    // A mistyped tool is refused at once, not when its input ends (#3180).
+    expect(httpCommandReadsStdin("nosuch")).toBe(false);
   });
   it("gives an installed CLI the MCP server's tools, Web task launch included, and its offline reference", async () => {
     const cli = {
