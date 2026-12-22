@@ -4065,7 +4065,7 @@ function WorkspaceEditor({
   const {
     fitView,
     panView,
-    zoomViewAtCenter,
+    zoomView,
     handleWheel,
     zoomAtClientPoint,
     beginCanvasGesture,
@@ -5405,6 +5405,7 @@ function WorkspaceEditor({
     addPlainText,
     fitView,
     panView,
+    zoomView,
     openProperties,
     closeProperties,
     circuitClipboard,
@@ -8860,8 +8861,8 @@ function WorkspaceEditor({
             { leavesEditor: true },
           );
         }}
-        onZoomOut={() => zoomViewAtCenter(1.2)}
-        onZoomIn={() => zoomViewAtCenter(0.84)}
+        onZoomOut={() => zoomView("out")}
+        onZoomIn={() => zoomView("in")}
         onFitView={() => editorCommands.execute({ id: "view.fit" })}
       />
     </main>

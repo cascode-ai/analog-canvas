@@ -215,6 +215,20 @@ export function resolveEditorShortcut(
     };
   }
 
+  // The view keys work in the middle of any tool. "=" is "+" without Shift.
+  if (plain && (event.key === "+" || event.key === "="))
+    return {
+      kind: "run-command",
+      command: { id: "view.zoom", direction: "in" },
+    };
+  if (plain && !event.shiftKey && event.key === "-")
+    return {
+      kind: "run-command",
+      command: { id: "view.zoom", direction: "out" },
+    };
+  if (plain && !event.shiftKey && event.key === "0")
+    return { kind: "run-command", command: { id: "view.fit" } };
+
   if (interactionActive) {
     if (commandModifier && key === "a") {
       return { kind: "blocked-interaction-command", command: "Select All" };

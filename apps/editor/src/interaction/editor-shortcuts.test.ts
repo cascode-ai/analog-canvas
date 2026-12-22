@@ -322,6 +322,27 @@ describe("editor shortcut contract", () => {
     expect(resolve("ArrowRight", { isTyping: true })).toBeNull();
   });
 
+  it("zooms and fits with +, - and 0, in any tool but not while typing", () => {
+    for (const interactionMode of ["idle", "wire", "drawing"] as const) {
+      for (const key of ["+", "="])
+        expect(resolve(key, { interactionMode })).toEqual(
+          command({ id: "view.zoom", direction: "in" }),
+        );
+      expect(resolve("-", { interactionMode })).toEqual(
+        command({ id: "view.zoom", direction: "out" }),
+      );
+      expect(resolve("0", { interactionMode })).toEqual(
+        command({ id: "view.fit" }),
+      );
+    }
+    for (const key of ["+", "-", "0"]) {
+      expect(resolve(key, { isTyping: true })).toBeNull();
+      // The browser keeps its own page zoom.
+      expect(resolve(key, {}, { ctrlKey: true })).toBeNull();
+      expect(resolve(key, {}, { metaKey: true })).toBeNull();
+    }
+  });
+
   it("opens Wire options with F3 only while Wire owns the canvas", () => {
     expect(resolve("F3")).toBeNull();
     expect(resolve("F3", { interactionMode: "wire" })).toEqual({

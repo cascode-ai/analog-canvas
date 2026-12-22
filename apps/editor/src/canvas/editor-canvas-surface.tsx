@@ -51,6 +51,7 @@ import {
   NetLabelEditorOverlay,
 } from "./editor-wiring-overlay";
 import type { CameraRuntime } from "./camera-runtime";
+import { createCanvasSpacePan } from "./canvas-space-pan";
 import { createCanvasTouchNavigation } from "./canvas-touch-navigation";
 import { EDITOR_SHORTCUT_REFERENCE } from "../interaction/editor-shortcut-reference";
 import { TextDraftEditorOverlay } from "../features/text-editing/text-draft-overlay";
@@ -276,6 +277,33 @@ export function EditorCanvasSurface({
     window.addEventListener("blur", touchNavigation.clear);
     return () => window.removeEventListener("blur", touchNavigation.clear);
   }, [touchNavigation]);
+  const spacePan = useMemo(createCanvasSpacePan, []);
+  useEffect(() => {
+    // The attribute shows the hand without rendering the canvas again.
+    const mark = () =>
+      svgRef.current?.toggleAttribute("data-space-pan", spacePan.held());
+    const down = (event: KeyboardEvent) => {
+      if (!spacePan.keyDown(event)) return;
+      event.preventDefault();
+      mark();
+    };
+    const up = (event: KeyboardEvent) => {
+      spacePan.keyUp(event);
+      mark();
+    };
+    const clear = () => {
+      spacePan.clear();
+      mark();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", clear);
+    };
+  }, [spacePan]);
   useEffect(() => {
     onWheelRef.current = onWheel;
     onPinchRef.current = onPinch;
@@ -364,6 +392,12 @@ export function EditorCanvasSurface({
       window.removeEventListener("scroll", invalidate, true);
     };
   }, [cameraRuntime]);
+  const endNavigation = (event: ReactPointerEvent<SVGSVGElement>): boolean =>
+    spacePan.end(event, cameraRuntime) ||
+    touchNavigation.end(event, cameraRuntime);
+  /** The press just ended moved the view, so its click is not an edit. */
+  const navigated = () =>
+    spacePan.suppressClick() || touchNavigation.suppressClick();
   return (
     <section className="canvas-panel">
       {shortcutHintsVisible ? (
@@ -436,7 +470,8 @@ export function EditorCanvasSurface({
           pointerFrame.cancel();
           if (
             !(event.target as Element).closest("foreignObject") &&
-            touchNavigation.start(event, onTouchNavigationStart)
+            (spacePan.start(event) ||
+              touchNavigation.start(event, onTouchNavigationStart))
           ) {
             event.preventDefault();
             event.stopPropagation();
@@ -446,37 +481,32 @@ export function EditorCanvasSurface({
         }}
         onPointerMoveCapture={(event) => {
           if (!ownEvent(event)) return;
+          const { grid: step } = selectionHalo.document.presentation;
           if (
-            touchNavigation.move(
-              event,
-              cameraRuntime,
-              selectionHalo.document.presentation.grid,
-            )
+            spacePan.move(event, cameraRuntime, step) ||
+            touchNavigation.move(event, cameraRuntime, step)
           )
             event.stopPropagation();
         }}
         onPointerUpCapture={(event) => {
-          if (ownEvent(event) && touchNavigation.end(event, cameraRuntime))
-            event.stopPropagation();
+          if (ownEvent(event) && endNavigation(event)) event.stopPropagation();
         }}
         onPointerCancelCapture={(event) => {
-          if (ownEvent(event) && touchNavigation.end(event, cameraRuntime))
-            event.stopPropagation();
+          if (ownEvent(event) && endNavigation(event)) event.stopPropagation();
         }}
         onLostPointerCapture={(event) => {
-          if (event.target === event.currentTarget)
-            touchNavigation.end(event, cameraRuntime);
+          if (event.target === event.currentTarget) endNavigation(event);
         }}
         onClickCapture={(event) => {
           if (!ownEvent(event)) return;
-          if (event.detail > 0 && touchNavigation.suppressClick()) {
+          if (event.detail > 0 && navigated()) {
             event.preventDefault();
             event.stopPropagation();
           } else eventHandlers.onClickCapture?.(event);
         }}
         onDoubleClickCapture={(event) => {
           if (!ownEvent(event)) return;
-          if (touchNavigation.suppressClick()) {
+          if (navigated()) {
             event.preventDefault();
             event.stopPropagation();
           } else eventHandlers.onDoubleClickCapture?.(event);

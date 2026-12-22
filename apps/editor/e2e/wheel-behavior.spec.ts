@@ -69,6 +69,60 @@ test("held direction keys move the selection by grid steps with one Undo", async
   ]);
 });
 
+test("Space+drag pans over a part and mid-Wire without editing, and + - 0 zoom", async ({
+  page,
+}) => {
+  const project = createEmptyProject("space-pan", "Space pan");
+  const cell = project.documents[0]!;
+  cell.instances.push(
+    placedInstance("R1", "resistor", 300, 240),
+    placedInstance("R2", "resistor", 520, 240),
+  );
+  await openProject(page, project);
+  const canvas = page.getByTestId("schematic-canvas");
+  const view = async () =>
+    (await canvas.getAttribute("viewBox"))!.split(" ").map(Number);
+  const drag = async () => {
+    const part = (await page.getByTestId("hit-R1").boundingBox())!;
+    const at = { x: part.x + part.width / 2, y: part.y + part.height / 2 };
+    await page.mouse.move(at.x, at.y);
+    await page.keyboard.down("Space");
+    await expect(canvas).toHaveAttribute("data-space-pan");
+    await page.mouse.down();
+    await page.mouse.move(at.x + 60, at.y + 40, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up("Space");
+    await expect(canvas).not.toHaveAttribute("data-space-pan");
+    // The part is still under the pointer: the view moved with the hand.
+    const after = (await page.getByTestId("hit-R1").boundingBox())!;
+    expect(Math.abs(after.x - part.x - 60)).toBeLessThanOrEqual(2);
+    expect(Math.abs(after.y - part.y - 40)).toBeLessThanOrEqual(2);
+  };
+  await drag();
+  await expect(page.locator(".hit-target.selected")).toHaveCount(0);
+  await page.keyboard.press("w");
+  await drag();
+  await page.keyboard.press("Escape");
+  const saved = (await exportedProject(page)) as typeof project;
+  expect(saved.documents[0]!.routes).toEqual([]);
+  expect(saved.documents[0]!.instances[0]!.placement?.position).toEqual({
+    x: 300,
+    y: 240,
+  });
+
+  await canvas.focus();
+  const [, , width] = await view();
+  await page.keyboard.press("-");
+  await expect.poll(async () => (await view())[2]!).toBeGreaterThan(width!);
+  await page.keyboard.press("+");
+  await page.keyboard.press("+");
+  await expect.poll(async () => (await view())[2]!).toBeLessThan(width!);
+  await page.keyboard.press("0");
+  const fitted = await view();
+  await page.keyboard.press("f");
+  expect(await view()).toEqual(fitted);
+});
+
 test("two touch contacts pan and pinch without committing the single-finger Wire", async ({
   page,
 }) => {

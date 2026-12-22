@@ -44,6 +44,12 @@
   cursor: auto;
 }
 
+.schematic-canvas[data-space-pan],
+.schematic-canvas[data-space-pan] * {
+  cursor: grab;
+}
+.schematic-canvas[data-space-pan]:active,
+.schematic-canvas[data-space-pan]:active *,
 .schematic-canvas.pan-mode,
 .schematic-canvas.pan-mode * {
   cursor: grabbing;

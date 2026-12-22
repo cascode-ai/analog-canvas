@@ -66,6 +66,7 @@ function fixture(overrides: Partial<EditorCommandContext> = {}) {
     openProperties: vi.fn(),
     closeProperties: vi.fn(),
     panView: vi.fn(),
+    zoomView: vi.fn(),
     fitView: vi.fn(),
     report: vi.fn(),
   };

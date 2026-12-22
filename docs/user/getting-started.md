@@ -84,7 +84,8 @@ browser-local workspace is not a backup: save or export what you need.
   no outside connection, takes fresh names where needed, and looks like its
   source; **Use this drawing's style** under **Copied style** in Properties
   adopts the destination's style.
-- `Ctrl`+wheel zooms, middle-drag pans, `F` fits, `Ctrl+Z` undoes, `Ctrl+Y` or
+- `Ctrl`+wheel, `+` and `-` zoom, middle-drag or `Space`+drag pans, `F` or `0`
+  fits, `Ctrl+Z` undoes, `Ctrl+Y` or
   `Ctrl+Shift+Z` redoes. Shortcuts do not fire while typing, except
   `Ctrl/Cmd+S` and `Ctrl/Cmd+Shift+S`.
 
