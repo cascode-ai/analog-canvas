@@ -10,7 +10,7 @@ import {
   createLabelClearanceContext,
   resolveDocumentStyleProfile,
 } from "@icm/derived";
-import type { SchematicEdit } from "@icm/edit-engine";
+import { executeTransaction, type SchematicEdit } from "@icm/edit-engine";
 import {
   InMemorySymbolResolver,
   builtInSymbols,
@@ -19,6 +19,7 @@ import {
 } from "@icm/symbols";
 
 import { defaultInstanceDisplayAnnotations } from "./default-instance-display";
+import { instanceDisplayEdits } from "./instance-display-edits";
 import {
   arrangeNewlyStruckLabels,
   withStruckLabelsArranged,
@@ -280,5 +281,106 @@ describe("labels a change newly strikes with a wire (#1366)", () => {
       ),
     ).toEqual([value.id]);
     expect(wiresAcross(applied(after, edits), builtIn, value.id)).toEqual([]);
+  });
+
+  /** A differential pair whose sources meet on one wire at the pins. */
+  function pairOnTailWire() {
+    const document = createEmptyDocument("d", "Pair");
+    for (const [id, x, mirror] of [
+      ["M1", 300, "none"],
+      ["M2", 420, "horizontal"],
+    ] as const) {
+      const instance = {
+        id,
+        reference: id,
+        symbolId: "nmos",
+        placement: { position: { x, y: 260 }, rotation: 0 as const, mirror },
+        netlist: { parameters: { w: "1u", l: "150n", nf: "1", m: "1" } },
+      };
+      document.instances.push(instance);
+      document.annotations.push(
+        ...defaultInstanceDisplayAnnotations(
+          document,
+          instance,
+          builtIn,
+          resolveDocumentStyleProfile(document.presentation),
+        ),
+      );
+    }
+    wire(document, "tail", { x: 310, y: 280 }, { x: 410, y: 280 });
+    return document;
+  }
+  const showValues = (document: SchematicDocument) =>
+    executeTransaction(
+      document,
+      {
+        transactionId: "show",
+        documentId: document.id,
+        expectedRevision: document.revision,
+        actor: { kind: "human", id: "test" },
+        edits: withStruckLabelsArranged(
+          document,
+          builtIn,
+          instanceDisplayEdits(document, builtIn, ["M1", "M2"], {
+            showValue: true,
+          }),
+        ),
+      },
+      { symbolResolver: builtIn },
+    );
+  const valueOf = (document: SchematicDocument, id: string) =>
+    document.annotations.find(
+      (item) =>
+        item.binding?.kind === "instance-value" &&
+        item.binding.instanceId === id,
+    )!;
+
+  it("shows W/L clear of the wire its default row lies on (#3161)", () => {
+    const document = pairOnTailWire();
+    const plain = applied(
+      { ...document, annotations: [...document.annotations] },
+      [],
+    );
+    for (const edit of instanceDisplayEdits(document, builtIn, ["M1"], {
+      showValue: true,
+    }))
+      if (edit.kind === "upsert_schematic_annotation")
+        plain.annotations.push(edit.annotation);
+    expect(wiresAcross(plain, builtIn, valueOf(plain, "M1").id)).toEqual([
+      "tail",
+    ]);
+
+    const result = showValues(document);
+    if (!result.ok) throw new Error(result.error.message);
+    for (const id of ["M1", "M2"]) {
+      const value = valueOf(result.document, id);
+      expect(value.visible).not.toBe(false);
+      expect(wiresAcross(result.document, builtIn, value.id)).toEqual([]);
+    }
+  });
+
+  it("leaves a value a person placed where it is when it is shown again", () => {
+    const document = pairOnTailWire();
+    for (const edit of instanceDisplayEdits(document, builtIn, ["M1"], {
+      showValue: true,
+    }))
+      if (
+        edit.kind === "upsert_schematic_annotation" &&
+        edit.annotation.anchor.kind === "object"
+      )
+        document.annotations.push({
+          ...edit.annotation,
+          visible: false,
+          anchor: {
+            ...edit.annotation.anchor,
+            localOffset: { x: 37, y: 23 },
+            fallbackPosition: { x: 337, y: 283 },
+          },
+        });
+    const result = showValues(document);
+    if (!result.ok) throw new Error(result.error.message);
+    const value = valueOf(result.document, "M1");
+    expect(value.visible).not.toBe(false);
+    expect(value.anchor).toMatchObject({ localOffset: { x: 37, y: 23 } });
   });
 });

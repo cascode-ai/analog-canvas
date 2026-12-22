@@ -46,6 +46,7 @@ function wireRoutingModeLabel(mode: WireRoutingMode): string {
 function issuesBadge(issues: {
   errorCount: number;
   warningCount: number;
+  observationCount?: number;
   checkStatus?: import("../../app/project-check").ProjectCheckStatus;
 }): {
   severity: "error" | "warning" | "none";
@@ -87,7 +88,9 @@ function issuesBadge(issues: {
   }
   return {
     severity: "none",
-    label: "No issues found",
+    label: issues.observationCount
+      ? `No errors · ${plural(issues.observationCount, "observation")}`
+      : "No issues found",
     title: "Open the issues list",
   };
 }
@@ -143,6 +146,8 @@ export function EditorStatusbar({
   issues?: {
     errorCount: number;
     warningCount: number;
+    /** Findings that block nothing, such as a label a wire runs through. */
+    observationCount?: number;
     checkStatus?: import("../../app/project-check").ProjectCheckStatus;
     onOpen: () => void;
   };

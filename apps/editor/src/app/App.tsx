@@ -2372,12 +2372,14 @@ function WorkspaceEditor({
   const issueCounts = useMemo(() => {
     let errorCount = 0;
     let warningCount = 0;
+    let observationCount = 0;
     for (const diagnostic of checkedSnapshot?.diagnostics ?? []) {
-      if (diagnosticPresentationGroup(diagnostic) !== "actionable") continue;
-      if (diagnostic.severity === "error") errorCount += 1;
+      if (diagnosticPresentationGroup(diagnostic) === "observation")
+        observationCount += 1;
+      else if (diagnostic.severity === "error") errorCount += 1;
       else if (diagnostic.severity === "warning") warningCount += 1;
     }
-    return { errorCount, warningCount };
+    return { errorCount, warningCount, observationCount };
   }, [checkedSnapshot]);
   function openIssuesPanel(): void {
     // Narrow layouts have room for one side panel — same rule as the dock
@@ -8858,6 +8860,7 @@ function WorkspaceEditor({
           checkStatus: projectCheck.status,
           errorCount: issueCounts.errorCount,
           warningCount: issueCounts.warningCount,
+          observationCount: issueCounts.observationCount,
           onOpen: openIssuesPanel,
         }}
         onToggleWireOptions={() => setWireOptionsOpen((open) => !open)}

@@ -1,4 +1,8 @@
-import { createEmptyProject, type CircuitProject } from "@icm/model";
+import {
+  createEmptyProject,
+  createRoutePath,
+  type CircuitProject,
+} from "@icm/model";
 import { InMemorySymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
 
@@ -7,9 +11,11 @@ import type { VisualDiagnostic } from "../visual.js";
 import { runErcChecks } from "./erc.js";
 import {
   adaptVisualDiagnostic,
+  diagnoseCell,
   diagnoseProjectSnapshot,
   diagnosticPresentationGroup,
   mergeDiagnostics,
+  type Diagnostic,
 } from "./diagnostic.js";
 
 const dual = {
@@ -302,5 +308,47 @@ describe("diagnostic aggregation", () => {
     expect(ids).toContain("draft-note-2");
     expect(ids).toContain("ann-out");
     expect(ids).not.toContain("draft-a");
+  });
+
+  it("finds a note a wire runs through, once for the Project and not for one Cell (#3161)", () => {
+    const project = projectWithInstance();
+    const doc = project.documents[0]!;
+    doc.nets.push({ id: "net-w", terminals: [] });
+    doc.junctions.push(
+      { id: "w-a", netId: "net-w", position: { x: 400, y: 400 } },
+      { id: "w-b", netId: "net-w", position: { x: 600, y: 400 } },
+    );
+    doc.routes.push(
+      createRoutePath({
+        id: "w",
+        netId: "net-w",
+        start: { kind: "junction", junctionId: "w-a" },
+        end: { kind: "junction", junctionId: "w-b" },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+    (doc.drafting ??= { objects: [] }).objects.push({
+      id: "draft-struck",
+      kind: "text",
+      locked: false,
+      zIndex: 0,
+      anchor: { kind: "free", position: { x: 500, y: 404 } },
+      content: { runs: [{ kind: "text", value: "Tail" }] },
+      typographyToken: "label",
+      alignment: "middle",
+      rotation: 0,
+    });
+    const struck = (items: readonly Diagnostic[]) =>
+      items.filter((item) => item.code === "VISUAL_LABEL_CLEARANCE");
+    const [finding, ...rest] = struck(
+      diagnoseProjectSnapshot(project, resolver).diagnostics,
+    );
+    expect(rest).toEqual([]);
+    expect(finding?.primary.objectId).toBe("draft-struck");
+    expect(finding?.related.map((item) => item.objectId)).toEqual(["w"]);
+    expect(diagnosticPresentationGroup(finding!)).toBe("observation");
+    // An Agent asks for one Cell and is given label clearance beside it.
+    expect(struck(diagnoseCell(project, doc, resolver))).toEqual([]);
   });
 });

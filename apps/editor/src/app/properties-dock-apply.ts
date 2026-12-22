@@ -23,6 +23,7 @@ import {
 } from "../features/editor-shell/document-settings-code";
 import { normalizedStyleOverrides } from "../features/editor-shell/style-knobs";
 import { instanceDisplayEdits } from "../features/instance-display/instance-display-edits";
+import { withStruckLabelsArranged } from "../features/instance-display/struck-label-arrangement";
 import type { NetlistExportProfile } from "../features/netlist-export/netlist-process-presets";
 import { batchAnnotationEdits } from "../features/properties/batch-property-apply";
 import type { ComponentPropertyCodeValue } from "../features/properties/component-property-code";
@@ -357,6 +358,7 @@ export function applyGroupPropertiesFromDock(
   }
   if (edits.length === 0 && structureEdits.length === 0) return { ok: true };
 
+  const arranged = withStruckLabelsArranged(document, resolver, edits);
   let applied: boolean;
   if (structureEdits.length > 0) {
     // One project transaction and one undo step, as for a single component.
@@ -365,18 +367,18 @@ export function applyGroupPropertiesFromDock(
         edit.kind === "transact_document" && edit.documentId === document.id,
     );
     if (documentEdit?.kind === "transact_document") {
-      documentEdit.edits.push(...edits);
-    } else if (edits.length) {
+      documentEdit.edits.push(...arranged);
+    } else if (arranged.length) {
       structureEdits.push({
         kind: "transact_document",
         documentId: document.id,
         expectedRevision: document.revision,
-        edits,
+        edits: arranged,
       });
     }
     applied = deps.commitStructure("apply-group-property-code", structureEdits);
   } else {
-    applied = deps.transact(edits).ok;
+    applied = deps.transact(arranged).ok;
   }
 
   if (applied) {

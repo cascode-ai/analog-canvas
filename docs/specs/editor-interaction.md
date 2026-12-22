@@ -494,6 +494,8 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
   part's name and value are one group on their side: hiding one moves the other
   into its row; hand-moved labels stay.
 - `Value` projects MOS `W/L` as a stacked fraction and passives/sources their
+- A name or value switched on where a wire or part runs through its default row
+  is arranged clear in the same edit; a label a person placed stays.
   scalar, upright bold in authored spelling, no invented units; checking it
   commits typed parameters in one transaction. The Edit Engine refreshes
   non-hand-edited values; value anchors keep offsets through moves and files.
