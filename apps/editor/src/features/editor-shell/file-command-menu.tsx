@@ -283,7 +283,7 @@ export function FileCommandMenu({
             <input
               data-testid="spice-files"
               type="file"
-              accept=".spi,.cir,.sp,.scs,.inc,.lib"
+              accept=".spi,.cir,.ckt,.sp,.net,.cdl,.scs,.inc,.lib"
               multiple
               onChange={(event) =>
                 onImportSpice(takeChosenFiles(event.currentTarget))
@@ -314,7 +314,7 @@ export function FileCommandMenu({
             <input
               data-testid="cadence-spice-files"
               type="file"
-              accept=".spi,.cir,.sp,.scs,.inc,.lib"
+              accept=".spi,.cir,.ckt,.sp,.net,.cdl,.scs,.inc,.lib"
               multiple
               onChange={(event) =>
                 onImportSpice(
@@ -336,7 +336,7 @@ export function FileCommandMenu({
                 <input
                   data-testid={id}
                   type="file"
-                  accept=".spi,.cir,.sp,.scs,.inc,.lib,.rnl"
+                  accept=".spi,.cir,.ckt,.sp,.net,.cdl,.scs,.inc,.lib,.rnl"
                   multiple
                   onChange={(event) =>
                     onImportRnl(

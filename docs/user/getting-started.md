@@ -19,7 +19,8 @@ loopback URL. The editor starts with an empty `New Circuit` Project whose one
 Cell is `dut`; nothing needs to be opened first.
 
 To start from a netlist, choose **File → Import SPICE / SCS…** and select one
-`.cir`, `.sp`, `.spi` or `.scs` entry plus its local include files, or
+`.cir`, `.ckt`, `.sp`, `.spi`, `.net`, `.cdl` or `.scs` entry plus its local
+include files, or
 **SPICE / SCS folder…** and the folder that holds them.
 **Import Cadence SPICE (`!` globals)…** also treats net names ending in `!` as
 global Nets. Imported parts start in the **Placement Tray** so you decide the

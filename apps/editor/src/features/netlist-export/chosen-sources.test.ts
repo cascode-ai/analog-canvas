@@ -39,6 +39,16 @@ async function imported(files: File[], entry?: string) {
 const opamp = ".subckt opamp a b\nR1 a b 1k\n.ends\n";
 
 describe("chosen netlist files", () => {
+  it("takes a netlist under each suffix SPICE tools give one", async () => {
+    for (const suffix of ["cir", "ckt", "sp", "spi", "net", "cdl"])
+      expect(
+        (await readChosenSources(chosen({ [`top.${suffix}`]: opamp }))).entries,
+      ).toEqual([`top.${suffix}`]);
+    expect(
+      (await readChosenSources(chosen({ "notes.txt": opamp }))).entries,
+    ).toEqual([]);
+  });
+
   it("takes the netlist no other chosen file includes", async () => {
     const { entries, parts } = await imported(
       chosen({
