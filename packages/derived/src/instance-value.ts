@@ -9,7 +9,12 @@ import {
 
 export type InstanceValueDisplay =
   | { readonly kind: "displayable"; readonly content: RichTextDocument }
-  | { readonly kind: "undisplayable"; readonly reason: string };
+  | {
+      readonly kind: "undisplayable";
+      readonly reason: string;
+      /** The part has no such value at all, rather than an empty one. */
+      readonly undeclared?: true;
+    };
 
 /**
  * Structural input: a full Instance satisfies it, and callers can project a
@@ -184,6 +189,7 @@ export function displayableInstanceParameter(
     return {
       kind: "undisplayable",
       reason: `Parameter ${name} is not declared by this model`,
+      undeclared: true,
     };
   const label = parameter.label;
   const multiplier = parameter?.displayRole === "multiplier";
@@ -282,6 +288,7 @@ export function displayableInstanceValue(
     return {
       kind: "undisplayable",
       reason: `Symbol ${instance.symbolId} has no netlist device class`,
+      undeclared: true,
     };
   }
   const width = definition.parameters.find(
