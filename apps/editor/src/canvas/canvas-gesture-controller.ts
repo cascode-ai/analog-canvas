@@ -336,7 +336,9 @@ export function createCanvasGestureController({
     if (options.announce !== false) setStatus("Fit Document");
   };
 
-  const zoomViewAtCenter = (factor: number): void => {
+  /** One step of the zoom buttons and keys, about the middle of the view. */
+  const zoomView = (direction: "in" | "out"): void => {
+    const factor = direction === "in" ? 0.84 : 1.2;
     const viewport = measureCanvasView()?.viewport ?? {
       width: defaultViewBox.width,
       height: defaultViewBox.height,
@@ -760,7 +762,7 @@ export function createCanvasGestureController({
   return {
     fitView,
     panView,
-    zoomViewAtCenter,
+    zoomView,
     handleWheel,
     zoomAtClientPoint,
     beginCanvasGesture: begin,

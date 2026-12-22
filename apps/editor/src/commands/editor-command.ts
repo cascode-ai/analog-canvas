@@ -47,6 +47,7 @@ export type EditorCommandRequest =
   | { id: "properties.open" }
   | { id: "properties.close" }
   | { id: "view.pan"; direction: "left" | "right" | "up" | "down" }
+  | { id: "view.zoom"; direction: "in" | "out" }
   | { id: "view.fit" };
 
 export interface EditorCommandState {
@@ -123,6 +124,7 @@ export interface EditorCommandOperations {
   openProperties(): void;
   closeProperties(): void;
   panView(direction: "left" | "right" | "up" | "down"): void;
+  zoomView(direction: "in" | "out"): void;
   fitView(): void;
   report(message: string): void;
 }
@@ -310,6 +312,7 @@ export function createEditorCommandRouter(
         return enabled(context.activeTool === request.tool);
       case "drafting.add-text":
       case "view.pan":
+      case "view.zoom":
       case "view.fit":
         return enabled();
       case "properties.open":
@@ -475,6 +478,9 @@ export function createEditorCommandRouter(
         break;
       case "view.pan":
         options.operations.panView(request.direction);
+        break;
+      case "view.zoom":
+        options.operations.zoomView(request.direction);
         break;
     }
     return { status: "executed" };

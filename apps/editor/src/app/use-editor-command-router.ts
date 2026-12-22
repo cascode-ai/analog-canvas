@@ -99,6 +99,7 @@ export function useEditorCommandRouter({
   addPlainText,
   fitView,
   panView,
+  zoomView,
   openProperties,
   closeProperties,
   circuitClipboard,
@@ -158,6 +159,7 @@ export function useEditorCommandRouter({
   addPlainText: ReturnType<typeof createDraftingCommands>["addPlainText"];
   fitView: CanvasGesture["fitView"];
   panView: CanvasGesture["panView"];
+  zoomView: CanvasGesture["zoomView"];
   openProperties: () => void;
   closeProperties: () => void;
   circuitClipboard: ReturnType<typeof useCircuitClipboard>;
@@ -310,6 +312,7 @@ export function useEditorCommandRouter({
       openProperties,
       closeProperties,
       panView,
+      zoomView,
       fitView,
       report: setStatus,
     },
