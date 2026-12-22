@@ -477,7 +477,8 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 - **Use display alias** keeps literal RichText on the same Annotation. Text that
   cannot be the netlist name (not portable, wrong device letter, another part's
   Reference) checks it automatically and keeps the Reference; unstyled aliases
-  draw in Reference style. Unchecking restores the binding in the name's
+  draw in Reference style. When that other part already shows this part's
+  Reference as its alias, the two References are exchanged in one edit instead. Unchecking restores the binding in the name's
   standard look, keeping position, size and color; the toggle is undoable. Copies:
   following labels update, aliases copy exactly.
 - A Net label that claims its Net's name has the same toggle (Agent
@@ -493,9 +494,9 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 - Hiding sets `visible: false` (skipped by render and hit tests, recoverable). A
   part's name and value are one group on their side: hiding one moves the other
   into its row; hand-moved labels stay.
-- `Value` projects MOS `W/L` as a stacked fraction and passives/sources their
 - A name or value switched on where a wire or part runs through its default row
   is arranged clear in the same edit; a label a person placed stays.
+- `Value` projects MOS `W/L` as a stacked fraction and passives/sources their
   scalar, upright bold in authored spelling, no invented units; checking it
   commits typed parameters in one transaction. The Edit Engine refreshes
   non-hand-edited values; value anchors keep offsets through moves and files.

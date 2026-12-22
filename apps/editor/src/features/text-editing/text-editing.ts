@@ -39,6 +39,7 @@ import {
 } from "@icm/derived";
 import {
   createReferenceIndex,
+  nextReference,
   parameterDisplayContract,
   referenceDeviceLetter,
   referenceIssuesForInstance,
@@ -118,6 +119,8 @@ export type TextEditingCommitProposal =
       id: string;
       /** The Reference a label kept when its text became a display alias. */
       aliasFor?: string;
+      /** The two References this rename exchanged. */
+      exchanged?: readonly [string, string];
     }
   | { kind: "delete"; edit: SchematicEdit; id: string }
   | { kind: "unchanged" }
@@ -747,6 +750,77 @@ export function planTextReferenceArray(
 
 // Persist the exact rich-text AST and suppress revisions when both that AST
 // and its presentation scale are unchanged.
+/**
+ * The edits that finish exchanging two parts' names: `instanceId` is given
+ * `name`, whose holder already shows this part's own name as its alias. Both
+ * then have the names the drawing shows (#3162). Null for any other taken name.
+ */
+function planReferenceExchange(
+  document: SchematicDocument,
+  instanceId: string,
+  reference: string,
+  name: string,
+): SchematicEdit[] | null {
+  const holder = document.instances.find((item) => item.reference === name);
+  if (!holder || holder.id === instanceId || name === reference) return null;
+  const alias = document.annotations.find(
+    (item) =>
+      item.kind === "instance-label" &&
+      item.anchor.kind === "object" &&
+      item.anchor.objectId === holder.id &&
+      item.visible !== false &&
+      !item.locked &&
+      !item.binding &&
+      item.content &&
+      flattenRichText(item.content).trim() === reference,
+  );
+  const spare = nextReference(createReferenceIndex(document), {
+    kind: "required",
+    prefix: reference.charAt(0),
+  });
+  if (!alias?.content || !spare) return null;
+  const exchanged = createReferenceIndex({
+    ...document,
+    instances: document.instances.map((item) =>
+      item.id === instanceId
+        ? { ...item, reference: name }
+        : item.id === holder.id
+          ? { ...item, reference }
+          : item,
+    ),
+  });
+  if (
+    [instanceId, holder.id].some(
+      (id) => referenceIssuesForInstance(exchanged, id).length > 0,
+    )
+  )
+    return null;
+  const { content, ...label } = alias;
+  return [
+    // A name must be free when it is given, so the holder steps aside first.
+    {
+      kind: "set_instance_reference",
+      instanceId: holder.id,
+      reference: spare,
+    },
+    { kind: "set_instance_reference", instanceId, reference: name },
+    { kind: "set_instance_reference", instanceId: holder.id, reference },
+    {
+      kind: "upsert_schematic_annotation",
+      annotation: {
+        ...label,
+        binding: { kind: "instance-reference", instanceId: holder.id },
+        ...(richTextEqual(
+          content,
+          labelTextDocument(reference, document.presentation),
+        )
+          ? {}
+          : { formatOverride: content }),
+      },
+    },
+  ];
+}
+
 export function proposeTextEditingCommit(
   document: SchematicDocument,
   session: TextEditingSession,
@@ -922,12 +996,19 @@ export function proposeTextEditingCommit(
               }),
               instanceId,
             ).length === 0));
-      const automaticAlias = !session.displayAlias && !namable;
-      const follows = !session.displayAlias && namable;
+      const exchange =
+        !session.displayAlias &&
+        !namable &&
+        isNamePresentation(session.content.runs)
+          ? planReferenceExchange(document, instanceId, reference, name)
+          : null;
+      const automaticAlias = !session.displayAlias && !namable && !exchange;
+      const follows = !session.displayAlias && (namable || exchange !== null);
       const beforeEdits: SchematicEdit[] =
-        follows && name !== reference
+        exchange ??
+        (follows && name !== reference
           ? [{ kind: "set_instance_reference", instanceId, reference: name }]
-          : [];
+          : []);
       const defaultContent = labelTextDocument(name, document.presentation);
       const presentation = follows
         ? editedBoundAnnotationPresentation(
@@ -979,6 +1060,7 @@ export function proposeTextEditingCommit(
         id: annotation.id,
         ...(beforeEdits.length ? { beforeEdits } : {}),
         ...(automaticAlias ? { aliasFor: reference } : {}),
+        ...(exchange ? { exchanged: [reference, name] as const } : {}),
         edit: { kind: "upsert_schematic_annotation", annotation: next },
       };
     }
