@@ -1,12 +1,14 @@
 /** What `pnpm lint` prints from oxlint's JSON report. */
 import { changedLines } from "./verify-pr-selection.mjs";
 
-const lineOf = (item) => item.labels?.[0]?.span.line ?? 0;
+const linesOf = (item) => (item.labels ?? []).map(({ span }) => span.line);
+const lineOf = (item) => linesOf(item)[0] ?? 0;
 
 /**
  * The diagnostics to show, by file and line. Every error counts. A warning
- * shows where the change touched its file, so the warnings a touched file
- * already had (effect dependencies) do not bury the new ones.
+ * shows where the change touched a line it names, so the warnings a file
+ * already had (effect dependencies) do not bury the new ones. An effect's
+ * warning names the use and the dependency list: a change to either counts.
  *
  * `touchedLines(file)` gives the lines a change touched in a file, or null
  * to report the whole file: a new file, or a run with no base.
@@ -20,7 +22,7 @@ export function lintReport(diagnostics, touchedLines = () => null) {
     if (item.severity === "error") errors += 1;
     else {
       const lines = touchedLines(item.filename);
-      if (lines && !lines.has(lineOf(item))) {
+      if (lines && !linesOf(item).some((line) => lines.has(line))) {
         quietWarnings += 1;
         continue;
       }

@@ -37,6 +37,14 @@ describe("lint report", () => {
     expect(report).toMatchObject({ errors: 1, warnings: 2, quietWarnings: 1 });
   });
 
+  it("shows an effect's warning where its dependency list changed", () => {
+    const effect = at("apps/editor/src/app/App.tsx", 20, "warning");
+    effect.labels.push({ span: { offset: 0, length: 1, line: 28, column: 6 } });
+    const shownFor = (line) =>
+      lintReport([effect], () => new Set([line])).shown.length;
+    expect([20, 28, 24].map(shownFor)).toEqual([1, 1, 0]);
+  });
+
   it("shows everything, by file and line, for a run with no base", () => {
     // oxlint reports files in the order its threads finish them.
     expect(lintReport([...diagnostics].reverse())).toMatchObject({

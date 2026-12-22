@@ -150,6 +150,9 @@ function runStateLabel(run: RunStatus): string {
   return outcome.replaceAll("-", " ");
 }
 
+/** A run whose state could not be read is asked again, less often. */
+const FAILED_READ_RETRY_MS = 2_000;
+
 function SimulationSurface(props: SpiceSimulationSurfaceProps) {
   const interaction = useWorkspaceInteractions();
   const { session, project, open } = props;
@@ -377,6 +380,14 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
       if (stopped) return;
       receive(reply);
       if (detailsProblem) setProblem(detailsProblem);
+      if (!reply.ok) {
+        if (reply.error.recovery === "not-retryable")
+          setRun((current) =>
+            current?.id === run.id ? { ...current, state: "lost" } : current,
+          );
+        else timer = setTimeout(() => void poll(), FAILED_READ_RETRY_MS);
+        return;
+      }
       if (
         reply.ok &&
         "run" in reply &&
@@ -400,8 +411,21 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
         batchId: batch.id,
       });
       if (stopped) return;
+      if (!reply.ok) {
+        // The batch belongs to no one folder, and the one open when it began
+        // may not be the one open now.
+        setProblem(reply.error);
+        if (reply.error.recovery === "not-retryable")
+          setBatch((current) =>
+            current?.id === batch.id
+              ? { ...current, state: "failed" }
+              : current,
+          );
+        else timer = setTimeout(() => void poll(), FAILED_READ_RETRY_MS);
+        return;
+      }
       receive(reply);
-      if (!reply.ok || !("batch" in reply)) return;
+      if (!("batch" in reply)) return;
       for (const item of reply.batch.items) {
         if (!item.runId || hydratedBatchRuns.current.has(item.runId)) continue;
         if (!["finished", "failed", "cancelled", "lost"].includes(item.state))
