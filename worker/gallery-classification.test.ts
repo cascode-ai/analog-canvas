@@ -199,22 +199,68 @@ async function filteredWall() {
   env.galleryQueries.length = 0;
   const query =
     "tier=auto&ai=1&functions=operational-amplifier,ota&implementations=folded-cascode,two-stage&parts=11-20,21-30&subcomponents=0";
-  return { env, query };
+  return { env, query, ids };
 }
 
-function expectMetadataRead(env: Harness, selection: string) {
-  const query = env.galleryQueries.find((q) => q.includes(selection));
-  expect(query).toBeDefined();
-  const reads = env.gallerySql
-    .exec<{ detail: string }>(
-      "EXPLAIN QUERY PLAN " + query,
-      ...Array((query!.match(/\?/gu) ?? []).length).fill(null),
-    )
-    .toArray()
-    .map((row) => row.detail)
-    .filter((step) => /^(SCAN|SEARCH) e /u.test(step));
-  expect(reads).toEqual([expect.stringContaining("COVERING INDEX")]);
+function expectMetadataReads(env: Harness, selection: string) {
+  const queries = env.galleryQueries.filter(
+    (q) => q.includes(selection) && q.includes("gallery_entries e"),
+  );
+  expect(queries.length).toBeGreaterThan(0);
+  for (const query of queries) {
+    // SQLite versions choose different indexes for the same query. Require
+    // an explicit plan constraint as well as coverage on the test runtime.
+    expect(query).toContain("gallery_entries e INDEXED BY");
+    const reads = env.gallerySql
+      .exec<{ detail: string }>(
+        "EXPLAIN QUERY PLAN " + query,
+        ...Array((query.match(/\?/gu) ?? []).length).fill(null),
+      )
+      .toArray()
+      .map((row) => row.detail)
+      .filter((step) => /^(SCAN|SEARCH) e /u.test(step));
+    expect(reads, query).toEqual([expect.stringContaining("COVERING INDEX")]);
+  }
 }
+
+it("keeps all combined-filter counts and candidate IDs covered after upgrading an older wall", async () => {
+  const { env, query, ids } = await filteredWall();
+  const pages = async () => {
+    const result: Record<string, string[]> = {};
+    for (const order of [
+      "random",
+      "likes",
+      "parts",
+      "fewest",
+      "newest",
+      "oldest",
+    ]) {
+      const page = await route(
+        env,
+        new Request(`${ORIGIN}/api/gallery?${query}&order=${order}&seed=wall`),
+      );
+      const { entries } = (await page.json()) as { entries: Row[] };
+      result[order] = entries.map((row) => row.id);
+    }
+    return result;
+  };
+  const before = await pages();
+  expect(before.parts).toEqual([ids["Op amp B"], ids["Op amp A"]]);
+  expect(before.fewest).toEqual([ids["Op amp A"], ids["Op amp B"]]);
+  // An upgraded store can have the parent index before the wall index.
+  const ddl = env.gallerySql
+    .exec<{ sql: string }>(
+      "SELECT sql FROM sqlite_master WHERE name='idx_gallery_entries_feed_stats_wall'",
+    )
+    .one().sql;
+  env.gallerySql.exec("DROP INDEX idx_gallery_entries_feed_stats_wall");
+  env.gallerySql.exec(ddl);
+  expect((await counts(env, query)).functions).toEqual([
+    { id: "operational-amplifier", count: 2 },
+  ]);
+  expect(await pages()).toEqual(before);
+  expectMetadataReads(env, "gallery_classification_concepts");
+});
 
 it("counts both sides of the subcomponent filter from metadata for combined concepts and sizes", async () => {
   const { env, query } = await filteredWall();
@@ -226,7 +272,7 @@ it("counts both sides of the subcomponent filter from metadata for combined conc
     total: 2,
     filterCounts: { subcomponents: 1, topLevel: 2 },
   });
-  expectMetadataRead(env, "e.parent_entry_id IS NOT NULL THEN");
+  expectMetadataReads(env, "e.parent_entry_id IS NOT NULL THEN");
 });
 
 it("selects matching top-level pins from metadata in most recently pinned order", async () => {
@@ -239,7 +285,7 @@ it("selects matching top-level pins from metadata in most recently pinned order"
     entries: [{ name: "Op amp B" }, { name: "Op amp A" }],
     nextCursor: null,
   });
-  expectMetadataRead(env, "e.pinned_at IS NOT NULL");
+  expectMetadataReads(env, "e.pinned_at IS NOT NULL");
 });
 
 it("answers a selection of any size with the same bounded request", async () => {

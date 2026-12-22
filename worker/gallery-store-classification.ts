@@ -253,6 +253,11 @@ export function conceptCondition(
   };
 }
 
+// Upgrades can install this index after the parent index. Leaving the choice
+// to SQLite can make each facet or ID scan walk the Project and SVG columns.
+export const WALL_METADATA =
+  "gallery_entries e INDEXED BY idx_gallery_entries_feed_stats_wall";
+
 /** How many entries the feed's conditions keep under each concept of a kind. */
 export function conceptCounts(
   sql: SqlStorage,
@@ -265,7 +270,7 @@ export function conceptCounts(
     .exec<{ id: string; count: number }>(
       `SELECT c.concept AS id, COUNT(*) AS count
        FROM gallery_classification_concepts c
-       JOIN gallery_entries e ON e.id = c.id
+       JOIN ${WALL_METADATA} ON e.id = c.id
        WHERE c.kind = '${kind}' AND ${conditions.join(" AND ")}
        GROUP BY c.concept`,
       ...bindings,
