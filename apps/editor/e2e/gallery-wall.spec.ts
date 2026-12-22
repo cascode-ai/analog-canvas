@@ -2328,6 +2328,15 @@ test("opens the exact saved OTA test from the inline measurement by keyboard", a
   const entry = tile("ota", {
     publicSimulation: true,
     revisionId: crypto.randomUUID(),
+    card: {
+      source: "author",
+      metrics: ["Slew rate 5 V/µs", "UGF 12.3 MHz"],
+      conditions: ["Load 1 pF"],
+    },
+    cardReadings: [
+      { label: "Slew rate", value: "5 V/µs" },
+      { label: "UGF", value: "12.3 MHz" },
+    ],
   });
   // An out-of-date wall mark must disappear when the current report is reassessed.
   await serveWall(page, () => ({
@@ -2397,8 +2406,12 @@ test("opens the exact saved OTA test from the inline measurement by keyboard", a
   await page.getByTestId("gallery-tile-ota").press("Enter");
   const card = page.getByTestId("gallery-reading-ota");
   const summary = card.getByRole("button", { name: /Author report/ });
+  // The wall's figures stay; the test below adds what they leave out.
+  await expect(card.locator(".gallery-tile-metrics")).toHaveText(
+    /Slew rate 5 V\/µs.*UGF 12\.3 MHz.*From description/u,
+  );
   await expect(summary).toContainText("39.1 dB");
-  await expect(summary).toContainText("12.3 MHz");
+  await expect(summary).not.toContainText("12.3 MHz");
   await expect(card.getByTestId("gallery-sim-ota")).toHaveCount(0);
   await summary.press("Space");
   await expect(card).toContainText("39.12345 dB");

@@ -292,10 +292,11 @@ restrictive CSP.
   and under a femto reads `0`. Other units keep whole digits (`1234.5 V/V`
   reads `1235 V/V`); the unit `1` is left out. **From description** uses
   explicit figures from the public description with their stated conditions.
-- The opened card keeps the tile's Sim mark and readings until it has read
-  `GET /api/gallery/<id>?publicCard=1`, and the readings when that has none. It
-  reads with public permissions even for the Owner. Its optional
-  `measurement` summarizes up to two readings from one analysis. Prefer applicable Owner values
+- The opened card shows the tile's readings, and its Sim mark until it has read
+  `GET /api/gallery/<id>?publicCard=1`. It reads with public permissions even
+  for the Owner. The optional `measurement` follows the tile's readings: its
+  summary names up to two readings of one analysis that the tile does not show,
+  a failed one always. Prefer applicable Owner values
   (**Simulated**), a matching **Author report**, **Design target**, then
   **From description**. Only the [whole check](#simulation-checks) earns Sim.
   Expand for the named test, known conditions, methods, full values and

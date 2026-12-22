@@ -121,8 +121,18 @@ dialog.gallery-reading::backdrop {
   font-size: 12.5px;
 }
 
+/* The circuit's own figures lead; the saved test under them is quieter. */
+.gallery-tile.is-reading .gallery-tile-metrics {
+  color: var(--icm-text);
+  font-size: 13px;
+}
+
 .gallery-tile.is-reading .gallery-tile-metric {
   white-space: normal;
+}
+
+.gallery-tile.is-reading .gallery-tile-metric-value {
+  font-weight: 700;
 }
 
 .gallery-reading-description {
@@ -220,7 +230,7 @@ button.gallery-tile-reference[aria-pressed="true"] {
 }
 
 .gallery-measurement {
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
   overflow-wrap: anywhere;
   margin-top: 6px;
@@ -236,17 +246,19 @@ button.gallery-tile-reference[aria-pressed="true"] {
   width: 100%;
   font: inherit;
   text-align: left;
-  color: inherit;
+  color: var(--icm-text-muted);
   cursor: pointer;
 }
-.gallery-measurement button > span:first-child {
+.gallery-measurement-readings {
   display: flex;
   flex-wrap: wrap;
   gap: 0 16px;
 }
-.gallery-measurement button > span:last-child {
+.gallery-measurement-readings strong {
+  font-weight: 600;
+}
+.gallery-measurement-conditions {
   flex-basis: 100%;
-  color: var(--icm-text-muted);
 }
 .gallery-measurement-detail,
 .gallery-measurement-detail > span,

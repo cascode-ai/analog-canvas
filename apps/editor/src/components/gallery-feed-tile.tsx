@@ -805,16 +805,13 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             </>
           ) : null}
         </span>
-        {openedMeasurement?.report ? (
-          <>
-            <GalleryMeasurement data={openedMeasurement} />
-            {entry.card?.feature && (
-              <span className="gallery-tile-facts">{entry.card.feature}</span>
-            )}
-          </>
-        ) : entry.card ? (
-          // The wall's own readings, until the opened card has better (#3175).
+        {/* The figures the wall shows, open or not; the test behind the
+            circuit follows them. */}
+        {entry.card ? (
           <GalleryCardFacts card={entry.card} readings={entry.cardReadings} />
+        ) : null}
+        {openedMeasurement?.report ? (
+          <GalleryMeasurement data={openedMeasurement} />
         ) : null}
         {enlarged && entry.description ? (
           <span
