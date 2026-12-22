@@ -1476,7 +1476,7 @@ test("copies a working handoff through the normal local dev relay", async ({
   await expect(panel).toBeVisible();
   const { claimCode } = await readAgentClaim(panel);
   await panel.getByTestId("agent-copy-instructions").click();
-  await expect(panel.getByLabel("Connection setup copied")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Copied" })).toBeVisible();
   const handoff = await page.evaluate(() => navigator.clipboard.readText());
   // Windows clipboard text uses CRLF; textarea values use LF on every OS.
   expect(handoff.replaceAll("\r\n", "\n")).toBe(
