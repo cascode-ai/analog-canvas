@@ -252,6 +252,51 @@ describe("hierarchy refactoring", () => {
     ).toBe(true);
   });
 
+  it("names a Pin after a supply another marker in the Cell also draws", () => {
+    const project = createEmptyProject("p", "P", "top");
+    const top = project.documents[0]!;
+    for (const [index, x] of [
+      [1, 0],
+      [2, 200],
+    ] as const) {
+      const placement = {
+        position: { x, y: 0 },
+        rotation: 0 as const,
+        mirror: "none" as const,
+      };
+      top.instances.push(
+        { id: `VDD${index}`, symbolId: "vdd-port", placement },
+        {
+          id: `R${index}`,
+          reference: `R${index}`,
+          symbolId: "resistor",
+          placement: { ...placement, position: { x, y: 60 } },
+          netlist: { parameters: { value: "1k" } },
+        },
+      );
+      top.nets.push({
+        id: `supply-${index}`,
+        terminals: [
+          { instanceId: `VDD${index}`, pinName: "P" },
+          { instanceId: `R${index}`, pinName: "1" },
+        ],
+      });
+      top.connectivityEvidence.push({
+        id: `claim-${index}`,
+        kind: "name-claim",
+        netId: `supply-${index}`,
+        name: "VDD",
+        owner: { kind: "power-marker", objectId: `VDD${index}` },
+        scope: "local",
+        powerDomain: "vdd",
+      });
+    }
+    for (const id of ["R1", "R2"])
+      expect(
+        selectionCellPins(project, "top", [id]).map((pin) => pin.name),
+      ).toEqual(["VDD"]);
+  });
+
   describe("a new Cell from imported parts (#2203)", () => {
     const imported = async (text: string) => {
       const result = await importSpiceSources(
