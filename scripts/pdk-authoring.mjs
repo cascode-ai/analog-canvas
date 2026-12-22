@@ -175,7 +175,7 @@ async function main([command, source, version, destination, ...rest]) {
       }),
     );
     const root = resolve(version);
-    const lock = join(root, "pdk-lock.json");
+    const lock = join(root, "config/pdk-lock.json");
     const cache = join(root, ".pdk-cache");
     await qualifyArchives(archives, {
       lock,

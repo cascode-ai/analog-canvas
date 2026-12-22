@@ -13,7 +13,7 @@ import { sha256Hex } from "@icm/derived";
 import type { SimulationCheck } from "@icm/simulation-service";
 import { simulationCheckFolderName } from "@icm/simulation-service";
 import { readSimulationExperimentConfig } from "@icm/model";
-import lock from "../pdk-lock.json" with { type: "json" };
+import lock from "../config/pdk-lock.json" with { type: "json" };
 
 interface Snapshot {
   simulationCheck?: SimulationCheck | null;

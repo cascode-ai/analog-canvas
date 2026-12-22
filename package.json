@@ -103,7 +103,7 @@
     "test:production-smoke": "pnpm --filter @icm/editor build && node scripts/editor-production-smoke.mjs",
     "test:production-smoke:check": "pnpm --filter @icm/editor build && node scripts/editor-production-smoke.mjs --check",
     "typecheck": "tsc -p tsconfig.check.json --noEmit",
-    "deadcode": "knip --no-progress && knip --production --no-progress",
+    "deadcode": "knip --config config/knip.config.js --no-progress && knip --config config/knip.config.js --production --no-progress",
     "components:generate": "node scripts/generate-component-library.mjs && node scripts/generate-razavi-symbol-catalog.mjs && node scripts/generate-agent-authoring-catalog.mjs",
     "components:check": "node scripts/generate-component-library.mjs --check && node scripts/generate-razavi-symbol-catalog.mjs --check",
     "agent-docs:generate": "node scripts/generate-agent-docs.mjs",

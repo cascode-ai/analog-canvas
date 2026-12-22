@@ -3,19 +3,19 @@
 The current product, its contracts and unfinished work; Git holds history.
 When and how docs change: [AGENTS.md](../AGENTS.md#documentation).
 
-| Area                                                                     | Purpose                                                                 |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| [User guides](user/getting-started.md)                                   | Editing, hierarchy, simulation, saving, compatibility, and known limits |
-| [Product architecture](overall-product-plan.md)                          | System boundaries and sources of truth                                  |
-| [Specifications](specs/README.md)                                        | Current data, interaction, API, execution, and export contracts         |
-| [Architecture decisions](adr/README.md)                                  | Why consequential architectural choices were made                       |
-| [Agent guide](agent/README.md)                                           | Authorized workflows and on-demand knowledge                            |
-| [Roadmap](roadmap/README.md)                                             | Remaining work and acceptance questions                                 |
-| [Deployment](deployment.md)                                              | Production delivery, verification, rollback, and retained storage       |
-| [Testing](testing/README.md)                                             | Validation policy and contract ownership                                |
-| [Development workflow](development-workflow.md)                          | Original-skill stages, handoff and completion boundaries                |
-| [EDA tools](eda-import.md)                                               | Virtuoso and Aether plugins and the Canvas files they read or write     |
-| [Skill references](../references/README.md#development-skill-references) | Fixed originals, setup, installation and updates                        |
+| Area                                                                  | Purpose                                                                 |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [User guides](user/getting-started.md)                                | Editing, hierarchy, simulation, saving, compatibility, and known limits |
+| [Product architecture](overall-product-plan.md)                       | System boundaries and sources of truth                                  |
+| [Specifications](specs/README.md)                                     | Current data, interaction, API, execution, and export contracts         |
+| [Architecture decisions](adr/README.md)                               | Why consequential architectural choices were made                       |
+| [Agent guide](agent/README.md)                                        | Authorized workflows and on-demand knowledge                            |
+| [Roadmap](roadmap/README.md)                                          | Remaining work and acceptance questions                                 |
+| [Deployment](deployment.md)                                           | Production delivery, verification, rollback, and retained storage       |
+| [Testing](testing/README.md)                                          | Validation policy and contract ownership                                |
+| [Development workflow](development-workflow.md)                       | Original-skill stages, handoff and completion boundaries                |
+| [EDA tools](eda-import.md)                                            | Virtuoso and Aether plugins and the Canvas files they read or write     |
+| [Skill references](references/README.md#development-skill-references) | Fixed originals, setup, installation and updates                        |
 
 ## Contributor reading order
 

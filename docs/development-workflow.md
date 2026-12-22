@@ -24,7 +24,7 @@ maintenance documentation.
 | 交付     | pr              | 经审查的候选与证据             | PR，再由交付设施验证并发布      |
 | 回顾     | retro           | 指定会话来源                   | 待人工选择的改进候选            |
 
-调用与注册见 references/README.md；会话所在 checkout 必须包含 `.agents/skills/`。
+调用与注册见 docs/references/README.md；会话所在 checkout 必须包含 `.agents/skills/`。
 
 需求明确的小任务直接实施。拆票只用于多人、多会话或真实阻塞；每票交付一条可
 验证的纵向行为。宽机械重构按原版 expand–contract 例外。用户可一次授权多个
@@ -56,7 +56,7 @@ implement-spec 沿用 frontier 调度和每票一个 worktree 的子代理，并
 
 两路各用独立上下文，输出各不超过 400 words，分开呈现：
 
-- Standards：固定 diff、CODING_STANDARDS、原版气味基线；项目标准优先，跳过
+- Standards：固定 diff、docs/CODING_STANDARDS.md、原版气味基线；项目标准优先，跳过
   工具已查事项。
 - Spec：同一 diff、完整验收需求及相关澄清。没有 Spec 时报告该轴无法完成，
   不计为通过。

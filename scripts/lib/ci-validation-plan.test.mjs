@@ -1006,7 +1006,9 @@ describe("CI validation planning", () => {
 });
 
 it("runs the simulation and release checks for a process pin update", () => {
-  const plan = planCiValidation(planValidation(["pdk-lock.json"], catalog));
+  const plan = planCiValidation(
+    planValidation(["config/pdk-lock.json"], catalog),
+  );
   expect(plan.browser).toBe(true);
   expect(plan.releaseEditor).toBe(true);
   expect(plan.releaseDesktop).toBe(true);

@@ -16,7 +16,7 @@ on:
       - "scripts/lib/environment-test-lanes.mjs"
       - ".github/workflows/platform-tests.yml"
       - "vitest.config.ts"
-      - "pdk-lock.json"
+      - "config/pdk-lock.json"
       - "scripts/pdk-sync.mjs"
       - "scripts/lib/pdk-archive.mjs"
       - "package.json"

@@ -1,6 +1,6 @@
 <!--
 Original template from mattpocock/skills pr (MIT), with visual guidance credited
-there to HumanLayer show-me. Sources and notices: references/README.md.
+there to HumanLayer show-me. Sources and notices: docs/references/README.md.
 -->
 
 ## Summary

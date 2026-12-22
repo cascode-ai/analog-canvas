@@ -62,7 +62,7 @@ function identity(root) {
     "packages",
     "package.json",
     "pnpm-lock.yaml",
-    "pdk-lock.json",
+    "config/pdk-lock.json",
     "pnpm-workspace.yaml",
     "tsconfig.base.json",
   ])

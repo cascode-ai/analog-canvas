@@ -45,7 +45,7 @@ jobs:
       - name: Deploy the route-free storage authority
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: pnpm exec wrangler deploy --config wrangler.preview.jsonc
+        run: pnpm exec wrangler deploy --config config/wrangler.preview.jsonc
       - name: Detach the Preview custom domain
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -88,4 +88,4 @@ jobs:
             '.result | map(.queue_name) | index("analog-canvas-simulation-preview-dlq") != null' \
             >/dev/null
           pnpm exec wrangler deployments list \
-            --config wrangler.preview.jsonc >/dev/null
+            --config config/wrangler.preview.jsonc >/dev/null

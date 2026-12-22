@@ -28,7 +28,7 @@ const result = spawnSync(
     "dir",
     directory,
     "--config",
-    join(root, ".gitleaks.toml"),
+    join(root, "config/gitleaks.toml"),
     "--gitleaks-ignore-path",
     join(plan, "no-ignore-file"),
     "--ignore-gitleaks-allow",

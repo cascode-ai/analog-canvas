@@ -6,7 +6,7 @@
  *
  * 1. the Test-Impact trailer of each commit already made, typecheck, then
  *    unused files and exports (`pnpm deadcode`, Knip, a few seconds;
- *    knip.config.js says what counts);
+ *    config/knip.config.js says what counts);
  * 2. Prettier on the changed files it formats;
  * 3. the type-aware lint (`pnpm lint`) on the changed code: its errors fail,
  *    and it prints the warnings on the lines the change touched;

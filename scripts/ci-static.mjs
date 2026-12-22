@@ -4,7 +4,7 @@
  *
  * `lint` is the only lane that builds `packages/*` into `dist/`. Both
  * `typecheck` (tsconfig.check.json maps `@icm/*` to `src/` and excludes
- * `dist/**`) and `deadcode` (knip.config.js maps `dist/*` to `src/`) read
+ * `dist/**`) and `deadcode` (config/knip.config.js maps `dist/*` to `src/`) read
  * source files directly, and all remaining contract checks are read-only, so
  * the four lanes execute safely in parallel without racing on build outputs.
  */

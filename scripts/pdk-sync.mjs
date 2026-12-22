@@ -20,7 +20,7 @@ import {
 } from "./lib/pdk-archive.mjs";
 
 const repository = resolve(import.meta.dirname, "..");
-const lockFile = join(repository, "pdk-lock.json");
+const lockFile = join(repository, "config/pdk-lock.json");
 
 export async function readProcessLock(lock = lockFile) {
   const document = JSON.parse(await readFile(lock, "utf8"));

@@ -354,7 +354,7 @@ export function validateProcessInstallation(assetRoot = processInstallRoot) {
 export async function generateProcessCatalog(check) {
   const manifests = validateProcessInstallation();
   const pins = read(join(processInstallRoot, "releases.json"));
-  const locked = read(join(root, "pdk-lock.json")).packages;
+  const locked = read(join(root, "config/pdk-lock.json")).packages;
   if (JSON.stringify(locked) !== JSON.stringify(pins))
     throw Error(
       "Installed PDK releases differ from the lock. Run pnpm pdk:sync.",
