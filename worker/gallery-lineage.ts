@@ -124,10 +124,16 @@ export function lineage(sql: SqlStorage, row: EntryRow) {
       ? source
       : { kind: source.kind, unavailable: true },
   );
+  // Each detail read checks other cards for derivatives. The grant
+  // ledger follows the Project and preview in the full publication row.
   const derivatives = sql
     .exec<{ entryId: string; kind: string; revisionId: string }>(
-      `SELECT e.id AS entryId, json_extract(s.value,'$.kind') AS kind,json_extract(s.value,'$.revisionId') AS revisionId
- FROM gallery_entries e,json_each(e.open_circuit,'$.sources') s WHERE e.status='public' AND json_extract(s.value,'$.entryId')=? ORDER BY e.id`,
+      `SELECT e.id AS entryId, json_extract(s.value,'$.kind') AS kind,
+              json_extract(s.value,'$.revisionId') AS revisionId
+       FROM gallery_entries e INDEXED BY idx_gallery_entries_card,
+            json_each(e.open_circuit,'$.sources') s
+       WHERE e.status='public' AND json_extract(s.value,'$.entryId')=?
+       ORDER BY e.id`,
       row.id,
     )
     .toArray();

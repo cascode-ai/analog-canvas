@@ -25,6 +25,8 @@ class SyncTickTest(unittest.TestCase):
                            journalBytes=100, oldestPendingAt=None, fenced=False)
         self.redirect = False
         self.requests = []
+        self.deliveries = []
+        self.pressure = [250]
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -40,6 +42,8 @@ class SyncTickTest(unittest.TestCase):
                     return
                 self.send_response(200)
                 self.end_headers()
+                if method == 'POST' and owner.deliveries:
+                    owner.pump, owner.status = owner.deliveries.pop(0)
                 payload = owner.pump if method == 'POST' else owner.status
                 self.wfile.write(json.dumps(payload).encode())
 
@@ -47,6 +51,13 @@ class SyncTickTest(unittest.TestCase):
                 self.answer('POST')
 
             def do_GET(self):
+                if self.path == '/__regional/health':
+                    owner.requests.append(('probe', self.path, self.headers.get('Authorization')))
+                    self.send_response(200)
+                    self.send_header('X-Canvas-Foreground-Wait-Ms', str(owner.pressure.pop(0)))
+                    self.end_headers()
+                    self.wfile.write(b'{"ready":true}')
+                    return
                 self.answer('GET')
 
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
@@ -59,9 +70,9 @@ class SyncTickTest(unittest.TestCase):
         self.thread.join()
         self.temp.cleanup()
 
-    def run_tick(self):
+    def run_tick(self, *options):
         result = subprocess.run([
-            sys.executable, str(pathlib.Path(__file__).with_name('sync-tick.py')),
+            sys.executable, str(pathlib.Path(__file__).with_name('sync-tick.py')), *options,
             '--origin', f'http://127.0.0.1:{self.server.server_port}',
             '--credentials', str(self.root), '--state', str(self.root / 'monitor.json'),
         ], capture_output=True, text=True, timeout=10)
@@ -77,6 +88,46 @@ class SyncTickTest(unittest.TestCase):
             ('POST', '/api/project-sync/run', 'Bearer private-admin-test'),
             ('GET', '/api/project-sync/status', 'Bearer private-peer-test'),
         ])
+
+    def test_fast_deliveries_catch_up_in_order_and_stop_at_the_first_retry(self):
+        self.deliveries = [
+            ({'status': 'sent'}, dict(self.status, pending=2, acknowledged=2)),
+            ({'status': 'sent'}, dict(self.status, pending=1, acknowledged=3)),
+            ({'status': 'retry', 'stage': 'peer-receipt'}, dict(self.status, pending=1, acknowledged=3)),
+            ({'status': 'sent'}, self.status),
+            ({'status': 'caught-up'}, self.status),
+        ]
+        result = self.run_tick()
+        report = json.loads(result.stdout)
+        self.assertEqual((report['reason'], report['stage'], report['acknowledged']),
+                         ('retry', 'peer-receipt', 3))
+        self.assertEqual(len(self.deliveries), 2)
+        result = self.run_tick()
+        report = json.loads(result.stdout)
+        self.assertEqual((report['status'], report['pending'], report['acknowledged']),
+                         ('caught-up', 0, 4))
+
+    def test_pressure_yields_after_one_delivery_without_faking_catch_up(self):
+        self.deliveries = [
+            ({'status': 'sent'}, dict(self.status, pending=1, acknowledged=3)),
+            ({'status': 'sent'}, self.status),
+        ]
+        result = self.run_tick('--entrance-port', str(self.server.server_port))
+        self.assertEqual(self.requests[-1], ('probe', '/__regional/health', None))
+        self.assertEqual(len(self.deliveries), 1)
+        report = json.loads(result.stdout)
+        self.assertEqual((report['status'], report['pending'], report['acknowledged']), ('sent', 1, 3))
+
+    def test_rising_pressure_stops_a_burst_before_the_next_exchange(self):
+        self.pressure = [0, 50]
+        self.deliveries = [
+            ({'status': 'sent'}, dict(self.status, pending=2, acknowledged=2)),
+            ({'status': 'sent'}, dict(self.status, pending=1, acknowledged=3)),
+            ({'status': 'sent'}, self.status),
+        ]
+        report = json.loads(self.run_tick('--entrance-port', str(self.server.server_port)).stdout)
+        self.assertEqual((report['status'], report['pending'], report['acknowledged']), ('sent', 1, 3))
+        self.assertEqual(len(self.deliveries), 1)
 
     def test_one_pump_may_use_its_whole_pull_and_push_budget(self):
         directory = pathlib.Path(__file__).parent

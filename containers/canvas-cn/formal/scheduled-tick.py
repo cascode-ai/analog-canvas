@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Invoke the runtime's scheduled work once (wrangler.jsonc crons, generated timer)."""
 import argparse
+import http.client
 import json
 import pathlib
 import sys
@@ -13,17 +14,21 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def foreground_wait(opener):
+def foreground_wait(opener, port=8794, timeout=2):
     """Probe the same bounded entrance as a read, without credentials."""
     start = time.monotonic()
     try:
-        with opener.open('http://127.0.0.1:8794/__regional/health', timeout=2) as response:
+        with opener.open(f'http://127.0.0.1:{port}/__regional/health', timeout=timeout) as response:
             if not json.loads(response.read(4096)).get('ready'):
                 return 250
             return max(int((time.monotonic() - start) * 1000),
                        int(response.headers.get('x-canvas-foreground-wait-ms', '0')))
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
         return 250
+
+
+def foreground_busy(opener, port):
+    return foreground_wait(opener, port, timeout=.25) >= 50
 
 
 def pressure(root, resource):

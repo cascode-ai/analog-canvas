@@ -539,6 +539,11 @@ export class GalleryDO {
          hidden_readings, verified,open_circuit,classification_json)`,
     );
     syncAiSeatBylines(this.state);
+    // Keep the usual empty upgrade cheap on every store wake. A late
+    // legacy row still needs conversion when this region owns it.
+    this.sql.exec(
+      "CREATE INDEX IF NOT EXISTS idx_gallery_legacy_pin ON gallery_entries(pinned) WHERE pinned = 1",
+    );
     // A flag pinned before pinned_at takes this start's time. Only rows this
     // region wrote: a copy learns the time from its origin. A store that may
     // not write keeps the flag until it may.

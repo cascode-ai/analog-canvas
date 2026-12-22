@@ -402,6 +402,45 @@ describe("newest-first gallery feed", () => {
     }
   });
 
+  it("keeps multi-size Gallery filters on metadata after SQLite learns the Gallery distribution", async () => {
+    const env = environment();
+    // Repeated component counts let the planner split OR into several
+    // index probes. Even a probe on the wall index can fetch every wide row.
+    env.gallerySql.exec(
+      `INSERT INTO gallery_entries
+        (id,name,author,description,created_at,schema_version,status,project_text,
+         svg_text,ai_generated,component_count,tags)
+       SELECT 's'||key, 'Sample', 'Maker', '', '2026', 3, 'public', '{}',
+              '<svg/>', 1, value, ',amplifier,' FROM json_each(?)`,
+      JSON.stringify([
+        ...Array(256).fill(14),
+        ...Array(128).fill(25),
+        ...Array(128).fill(40),
+      ]),
+    );
+    env.gallerySql.exec("ANALYZE");
+    env.galleryQueries.length = 0;
+    const response = await route(
+      env,
+      new Request(
+        ORIGIN + "/api/gallery/tags?ai=1&parts=11-20,21-30&tier=auto",
+      ),
+    );
+    expect(await response.json()).toMatchObject({
+      tags: [{ tag: "amplifier", count: 384 }],
+    });
+    const query = env.galleryQueries.find((q) =>
+      q.includes("SELECT e.tags FROM gallery_entries"),
+    );
+    expect(query).toBeDefined();
+    const plan = env.gallerySql
+      .exec<{ detail: string }>("EXPLAIN QUERY PLAN " + query, 11, 20, 21, 30)
+      .toArray();
+    expect(plan.map((step) => step.detail)).toContainEqual(
+      expect.stringMatching(/^(SCAN|SEARCH) e USING COVERING INDEX /),
+    );
+  });
+
   it("covers feed statistics without changing paged, filtered or viewer-specific responses", async () => {
     const env = environment();
     const cookie = await adminOf(env);

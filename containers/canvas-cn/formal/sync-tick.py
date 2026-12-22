@@ -5,6 +5,7 @@ import json
 import math
 import os
 import pathlib
+import runpy
 import time
 import urllib.error
 import urllib.parse
@@ -68,11 +69,30 @@ def run(args):
         raise ValueError('missing credentials')
     # Loopback requests never use a machine-wide HTTP proxy.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    pump = read_json(opener, args.origin.rstrip('/'), 'run', admin, True, PUMP_SECONDS)
-    if not isinstance(pump, dict) or pump.get('status') not in ['caught-up', 'sent', 'retry', 'blocked', 'disabled']:
-        raise ValueError('invalid pump result')
-    status = read_json(opener, args.origin.rstrip('/'), 'status', peer)
-    check_status(status)
+    # One driver, one ordered exchange at a time. The final exchange keeps its
+    # full 270 + 40 s allowance inside the service's 320 s timeout.
+    deadline = time.monotonic() + 3
+    probe = None
+    last = None
+    for turn in range(4):
+        pump = read_json(opener, args.origin.rstrip('/'), 'run', admin, True, PUMP_SECONDS)
+        if not isinstance(pump, dict) or pump.get('status') not in ['caught-up', 'sent', 'retry', 'blocked', 'disabled']:
+            raise ValueError('invalid pump result')
+        status = read_json(opener, args.origin.rstrip('/'), 'status', peer)
+        check_status(status)
+        if (pump['status'] != 'sent' or status['fenced'] or turn == 3
+                or time.monotonic() >= deadline):
+            break
+        cursor = (status['acknowledged'], status.get('received'))
+        if cursor == last:
+            break
+        last = cursor
+        if getattr(args, 'entrance_port', None):
+            if probe is None:
+                path = pathlib.Path(__file__).with_name('scheduled-tick.py')
+                probe = runpy.run_path(str(path))['foreground_busy']
+            if probe(opener, args.entrance_port) or time.monotonic() >= deadline:
+                break
     now = time.time()
     state = pathlib.Path(args.state)
     previous = json.loads(state.read_text()) if state.exists() else {}
@@ -123,6 +143,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--origin', default='http://127.0.0.1:8792')
     parser.add_argument('--credentials', required=True)
+    parser.add_argument('--entrance-port', type=int)
     parser.add_argument('--state', required=True)
     parser.add_argument('--max-journal-bytes', type=int, default=1024**3)
     parser.add_argument('--max-lag-seconds', type=int, default=120)

@@ -1,5 +1,5 @@
 [Unit]
-Description=Deliver one durable Canvas Project replication event
+Description=Deliver ordered Canvas Project replication events
 After=canvas-cn-formal.service
 Requisite=canvas-cn-formal.service
 
@@ -11,7 +11,7 @@ LoadCredential=sync-admin-token:/etc/analog-canvas-formal/sync-admin-token
 LoadCredential=sync-inbound-token:/etc/analog-canvas-formal/sync-inbound-token
 StateDirectory=canvas-cn-project-sync
 StateDirectoryMode=0700
-ExecStart=/usr/bin/python3 /opt/analog-canvas/current-formal/sync-tick.py --credentials %d --state /var/lib/canvas-cn-project-sync/monitor.json
+ExecStart=/usr/bin/python3 /opt/analog-canvas/current-formal/sync-tick.py --entrance-port 8794 --credentials %d --state /var/lib/canvas-cn-project-sync/monitor.json
 TimeoutStartSec=320
 NoNewPrivileges=true
 ProtectSystem=strict

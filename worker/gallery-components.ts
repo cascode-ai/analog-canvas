@@ -177,5 +177,9 @@ export function componentRangeSql(
     bindings.push(range.max);
     return `${column} BETWEEN ? AND ?`;
   });
-  return { sql: `(${tests.join(" OR ")})`, bindings };
+  const match = `(${tests.join(" OR ")})`;
+  // Keep a multi-size choice as one boolean filter on the metadata scan.
+  // SQLite's MULTI-INDEX OR plan reads the full Project and SVG rows even
+  // when all of the selected and filtered fields are in the wall index.
+  return { sql: tests.length > 1 ? `(${match} IS TRUE)` : match, bindings };
 }

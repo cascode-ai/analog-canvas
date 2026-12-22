@@ -10,6 +10,7 @@ import math
 import os
 import pathlib
 import re
+import runpy
 import time
 import threading
 import urllib.error
@@ -111,7 +112,7 @@ def refusal(error):
     return 'http-' + str(error.code)
 
 
-def copy_gallery_cards(opener, sides, stream, tick_deadline):
+def copy_gallery_cards(opener, sides, stream, tick_deadline, pressure):
     """Carry checked public selections without making any inference requests."""
     local_origin, local_token = sides[0]
     peer_origin = sides[1][0]
@@ -155,7 +156,7 @@ def copy_gallery_cards(opener, sides, stream, tick_deadline):
     jobs = batch.get('jobs')
     if not isinstance(jobs, list):
         return 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1 if pressure.is_set() else 6) as pool:
         return sum(pool.map(deliver, jobs[:48]))
 
 
@@ -192,7 +193,6 @@ def run(args, previous):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     started_at = time.monotonic()
     deadline = started_at + args.max_seconds
-    card_pool = concurrent.futures.ThreadPoolExecutor(max_workers=2)
     card_pulls = {}
     batch_targets = set()
     old_sources = set()
@@ -201,6 +201,13 @@ def run(args, previous):
     transferred = {}
     turn_clock = threading.local()
     pressure = threading.Event()
+    # Production replication goes directly to workerd. Sample the separate
+    # entrance without ever passing it either peer's credentials.
+    if getattr(args, 'entrance_port', None):
+        probe = runpy.run_path(str(pathlib.Path(__file__).with_name('scheduled-tick.py')))['foreground_busy']
+        if probe(opener, args.entrance_port):
+            pressure.set()
+    card_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1 if pressure.is_set() else 2)
     waits = [[], []]
     slowest = [None, None]
     timing_lock = threading.Lock()
@@ -252,7 +259,7 @@ def run(args, previous):
                         batch_targets.discard((side, stream))
                 if (side == 0 and operation == 'status' and stream in stores and stream not in card_pulls
                         and response.headers.get('X-Canvas-Gallery-Card-Jobs') == '1'):
-                    card_pulls[stream] = card_pool.submit(copy_gallery_cards, opener, sides, stream, deadline)
+                    card_pulls[stream] = card_pool.submit(copy_gallery_cards, opener, sides, stream, deadline, pressure)
         except urllib.error.HTTPError as error:
             if error.code >= 500 or error.code == 429:
                 raise Retry('http-' + str(error.code))
@@ -653,6 +660,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ['config', 'sources', 'state']:
         parser.add_argument('--' + name, required=True)
+    parser.add_argument('--entrance-port', type=int)
     parser.add_argument('--max-seconds', type=int, choices=range(1, 241), default=70, metavar='1..240')
     args = parser.parse_args()
     path = pathlib.Path(args.state)
