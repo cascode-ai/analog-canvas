@@ -175,7 +175,9 @@ h1 input.inline { width: min(100%, 36ch); font-size: 20px; font-weight: 600; }
   .chrome { gap: 8px; padding: 0 8px; }
   .crumb, .chrome .pill span { display: none; }
   .chrome .pill { padding: 0 7px; }
-  .who a:nth-child(n+3) { display: none; }
+  .brand b { display: none; }
+  /* GitHub and the other ways, Google among them, fit a phone. */
+  .who a:not(.account):nth-child(2) { display: none; }
   .who a.account { padding: 0 4px; font-size: 0; }
   .who a.account::before { margin-right: 0; }
 }
@@ -259,7 +261,7 @@ function signInLinks(path) {
   return [
     el("a", { href: "/api/auth/github/start?return=" + back, text: "Sign in with GitHub" }),
     el("a", { href: "/api/auth/google/start?return=" + back, text: "Sign in with Google" }),
-    el("a", { href: "/", target: "_blank", rel: "noopener", text: "Other ways to sign in" })
+    el("a", { href: "/", target: "_blank", rel: "noopener", text: "Other ways" })
   ];
 }
 function account(name) {

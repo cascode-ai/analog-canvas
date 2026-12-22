@@ -1,3 +1,4 @@
+import { ANY_CUSTOM_TAG } from "./gallery-tag-label";
 import { expect, it } from "vitest";
 import {
   toggleGalleryFunction,
@@ -44,6 +45,16 @@ it("matches any concept of a kind, every kind and custom tags together (#2751)",
   expect(
     matchesGalleryConcepts(dac, ["Lab 3"], select({ tags: ["lab 3"] })),
   ).toBe(true);
+  // Any custom tag, by the caller's rule for one (#3176).
+  const custom = select({ tags: [ANY_CUSTOM_TAG] });
+  const isCustom = (tag: string) => tag === "lab 3";
+  for (const [tags, kept] of [
+    [["Lab 3"], true],
+    [["dac"], false],
+  ] as const)
+    expect(matchesGalleryConcepts(dac, tags, custom, undefined, isCustom)).toBe(
+      kept,
+    );
   expect(
     matchesGalleryConcepts(dac, [], select({ attributes: ["single-ended"] })),
   ).toBe(false);

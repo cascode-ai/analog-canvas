@@ -1807,6 +1807,13 @@ test("signed-out tile copies the latest public link without opening the circuit"
 }) => {
   await mockGallery(page, [ENTRY]);
   await mockPreviews(page);
+  await page.route("**/g/g-ring/social.png", (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      headers: { "access-control-allow-origin": "*" },
+      body: Buffer.alloc(1),
+    }),
+  );
   await page.addInitScript(() => {
     class TestClipboardItem {
       readonly types: string[];
@@ -1850,7 +1857,9 @@ test("signed-out tile copies the latest public link without opening the circuit"
   await expect(copy).toBeFocused();
   await expect(copy).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("status")).toHaveText("Copied text and link");
+  await expect(page.getByRole("status")).toHaveText(
+    "Copied text, link and image",
+  );
   await expect(copy).toBeFocused();
   expect(await tile.boundingBox()).toEqual(before);
   expect(requests).toEqual([]);
@@ -1881,6 +1890,13 @@ test("a reading card copies one rich share package with public credit", async ({
   );
   await mockGallery(page, [{ ...ENTRY, name }]);
   await mockPreviews(page);
+  await page.route("**/g/g-ring/social.png", (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      headers: { "access-control-allow-origin": "*" },
+      body: Buffer.alloc(1),
+    }),
+  );
   await page.addInitScript(() => {
     class TestClipboardItem {
       readonly types: string[];
@@ -1914,11 +1930,12 @@ test("a reading card copies one rich share package with public credit", async ({
     exact: true,
   });
   await share.click();
+  await expect(page).toHaveTitle(/types/u);
   const copied = JSON.parse(await page.title()) as {
     types: string[];
     plain: string;
   };
-  expect(copied.types).toEqual(["text/plain", "text/html"]);
+  expect(copied.types).toEqual(["text/plain", "text/html", "image/png"]);
   expect(copied.plain).toContain(name + " — Credited");
   expect(copied.plain).toContain(url);
   await expect(card.getByRole("dialog")).toHaveCount(0);

@@ -1,4 +1,5 @@
 import { useMemo, useCallback } from "react";
+import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { galleryTagGroup } from "../gallery-taxonomy";
 // Review groups raw author tags itself, through every alias (its own chunk).
 import aliases from "../gallery-taxonomy-aliases.json";
@@ -17,6 +18,10 @@ import {
   type ReviewCard,
 } from "../review-queue";
 import type { useReviewFilters } from "./review-browse";
+
+const isCustomTag = (tag: string) =>
+  !galleryOriginTagMark(tag) &&
+  galleryTagGroup(tag, aliases) === "Custom & legacy";
 
 export function useReviewList(
   ordered: ReviewCard[],
@@ -77,6 +82,7 @@ export function useReviewList(
             each.tags ?? [],
             selection,
             leaveOut,
+            isCustomTag,
           ) &&
           matchesReviewSearch(each, search),
       ),
@@ -119,7 +125,9 @@ export function useReviewList(
       const own = new Set((each.tags ?? []).map((tag) => tag.toLowerCase()));
       for (const tag of own) byTag.set(tag, (byTag.get(tag) ?? 0) + 1);
       for (const group of new Set(
-        [...own].map((tag) => galleryTagGroup(tag, aliases)),
+        [...own]
+          .filter((tag) => !galleryOriginTagMark(tag))
+          .map((tag) => galleryTagGroup(tag, aliases)),
       ))
         byGroup.set(group, (byGroup.get(group) ?? 0) + 1);
     }

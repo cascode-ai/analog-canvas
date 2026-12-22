@@ -22,7 +22,6 @@ import { CARD_VIEWS } from "./gallery-store-views";
 import {
   validGalleryFields,
   gallerySearchQuery,
-  normalizeGallerySearchText,
 } from "../apps/editor/src/gallery-search";
 import {
   type EntrySummaryRow,
@@ -48,9 +47,16 @@ import {
   CLASSIFICATION_COLUMNS,
 } from "./gallery-store-classification";
 import {
+  GALLERY_CONCEPTS,
+  galleryConceptKeys,
   galleryTagGroupOf,
   requestedGalleryConcepts,
 } from "../apps/editor/src/gallery-concepts";
+import {
+  GALLERY_ORIGIN_TAGS,
+  galleryOriginTagMark,
+} from "../apps/editor/src/gallery-origin-tags";
+import { ANY_CUSTOM_TAG } from "../apps/editor/src/gallery-tag-label";
 import {
   gallerySearchPlan,
   rankGalleryEntry,
@@ -63,8 +69,28 @@ const GALLERY_MAX_LIST_LIMIT = 60;
 
 /** The search a feed request asks, if any. */
 export function requestedSearch(body: Record<string, unknown>): string | null {
-  const query = typeof body.q === "string" ? gallerySearchQuery(body.q) : "";
-  return normalizeGallerySearchText(query) ? query : null;
+  return typeof body.q === "string" ? gallerySearchQuery(body.q) || null : null;
+}
+
+/** Every name a tag that is not Custom & legacy can have, as tags compare. */
+const NAMED_TAG_KEYS = JSON.stringify([
+  ...GALLERY_CONCEPTS.flatMap(galleryConceptKeys),
+  ...GALLERY_ORIGIN_TAGS.map((tag) => tag.replace(/[ -]/gu, "")),
+]);
+
+/** The tags a request filters by, and whether any custom tag will do (#3176). */
+function requestedTags(body: Record<string, unknown>): {
+  tags: string[];
+  anyCustom: boolean;
+} {
+  const asked: unknown[] = Array.isArray(body.tags) ? body.tags : [];
+  return {
+    tags: sanitizeGalleryTags(
+      asked.filter((tag) => tag !== ANY_CUSTOM_TAG),
+      256,
+    ),
+    anyCustom: asked.includes(ANY_CUSTOM_TAG),
+  };
 }
 
 /** An entry whose curation asks its author to look again. */
@@ -274,14 +300,17 @@ function feedConditions(
     bindings.push(author);
   }
   if (options.tags) {
-    const tags = sanitizeGalleryTags(body.tags, 256);
-    if (tags.length > 8) {
+    const { tags, anyCustom } = requestedTags(body);
+    if (anyCustom || tags.length > 8) {
       // Split the short stored list (,a,b,) and look up each tag in one
-      // selection. SQL depth and bindings stay fixed even at 256 tags.
+      // selection. SQL depth and bindings stay fixed even at 256 tags. A
+      // custom tag is one no concept or origin is named by.
       addMetadataFilter(`EXISTS (
         SELECT 1 FROM json_each('[' || replace(json_quote(trim(e.tags, ',')), ',', '","') || ']') AS tag
-        WHERE tag.value COLLATE NOCASE IN (SELECT value FROM json_each(?)))`);
+        WHERE tag.value COLLATE NOCASE IN (SELECT value FROM json_each(?))
+          ${anyCustom ? "OR (tag.value <> '' AND replace(replace(tag.value, ' ', ''), '-', '') NOT IN (SELECT value FROM json_each(?)))" : ""})`);
       bindings.push(JSON.stringify(tags));
+      if (anyCustom) bindings.push(NAMED_TAG_KEYS);
     } else if (tags.length > 0) {
       // For a few tags direct matches cost less than splitting each row.
       addMetadataFilter(`(${tags.map(() => "e.tags LIKE ?").join(" OR ")})`);
@@ -648,7 +677,8 @@ function statisticsKey(
   return JSON.stringify({
     owner,
     author: owner ? "" : typeof body.author === "string" ? body.author : "",
-    tags: sanitizeGalleryTags(body.tags, 256).sort(),
+    tags: requestedTags(body).tags.sort(),
+    anyCustomTag: requestedTags(body).anyCustom,
     ...Object.fromEntries(
       GALLERY_CONCEPT_FILTERS.map(([filter]) => [
         filter,
@@ -1483,7 +1513,12 @@ export function tagCounts(
     for (const tag of rowTags) {
       counts.set(tag, (counts.get(tag) ?? 0) + 1);
     }
-    for (const group of new Set(rowTags.map(galleryTagGroupOf))) {
+    // An origin tag is the Source row's, in no group.
+    for (const group of new Set(
+      rowTags
+        .filter((tag) => !galleryOriginTagMark(tag))
+        .map(galleryTagGroupOf),
+    )) {
       groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1);
     }
   }

@@ -43,8 +43,9 @@ dialog.gallery-reading::backdrop {
 }
 
 /* The opened card fits the window: its words take the room they need and the
-   drawing gives way, down to 45% of the window. A description longer than
-   what is left scrolls in place; the rest of the words stay in view. */
+   drawing gives way, down to 42% of the window. A description longer than
+   what is left scrolls in place, never in fewer than four lines; in a window
+   too short for that the words scroll between the name and the buttons. */
 .gallery-tile.is-reading {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -82,21 +83,32 @@ dialog.gallery-reading::backdrop {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: calc(55dvh - 4rem);
+  max-height: calc(58dvh - 4rem);
   padding: 14px 18px 18px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-/* Only the description gives way: the meta line clips its overflow, which
+/* Only a long description gives way: the meta line clips its overflow, which
    would let it shrink too. */
 .gallery-tile.is-reading
   .gallery-tile-copy
-  > :not(.gallery-reading-description) {
+  > :not(.gallery-reading-description[data-long]) {
   flex-shrink: 0;
 }
 
+.gallery-reading-description[data-long] {
+  min-height: calc(4 * 1.5em);
+}
+
+/* Both reach over the copy's own padding, so words pass under them unseen. */
 .gallery-tile.is-reading .gallery-tile-name {
+  position: sticky;
+  z-index: 1;
+  top: -14px;
+  margin-top: -14px;
+  padding-top: 14px;
+  background: var(--icm-surface);
   font-size: 18px;
 }
 
@@ -143,7 +155,12 @@ dialog.gallery-reading::backdrop {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
+  position: sticky;
+  z-index: 1;
+  bottom: -18px;
+  margin: 4px 0 -18px;
+  padding: 8px 0 18px;
+  background: var(--icm-surface);
 }
 
 .gallery-reading-open {
@@ -254,27 +271,11 @@ button.gallery-tile-reference[aria-pressed="true"] {
   font-weight: 600;
 }
 
-.gallery-download {
-  font-size: 13px;
-  color: var(--icm-accent);
-}
-.gallery-download summary {
-  cursor: pointer;
-  padding: 7px;
-  font-weight: 600;
-}
-.gallery-download button,
-.gallery-download span {
-  display: block;
-  padding: 6px;
-  max-width: 240px;
-}
-.gallery-download button {
-  color: inherit;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-}
-.gallery-download button:hover {
-  text-decoration: underline;
+/* Held in place, the name and the buttons would leave a window this short no
+   room for the words between them. */
+@media (max-height: 560px) {
+  .gallery-tile.is-reading .gallery-tile-name,
+  .gallery-reading-actions {
+    position: static;
+  }
 }

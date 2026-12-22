@@ -1205,6 +1205,28 @@ it("excludes a thesis title even when the model quotes only the rate line", () =
   expect(card?.card).toBeUndefined();
 });
 
+it("does not read the end of a ratio as a quantity (#3175)", () => {
+  const description = "Example W/L=4/1 um (NMOS), 10 um / 2 um (PMOS), 1.8 V.";
+  const reading = (label: string, value: string, unit: string) => ({
+    source: "author",
+    label,
+    value,
+    unit,
+    quote: description,
+  });
+  const result = checkedGalleryCard(
+    { publication: "Op amp", description, structured: [] },
+    {
+      readings: [
+        reading("NMOS W/L", "1", "um"),
+        reading("PMOS W/L", "2", "um"),
+        reading("Supply", "1.8", "V"),
+      ],
+    },
+  );
+  expect(result?.card?.metrics).toEqual(["Supply 1.8 V"]);
+});
+
 it.each([
   "Reference: “A 100 MS/s converter”, ISSCC 2024.",
   "This block is used in a 100 MS/s converter.",
@@ -1275,7 +1297,7 @@ it("repairs saved author cards on both public surfaces without changing the publ
     digest,
     id,
   );
-  sql.exec("DELETE FROM data_migrations WHERE id='2026-12-18-author-subject'");
+  sql.exec("DELETE FROM data_migrations WHERE id='2026-12-22-author-ratio'");
   const detail = async () =>
     (
       await route(

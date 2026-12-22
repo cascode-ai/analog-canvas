@@ -13,8 +13,6 @@ import {
 import { recordGalleryView } from "../gallery-views";
 import { loadGalleryEntry } from "../gallery-client";
 import {
-  lazy,
-  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -26,11 +24,13 @@ import {
   GalleryMeasurement,
   useOpenedMeasurement,
 } from "./gallery-measurement";
+import { GalleryCardFacts } from "./gallery-card-facts";
 import { TilePreview } from "./tile-preview";
 import { GalleryVerifiedBadge } from "./gallery-verified-badge";
 import { pushReadingEntry } from "./gallery-reading-entry";
 import type { Reading } from "./gallery-reading-card";
 import { OpenCard, preloadReadingCard } from "./gallery-open-card";
+import { galleryPart } from "./gallery-part";
 import { PHONE_QUERY } from "../phone-viewing";
 import { galleryPreviewUrl, type GalleryFeedEntry } from "../gallery-client";
 import type { GalleryLike } from "./gallery-feed-wall";
@@ -40,10 +40,6 @@ import type { PendingGalleryFlags } from "./use-gallery-presentation-flags";
 import { galleryTagGroup } from "../gallery-taxonomy";
 import { galleryTagLabel } from "../gallery-tag-label";
 import { dateLabel } from "../date-label";
-import {
-  galleryCardReading,
-  galleryCardReadingValue,
-} from "../gallery-card-reading";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { AddFeedback, TalkIcon } from "./gallery-feedback-button";
 import { useFeedbackCounts } from "./gallery-card-feedback-counts";
@@ -56,19 +52,27 @@ import {
 } from "../gallery-sources";
 
 const loadOwnerControls = () => import("./gallery-owner-controls");
-const GalleryTileMenu = lazy(() =>
-  loadOwnerControls().then((module) => ({
-    default: module.GalleryTileMenu,
-  })),
+// Every tile asks for these, so a failure is not said once a tile.
+const GalleryTileMenu = galleryPart(
+  () =>
+    loadOwnerControls().then((module) => ({
+      default: module.GalleryTileMenu,
+    })),
+  { failed: null },
 );
-const GalleryOwnerRejectButton = lazy(() =>
-  loadOwnerControls().then((module) => ({
-    default: module.GalleryOwnerRejectButton,
-  })),
+const GalleryOwnerRejectButton = galleryPart(
+  () =>
+    loadOwnerControls().then((module) => ({
+      default: module.GalleryOwnerRejectButton,
+    })),
+  { failed: null },
 );
 
 // A circuit's feedback loads with its opened card, never with the wall.
-const GalleryCardFeedback = lazy(() => import("./gallery-card-feedback"));
+const GalleryCardFeedback = galleryPart(
+  () => import("./gallery-card-feedback"),
+  { loading: <aside className="gallery-card-feedback" /> },
+);
 
 /**
  * Keep up to two whole chips in publication order as the masonry column or
@@ -210,15 +214,10 @@ function matchReasonText(
 }
 
 // The platform line shows only on an opened card, so it loads with it.
-const PlatformClassification = lazy(
+const PlatformClassification = galleryPart(
   () => import("./gallery-platform-classification"),
+  { failed: null },
 );
-
-const sourceLabels = {
-  target: "Design target",
-  measured: "Simulated",
-  author: "From description",
-} as const;
 
 interface GalleryWallTileProps {
   entry: GalleryFeedEntry;
@@ -614,7 +613,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
               AI
             </span>
           ) : null}
-          {(enlarged ? openedMeasurement?.simVerified : entry.simVerified) ? (
+          {(openedMeasurement ?? entry).simVerified ? (
             <span
               className="gallery-tile-mark gallery-tile-sim"
               data-testid={`gallery-sim-${entry.id}`}
@@ -806,66 +805,26 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             </>
           ) : null}
         </span>
-        {openedMeasurement ? (
-          <GalleryMeasurement data={openedMeasurement} />
+        {openedMeasurement?.report ? (
+          <>
+            <GalleryMeasurement data={openedMeasurement} />
+            {entry.card?.feature && (
+              <span className="gallery-tile-facts">{entry.card.feature}</span>
+            )}
+          </>
+        ) : entry.card ? (
+          // The wall's own readings, until the opened card has better (#3175).
+          <GalleryCardFacts card={entry.card} readings={entry.cardReadings} />
         ) : null}
-        {enlarged && entry.card?.feature && (
-          <span className="gallery-tile-facts">{entry.card.feature}</span>
-        )}
-        {!enlarged && entry.card && (
-          <span className="gallery-tile-facts">
-            {entry.card.metrics.length > 0 && (
-              <span className="gallery-tile-metrics">
-                {entry.card.metrics.map((metric, index) => {
-                  const reading = entry.cardReadings?.[index];
-                  const shown = reading && galleryCardReading(reading);
-                  return (
-                    <span
-                      key={index}
-                      className="gallery-tile-metric"
-                      title={[metric, ...(reading?.conditions ?? [])].join(
-                        " · ",
-                      )}
-                    >
-                      <span className="gallery-tile-metric-label">
-                        {shown?.label ?? metric}
-                      </span>
-                      {shown && (
-                        <>
-                          {" "}
-                          <span className="gallery-tile-metric-value">
-                            {/* A design target reads as its author set it. */}
-                            {entry.card?.source === "measured"
-                              ? galleryCardReadingValue(shown.value)
-                              : shown.value}
-                          </span>
-                        </>
-                      )}
-                    </span>
-                  );
-                })}
-                <small className="gallery-tile-source">
-                  {sourceLabels[entry.card.source]}
-                </small>
-              </span>
-            )}
-            {entry.card.conditions.length > 0 &&
-              (entry.card.source === "author" || entry.cardReadings) && (
-                <span>{entry.card.conditions.join(" · ")}</span>
-              )}
-            {entry.cardReadings?.map((reading, index) =>
-              reading.conditions?.length ? (
-                <span key={index}>
-                  {galleryCardReading(reading).label} (
-                  {reading.conditions.join(" · ")})
-                </span>
-              ) : null,
-            )}
-            {entry.card.feature && <span>{entry.card.feature}</span>}
-          </span>
-        )}
         {enlarged && entry.description ? (
-          <span className="gallery-reading-description">
+          <span
+            className="gallery-reading-description"
+            data-long={
+              entry.description.length > 300 ||
+              entry.description.split("\n").length > 4 ||
+              undefined
+            }
+          >
             {entry.description}
           </span>
         ) : null}
@@ -905,11 +864,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           </span>
         ) : null}
         {enlarged && <GalleryShare entry={entry} credit={credit} />}
-        {enlarged ? (
-          <Suspense fallback={null}>
-            <PlatformClassification entry={entry} />
-          </Suspense>
-        ) : null}
+        {enlarged ? <PlatformClassification entry={entry} /> : null}
         {enlarged ? (
           <span className="gallery-reading-actions">
             {!feedbackShown && !said ? (
@@ -1005,22 +960,20 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
         </>
       )}
       {enlarged && feedbackShown ? (
-        <Suspense fallback={<aside className="gallery-card-feedback" />}>
-          <GalleryCardFeedback
-            entry={entry}
-            viewerId={viewerId}
-            own={own}
-            startWriting={!!props.feedbackAtOpen}
-            onSignIn={() => afterClosing(requestSignIn)}
-          />
-        </Suspense>
+        <GalleryCardFeedback
+          entry={entry}
+          viewerId={viewerId}
+          own={own}
+          startWriting={!!props.feedbackAtOpen}
+          onSignIn={() => afterClosing(requestSignIn)}
+        />
       ) : null}
       {(viewerId || isOwner) &&
       setRejecting &&
       setReviewing &&
       setPresentation &&
       withdrawEntry ? (
-        <Suspense fallback={null}>
+        <>
           {isOwner && !dataset ? (
             <GalleryOwnerRejectButton
               entry={entry}
@@ -1043,7 +996,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             onReview={() => afterClosing(() => setReviewing(entry))}
             onWithdraw={() => afterClosing(() => void withdrawEntry(entry))}
           />
-        </Suspense>
+        </>
       ) : null}
       {open ? (
         <OpenCard

@@ -126,6 +126,17 @@
   color: #fff;
 }
 
+/* The page has room for the choices below the word. */
+.phone-circuit .gallery-download-choices {
+  position: static;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
 .phone-circuit-netlist {
   overflow-x: auto;
   margin: 0;

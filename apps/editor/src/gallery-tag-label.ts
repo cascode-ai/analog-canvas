@@ -1,6 +1,13 @@
 import { galleryOriginTagMark } from "./gallery-origin-tags";
 
+/**
+ * Chosen among the tags for any tag that names no concept (#3176): there are
+ * hundreds, so they are one choice. No stored tag holds a `*`.
+ */
+export const ANY_CUSTOM_TAG = "*custom";
+
 const WHOLE_TAG_LABELS: Record<string, string> = {
+  [ANY_CUSTOM_TAG]: "Custom & legacy",
   amplifier: "General Amplifier",
   // A logic gate's name on its own. Inside a longer tag, "and" and "or" are
   // small words.

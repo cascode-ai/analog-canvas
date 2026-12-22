@@ -17,7 +17,6 @@ type Circuit = {
   author: string;
   description?: string;
   fixedBy?: string[];
-  previewRevision?: string;
 };
 type Credit = { author: string; fixers: { author: string }[] };
 
@@ -48,9 +47,8 @@ function shareContent(entry: Circuit, credit: Credit | undefined, url: string) {
     ]
       .filter(Boolean)
       .join(""),
-    previewUrl: entry.previewRevision?.match(/^[a-f0-9]{64}$/u)
-      ? `${url}/social-${entry.previewRevision}.png`
-      : undefined,
+    // The server leads this address to the picture now public (#3173).
+    previewUrl: `${url}/social.png`,
   };
 }
 
@@ -82,19 +80,14 @@ async function writeShareClipboard(
       new Blob([content.html], { type: "text/html" }),
     ),
   };
-  if (content.previewUrl) {
-    data["image/png"] = fetch(content.previewUrl).then(async (response) => {
-      if (!response.ok) throw new Error("Preview image unavailable.");
-      return response.blob();
-    });
-  }
+  data["image/png"] = fetch(content.previewUrl).then(async (response) => {
+    if (!response.ok) throw new Error("Preview image unavailable.");
+    return response.blob();
+  });
   try {
     await clipboard.write([new ClipboardItem(data)]);
-    return content.previewUrl
-      ? "Copied text, link and image"
-      : "Copied text and link";
-  } catch (error) {
-    if (!content.previewUrl) throw error;
+    return "Copied text, link and image";
+  } catch {
     await clipboard.write([
       new ClipboardItem({
         "text/plain": new Blob([content.plain], { type: "text/plain" }),

@@ -67,3 +67,39 @@ it("signs in beside an open drawing without leaving the page (#3171)", async () 
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
 });
+
+it("closes the sign-in panel on Escape or a press elsewhere (#3177)", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) =>
+      Response.json(
+        String(input) === "/api/auth/providers"
+          ? { github: true, google: false, email: true }
+          : { user: null },
+      ),
+    ),
+  );
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(AccountMenu, {})));
+  const panel = () => host.querySelector("details")!;
+  await vi.waitFor(() => expect(panel()).not.toBeNull());
+  const press = (target: Element, event: Event) => {
+    panel().open = true;
+    target.dispatchEvent(event);
+    return panel().open;
+  };
+  const down = () => new Event("pointerdown", { bubbles: true });
+  const input = panel().querySelector("input")!;
+  expect(press(input, down())).toBe(true);
+  expect(press(document.body, down())).toBe(false);
+  expect(
+    press(
+      input,
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    ),
+  ).toBe(false);
+  await act(async () => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});

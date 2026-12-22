@@ -219,11 +219,9 @@ function GalleryEmptyTierExpand({
 }
 
 /**
- * What an empty wall says. A wall that could not load says why, whatever
- * filters (restored on every visit) narrow it: a filter's "nothing matches"
- * would be untrue then (2026-10-23). Otherwise one sentence says what came
- * back empty, and under it a wall the filters emptied names the ones whose
- * removal brings circuits back.
+ * What an empty wall says: one sentence says what came back empty, and under
+ * it a wall the filters emptied names the ones whose removal brings circuits
+ * back. The wall itself says when it could not load (2026-10-23).
  */
 export function GalleryWallEmpty({
   state,
@@ -237,9 +235,7 @@ export function GalleryWallEmpty({
   activeTier,
   filterCounts,
 }: {
-  state: Pick<GalleryFeedState, "status" | "failure"> & {
-    entries: readonly GalleryFeedEntry[];
-  };
+  state: { entries: readonly GalleryFeedEntry[] };
   filters: GalleryFilterState;
   narrowedName: string | null;
   signedIn: boolean;
@@ -251,12 +247,6 @@ export function GalleryWallEmpty({
   activeTier?: ActiveGalleryTier | undefined;
   filterCounts?: Partial<GalleryQuickFilterCounts> | undefined;
 }) {
-  if (state.status === "unavailable")
-    return (
-      <p className="gallery-status" data-testid="gallery-unavailable">
-        {state.failure ?? "Gallery is unavailable. Try again later."}
-      </p>
-    );
   if (state.entries.length > 0) return null;
   const { testId, text } = galleryEmptySentence(filters, {
     narrowedName,
@@ -297,7 +287,7 @@ export function GalleryWallEmptyStatus({
   activeTier,
   filterCounts,
 }: {
-  state: Pick<GalleryFeedState, "status" | "failure" | "nextCursor">;
+  state: Pick<GalleryFeedState, "status" | "nextCursor">;
   entries: readonly GalleryFeedEntry[];
   visibleCount: number;
   answersQuery: boolean;
@@ -321,7 +311,7 @@ export function GalleryWallEmptyStatus({
   return (
     <>
       <GalleryWallEmpty
-        state={{ ...state, entries }}
+        state={{ entries }}
         filters={filters}
         narrowedName={narrowedName}
         signedIn={signedIn}

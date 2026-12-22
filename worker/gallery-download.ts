@@ -69,7 +69,7 @@ export async function galleryDownload(url: URL, snapshot: Snapshot) {
       headers: {
         ...headers,
         "Content-Type": "application/json",
-        "Content-Disposition": 'attachment; filename="project.icproj.json"',
+        "Content-Disposition": attachment(entry, ".icproj.json"),
       },
     });
   if (params.get("artifact") !== "zip") return refuse("unknown-format", 400);
@@ -173,10 +173,22 @@ Verify every manifest sha256 value against the corresponding file bytes. Hashes 
       headers: {
         ...headers,
         "Content-Type": "application/zip",
-        "Content-Disposition": 'attachment; filename="reproduction.zip"',
+        "Content-Disposition": attachment(entry, ".zip"),
       },
     },
   );
+}
+
+/** A file named by the circuit's title and id, in any script (#3177). */
+function attachment(entry: { id: string; name: string }, extension: string) {
+  const title = Array.from(
+    entry.name.normalize("NFC").replace(/[^\p{L}\p{M}\p{N}]+/gu, "-"),
+  )
+    .slice(0, 60)
+    .join("")
+    .replace(/^-+|-+$/gu, "");
+  const name = (title ? title + "-" : "") + entry.id + extension;
+  return `attachment; filename="${entry.id}${extension}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
 function pilotDeck(text: string) {

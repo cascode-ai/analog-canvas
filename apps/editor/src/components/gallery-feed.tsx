@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "../styles/gallery-entry.css";
 
 import {
@@ -67,45 +67,54 @@ import {
 } from "./gallery-sidebar-filters";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { GalleryWallTile, type GalleryCardConcept } from "./gallery-feed-tile";
+import { galleryPart } from "./gallery-part";
 
-const GalleryWallEmptyStatus = lazy(() =>
+const GalleryWallEmptyStatus = galleryPart(() =>
   import("./gallery-feed-empty").then((module) => ({
     default: module.GalleryWallEmptyStatus,
   })),
 );
 const loadTierPyramid = () => import("./gallery-tier-pyramid");
-const GalleryTierBar = lazy(() =>
+const GalleryTierBar = galleryPart(() =>
   loadTierPyramid().then((module) => ({
     default: module.GalleryTierBar,
   })),
 );
-const GalleryTierExpand = lazy(() =>
+const GalleryTierExpand = galleryPart(() =>
   loadTierPyramid().then((module) => ({
     default: module.GalleryTierExpand,
   })),
 );
 
-const ShelfWall = lazy(() =>
-  import("./shelf-wall").then((module) => ({ default: module.ShelfWall })),
+const ShelfWall = galleryPart(
+  () =>
+    import("./shelf-wall").then((module) => ({ default: module.ShelfWall })),
+  {
+    loading: (
+      <p className="gallery-status" data-testid="shelf-loading">
+        Loading your shelf…
+      </p>
+    ),
+  },
 );
-const GalleryReviewDialog = lazy(() =>
+const GalleryReviewDialog = galleryPart(() =>
   import("./gallery-attention-review").then((module) => ({
     default: module.GalleryReviewDialog,
   })),
 );
-const GalleryDuplicateCheck = lazy(() =>
+const GalleryDuplicateCheck = galleryPart(() =>
   import("./gallery-duplicate-check").then((module) => ({
     default: module.GalleryDuplicateCheck,
   })),
 );
 
 const loadOwnerControls = () => import("./gallery-owner-controls");
-const RejectEntryDialog = lazy(() =>
+const RejectEntryDialog = galleryPart(() =>
   loadOwnerControls().then((module) => ({
     default: module.RejectEntryDialog,
   })),
 );
-const GalleryActionNotice = lazy(() =>
+const GalleryActionNotice = galleryPart(() =>
   loadOwnerControls().then((module) => ({
     default: module.GalleryActionNotice,
   })),
@@ -463,7 +472,11 @@ function GalleryWallView({
     (!answersQuery || state.status === "loading") &&
     answeredWallRef.current.length > 0;
   const refreshing = loadingHeld || holdingAnswered;
-  const shownEntries = refreshing ? answeredWallRef.current : visibleEntries;
+  // A read that failed leaves the wall before it in view, dimmed: it answers
+  // other filters than those now chosen (#3172).
+  const unavailable = state.status === "unavailable";
+  const shownEntries =
+    refreshing || unavailable ? answeredWallRef.current : visibleEntries;
 
   const { linkedId, focusFailure } = useGalleryFocusLink({
     preload,
@@ -709,17 +722,7 @@ function GalleryWallView({
           />
         ) : null}
       </div>
-      {view === "shelf" ? (
-        <Suspense
-          fallback={
-            <p className="gallery-status" data-testid="shelf-loading">
-              Loading your shelf…
-            </p>
-          }
-        >
-          <ShelfWall />
-        </Suspense>
-      ) : null}
+      {view === "shelf" ? <ShelfWall /> : null}
 
       {view === "gallery" ? (
         <div className="gallery-browser">
@@ -791,29 +794,25 @@ function GalleryWallView({
             }
             adminTools={
               isOwner ? (
-                <Suspense fallback={null}>
-                  <GalleryDuplicateCheck
-                    onReport={setDuplicateReport}
-                    onRecycled={(ids) => {
-                      // The scan covers the whole library, while this feed may
-                      // be filtered. Let the server recalculate its counts.
-                      refreshWall(null);
-                      if (ids[0]) announceGalleryChange({ entryId: ids[0] });
-                    }}
-                  />
-                </Suspense>
+                <GalleryDuplicateCheck
+                  onReport={setDuplicateReport}
+                  onRecycled={(ids) => {
+                    // The scan covers the whole library, while this feed may
+                    // be filtered. Let the server recalculate its counts.
+                    refreshWall(null);
+                    if (ids[0]) announceGalleryChange({ entryId: ids[0] });
+                  }}
+                />
               ) : null
             }
           />
           <div className="gallery-main">
             {tieringActive ? (
-              <Suspense fallback={null}>
-                <GalleryTierBar
-                  activeTier={activeTier}
-                  filterCounts={counts?.quickCounts}
-                  onSelectTier={selectTier}
-                />
-              </Suspense>
+              <GalleryTierBar
+                activeTier={activeTier}
+                filterCounts={counts?.quickCounts}
+                onSelectTier={selectTier}
+              />
             ) : null}
             {narrowedName !== null ? (
               <div className="gallery-filter" data-testid="gallery-filter">
@@ -829,20 +828,24 @@ function GalleryWallView({
             ) : null}
             {datasetWall ? <GallerySourceNote source={datasetWall} /> : null}
             {notice ? (
-              <Suspense fallback={null}>
-                <GalleryActionNotice
-                  notice={notice}
-                  dismiss={() =>
-                    setNotice((current) =>
-                      current === notice ? null : current,
-                    )
-                  }
-                />
-              </Suspense>
+              <GalleryActionNotice
+                notice={notice}
+                dismiss={() =>
+                  setNotice((current) => (current === notice ? null : current))
+                }
+              />
             ) : null}
             {focusFailure ? (
               <p className="gallery-status" data-testid="gallery-focus-missing">
                 {focusFailure}
+              </p>
+            ) : null}
+            {unavailable ? (
+              <p className="gallery-status" data-testid="gallery-unavailable">
+                {state.failure ?? "Gallery is unavailable. Try again later."}{" "}
+                <button type="button" onClick={() => refreshWall(null)}>
+                  Retry
+                </button>
               </p>
             ) : null}
             {state.status === "loading" && !refreshing ? (
@@ -852,7 +855,9 @@ function GalleryWallView({
             ) : (
               <section
                 className={
-                  refreshing ? "gallery-wall is-refreshing" : "gallery-wall"
+                  refreshing || unavailable
+                    ? "gallery-wall is-refreshing"
+                    : "gallery-wall"
                 }
                 aria-busy={refreshing}
                 inert={refreshing}
@@ -898,46 +903,41 @@ function GalleryWallView({
                     })),
                   ]}
                 />
-                {refreshing ? null : (
+                {refreshing || unavailable ? null : (
                   <>
-                    {state.status === "unavailable" ||
-                    entries.length === 0 ||
+                    {entries.length === 0 ||
                     (Boolean(normalizedSearchQuery) &&
                       visibleEntries.length === 0) ? (
-                      <Suspense fallback={null}>
-                        <GalleryWallEmptyStatus
-                          state={state}
-                          entries={entries}
-                          visibleCount={visibleEntries.length}
-                          answersQuery={answersQuery}
-                          filters={filters}
-                          feedQuery={feedQuery}
-                          narrowedName={narrowedName}
-                          signedIn={signedIn}
-                          datasetName={datasetWall?.name ?? null}
-                          updateFilters={updateFilters}
-                          normalizedSearchQuery={normalizedSearchQuery}
-                          searchAnswered={searchAnswered}
-                          searchingLoaded={searchingLoaded}
-                          activeTier={tieringActive ? activeTier : "all"}
-                          filterCounts={
-                            !searchingLoaded ? state.filterCounts : undefined
-                          }
-                        />
-                      </Suspense>
+                      <GalleryWallEmptyStatus
+                        state={state}
+                        entries={entries}
+                        visibleCount={visibleEntries.length}
+                        answersQuery={answersQuery}
+                        filters={filters}
+                        feedQuery={feedQuery}
+                        narrowedName={narrowedName}
+                        signedIn={signedIn}
+                        datasetName={datasetWall?.name ?? null}
+                        updateFilters={updateFilters}
+                        normalizedSearchQuery={normalizedSearchQuery}
+                        searchAnswered={searchAnswered}
+                        searchingLoaded={searchingLoaded}
+                        activeTier={tieringActive ? activeTier : "all"}
+                        filterCounts={
+                          !searchingLoaded ? state.filterCounts : undefined
+                        }
+                      />
                     ) : null}
                     {shownEntries.length > 0 &&
                     state.status === "ready" &&
                     state.nextCursor === null &&
                     !searchingLoaded &&
                     tieringActive ? (
-                      <Suspense fallback={null}>
-                        <GalleryTierExpand
-                          activeTier={activeTier}
-                          filterCounts={state.filterCounts}
-                          onSelectTier={selectTier}
-                        />
-                      </Suspense>
+                      <GalleryTierExpand
+                        activeTier={activeTier}
+                        filterCounts={state.filterCounts}
+                        onSelectTier={selectTier}
+                      />
                     ) : null}
                   </>
                 )}
@@ -970,28 +970,24 @@ function GalleryWallView({
         ) : null}
       </footer>
       {rejecting ? (
-        <Suspense fallback={null}>
-          <RejectEntryDialog
-            entry={rejecting}
-            busy={ownerBusy === rejecting.id}
-            onSubmit={(reason, notify) => void rejectEntry(reason, notify)}
-            onClose={() => setRejecting(null)}
-          />
-        </Suspense>
+        <RejectEntryDialog
+          entry={rejecting}
+          busy={ownerBusy === rejecting.id}
+          onSubmit={(reason, notify) => void rejectEntry(reason, notify)}
+          onClose={() => setRejecting(null)}
+        />
       ) : null}
       {reviewing ? (
-        <Suspense fallback={null}>
-          <GalleryReviewDialog
-            entry={reviewing}
-            reasons={GALLERY_ATTENTION_REASONS}
-            onChange={(updated) => {
-              setReviewing(updated);
-              updateManagedEntry(updated);
-              announceGalleryChange({ entryId: updated.id });
-            }}
-            onClose={() => setReviewing(null)}
-          />
-        </Suspense>
+        <GalleryReviewDialog
+          entry={reviewing}
+          reasons={GALLERY_ATTENTION_REASONS}
+          onChange={(updated) => {
+            setReviewing(updated);
+            updateManagedEntry(updated);
+            announceGalleryChange({ entryId: updated.id });
+          }}
+          onClose={() => setReviewing(null)}
+        />
       ) : null}
     </main>
   );

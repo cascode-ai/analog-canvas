@@ -94,7 +94,7 @@ export function installGalleryCardModels(sql: SqlStorage): void {
   if (
     sql
       .exec(
-        "INSERT INTO data_migrations(id,applied_at) VALUES ('2026-12-18-author-subject',?) ON CONFLICT(id) DO NOTHING RETURNING id",
+        "INSERT INTO data_migrations(id,applied_at) VALUES ('2026-12-22-author-ratio',?) ON CONFLICT(id) DO NOTHING RETURNING id",
         new Date().toISOString(),
       )
       .toArray().length &&

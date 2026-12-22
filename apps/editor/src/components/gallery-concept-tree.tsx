@@ -4,7 +4,7 @@
 // load with the taxonomy (gallery-concept-tree-view.tsx), off the wall's
 // first paint; until then the groups' names hold their place.
 
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { GalleryTagOption } from "../gallery-client";
 import {
   loadGalleryConceptTree,
@@ -12,6 +12,7 @@ import {
 } from "../gallery-concept-selection";
 import type { GalleryConceptTree } from "../gallery-concept-tree";
 import { galleryTagGroups } from "../gallery-taxonomy";
+import { galleryPart } from "./gallery-part";
 import "./gallery-tag-groups.css";
 
 const GALLERY_CUSTOM_GROUP = "Custom & legacy";
@@ -56,17 +57,14 @@ export function useGalleryConceptTree(): GalleryConceptTree | null {
   return tree;
 }
 
-const GalleryConceptTreeBody = lazy(
+/** Without its code the sidebar keeps the groups' names. */
+export const GalleryConceptTreeView = galleryPart(
   () => import("./gallery-concept-tree-view"),
+  {
+    loading: <GalleryConceptTreePlaceholder />,
+    failed: <GalleryConceptTreePlaceholder />,
+  },
 );
-
-export function GalleryConceptTreeView(props: GalleryConceptTreeProps) {
-  return (
-    <Suspense fallback={<GalleryConceptTreePlaceholder />}>
-      <GalleryConceptTreeBody {...props} />
-    </Suspense>
-  );
-}
 
 /** The groups' names, closed and uncounted, while the tree loads. */
 export function GalleryConceptTreePlaceholder() {

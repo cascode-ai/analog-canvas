@@ -192,7 +192,8 @@ restrictive CSP.
   refresh or filter change.
 - Filters, all applied before the first page's statistics:
   `author` (byline, ignoring ASCII letter case) or `owner` (account),
-  `tags=a,b` (ANY, exact stored text), `functions=`, `implementations=` and
+  `tags=a,b` (ANY, exact stored text; `*custom` is any tag that names no
+  concept), `functions=`, `implementations=` and
   `attributes=` (comma-separated [concept](#classification-and-attention)
   ids: ANY within one, every one given must match; at most 64 each; an id
   the taxonomy lacks narrows to nothing),
@@ -291,9 +292,10 @@ restrictive CSP.
   and under a femto reads `0`. Other units keep whole digits (`1234.5 V/V`
   reads `1235 V/V`); the unit `1` is left out. **From description** uses
   explicit figures from the public description with their stated conditions.
-- The opened card reads `GET /api/gallery/<id>?publicCard=1` with public
-  permissions even for the Owner. Its optional `measurement` summarizes up
-  to two readings from one analysis. Prefer applicable Owner values
+- The opened card keeps the tile's Sim mark and readings until it has read
+  `GET /api/gallery/<id>?publicCard=1`, and the readings when that has none. It
+  reads with public permissions even for the Owner. Its optional
+  `measurement` summarizes up to two readings from one analysis. Prefer applicable Owner values
   (**Simulated**), a matching **Author report**, **Design target**, then
   **From description**. Only the [whole check](#simulation-checks) earns Sim.
   Expand for the named test, known conditions, methods, full values and
@@ -347,7 +349,9 @@ restrictive CSP.
 - A click opens a tile into itself over the dimmed wall: the same card with
   its drawing large, its text in full, its description, every tag and
   **Open in editor** (`/g/<id>`). It fits the window: the drawing gives way,
-  and a description too long for what is left scrolls in place. ♡ and ⋯ stay
+  and a description too long for what is left scrolls in place, in no fewer
+  than four lines; past that the words scroll between the name and the
+  buttons. ♡ and ⋯ stay
   where the card has them; its Reference mark turns the drawing to the
   reference image and back. A new
   tab (⌘/Ctrl or middle click) still opens `/g/<id>`, and a phone's tap the
@@ -389,7 +393,7 @@ restrictive CSP.
   Attributes**, then **Custom & legacy**: only tags that name no concept,
   each an exact `tags` filter. A group counts its functions' circuits and
   opens by itself while one of them is chosen; its checkbox chooses or lets
-  go all of them. Choosing a function opens its implementations beneath it;
+  go all of them, and that of **Custom & legacy** is one choice with one chip. Choosing a function opens its implementations beneath it;
   letting it go lets go the implementations no chosen function still
   offers. Choosing a concept's tag on a card chooses the concept. Gallery
   Review's Filter shows the same tree over its queue, with the same rule.
@@ -399,6 +403,10 @@ restrictive CSP.
   **+ Netlist-ready**, **All circuits**) and a progressive footer prompt below
   exhausted pages to reveal `+N netlist-ready circuits` and `+K drafts &
 diagrams`.
+- A wall that cannot be read says why and offers **Retry** above the circuits
+  it showed before, dimmed. A part of the page whose code cannot be fetched is
+  missing alone, with a notice that offers to reload; a tile then stays closed
+  while the browser is offline.
 - An empty wall says one sentence: what a lone choice left nothing of
   (`You have not liked any circuits yet.`), else that nothing matches the
   search or these filters. When a narrower quality tier is empty while broader
@@ -408,7 +416,8 @@ diagrams`.
   removed in one click
   (`Remove Liked for 12 circuits or the 2 tags for 4.`). Several tags or
   sizes go as one, since a circuit with any of them matches.
-- Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed.
+- Search uses the first 200 UTF-16 code units of `q`, with surrounding whitespace trimmed;
+  a `q` of symbols alone asks nothing.
   Without `fields`, the [concept rule](#classification-and-attention) reads
   the longest runs of words naming a concept as that concept, so `运放`,
   `op-amp`, `OPA` and `Operational Amplifier` answer the same. Each concept
@@ -461,7 +470,8 @@ diagrams`.
   demand from the stored preview (up to 1,500,000 bytes). Missing previews
   give text only. Slow or unavailable metadata leaves the interactive shell.
 - The image URL changes with the drawing, title or credit. Recheck publication
-  and version before serving cached bytes. Neither read records a View.
+  and version before serving cached bytes. `/g/<id>/social.png` leads to the
+  current one, which Share circuit copies. Neither read records a View.
   Withdrawal prevents new reads but cannot recall third-party copies.
 
 - `GET /api/gallery/<id>` returns canonical `projectText`; `?summary=1`
@@ -529,7 +539,8 @@ A phone (`(max-width: 700px) and (pointer: coarse)`,
 `apps/editor/src/phone-viewing.ts`) browses the Gallery and views circuits;
 drawing needs a computer or a tablet. `/g/<id>` shows the circuit's preview,
 Feedback with the same reading and posting rules as the opened tile,
-facts, description, tags, its SPICE netlist on request and the card’s sharing actions.
+facts, marks and readings, description, tags, its SPICE netlist on request
+and the card’s sharing and download actions.
 `/editor` says to draw on a computer or a tablet and links the Gallery.
 Neither loads the editor or preloads it. "Open the editor anyway" opens it for that tab
 (`icm.phone-editor` in sessionStorage).
@@ -836,6 +847,7 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 ## Public downloads
 
 - On the expanded card choose Download → Project (.json) or Reproduction package (.zip).
+  Files are named by the circuit's title and id.
   Agents use the same anonymous GET at `/api/gallery/<entryId>?artifact=project&revisionId=<revisionId>`
   or `artifact=zip`. Use the complete identifiers from a Gallery read.
   MCP gallery_circuits read exposes relative downloads paths for confirmed revisions.

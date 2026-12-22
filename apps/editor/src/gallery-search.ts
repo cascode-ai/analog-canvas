@@ -26,8 +26,10 @@ export interface GallerySearchableEntry extends Partial<GalleryDiscovery> {
   tags?: readonly string[] | null;
 }
 
+/** The words a search asks, or none: symbols alone ask nothing (#3176). */
 export function gallerySearchQuery(input: string): string {
-  return input.slice(0, 200).trim();
+  const query = input.slice(0, 200).trim();
+  return normalizeGallerySearchText(query) ? query : "";
 }
 
 export function normalizeGallerySearchText(value: string): string {
