@@ -2493,16 +2493,19 @@ it("resumes version-only marks after pressure and counts the scheduled origin se
       )
       .then((r) => r.json());
   const before = await status();
-  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
-    String(url).startsWith("https://peer.canvas.test/")
+  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
+    // As the Workers runtime does: the pass once asked for it, and never ran.
+    if (init?.redirect === "error")
+      throw new TypeError("Invalid redirect value");
+    return String(url).startsWith("https://peer.canvas.test/")
       ? peer.call(
           "/api/resource-sync/gallery/status",
           "GET",
           undefined,
           "peer-secret",
         )
-      : originalFetch(url, init),
-  );
+      : originalFetch(url, init);
+  });
   const tick = (foregroundWaitMs: number) =>
     canvas.scheduled(
       { scheduledTime: Date.now(), cron: "*/5 * * * *", foregroundWaitMs },
@@ -2513,12 +2516,8 @@ it("resumes version-only marks after pressure and counts the scheduled origin se
         RESOURCE_SYNC_PEER_TOKEN: "peer-secret",
       } as unknown as Parameters<typeof canvas.scheduled>[1],
     );
-  // A busy host still moves one row, once the peer has all the others.
   await tick(500);
-  expect((await status()).sequence).toBe(before.sequence + 1);
-  await tick(500);
-  expect((await status()).sequence).toBe(before.sequence + 1);
-  await drain(source, peer, "gallery");
+  expect((await status()).sequence).toBe(before.sequence);
   source.restart();
   await tick(0);
   const after = await status();

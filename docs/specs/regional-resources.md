@@ -107,13 +107,11 @@ operations through either entrance and lists the delivered command coverage.
   or stale receiver evidence defers publication. Work in pages of up to eight.
   Persist rule versions even when the computed answer is unchanged.
 - At 50 ms of foreground wait, quarter intake before subtracting pending work.
-  At 250 ms, defer optional updates, except one row per pass when no change is
-  pending, so a host that stays busy still finishes them. The one-time removal
-  of deleted circuits' pictures does not wait. Keep normal authorizations and
-  reserved capacity. Resume from stored versions when pressure clears. The
-  authenticated status reports observation time in Unix milliseconds, recent
-  confirmations and cumulative scheduled mark and migration sequence increments.
-  These increments measure origin, not queue depth.
+  At 250 ms, defer optional updates. Keep normal authorizations and reserved
+  capacity. Resume from stored versions when pressure clears. The authenticated
+  status reports observation time in Unix milliseconds, recent confirmations
+  and cumulative scheduled mark and migration sequence increments. These
+  increments measure origin, not queue depth.
 - Snapshots are version 2; a receiver refuses any other version with 409
   `resource-version-unsupported`. Version 1 was never received in Production,
   so the two never mix.
