@@ -21,7 +21,7 @@
     },
     {
       "source": "docs/agent/shared/authoring.md",
-      "sha256": "f87741c9c20c770ece3ca39a0e60f0f3f9f964b1e382a2de12eb1d27be1716a4"
+      "sha256": "3238a787180eeae804347f77d8564dae54843e7c345511f0eab6c085d6982f90"
     },
     {
       "source": "docs/agent/workflow.md",
@@ -141,7 +141,7 @@
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
-      "sha256": "6d41f316cf92f647cceff1803d62ea4fde5178ddd13e0a8f53d717343a7842fa"
+      "sha256": "2c77b5ccbbb727b427aa8227bb133c36dff7941db92e2a3b32c8d5841323cb51"
     },
     {
       "source": "docs/agent/http-kit/api-help.json",
@@ -667,7 +667,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "1dc217de703cacb1aebb90fe05243cc17d36f4b7c225e67221071b63dc4e7cdb"
+      "sha256": "4621d686e30aa78043fca8d8300232cf3f814be57a831ee7b59cc3c2c3a70685"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -695,7 +695,7 @@
         "docs/agent/simulation-result-handoff.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "de7f082abef2db7c6d148a0b34069afa30166640bdfe1b6acf4984eb6fe02295"
+      "sha256": "b5c26ac33839982f1db58b81252126370881e8cc5d62b41c5c3ad7b8563ff18c"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",
@@ -719,7 +719,7 @@
         "docs/agent/mcp/instructions.md",
         "docs/agent/mcp/tool-help.json"
       ],
-      "sha256": "6e97fcc37e08935e63f48abb44c2dcafce8dd394681798d0355ea4112281ae46"
+      "sha256": "eccffb50ecf65758c393677eac294af7b6579e150a275308b16ec2dd026dcd10"
     },
     {
       "file": "apps/editor/src/agent/connection-guidance.generated.ts",

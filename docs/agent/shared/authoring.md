@@ -72,8 +72,8 @@ their IDs, never resolved to the first.
 - A device shows its name alone. `showValue:true` on `place-component` shows
   its value; `showReference:false` hides the name (native `displays` keyed by
   new Instance ID); Cell markers and ground take neither. Later,
-  `set-instance-display` (`instanceIds`, `showReference`, `showValue`,
-  `showParameters`) toggles the same attached labels, keeping placement and
+  `set-instance-display` (`instanceIds`, IDs or References; `showReference`,
+  `showValue`, `showParameters`) toggles the same attached labels, keeping placement and
   style; never imitate them with free text. `showSupplyPins` draws a block's
   (op-amp, comparator, gate, flip-flop, converter …) `VDD`/`VSS` as pins to
   wire (a wired one must be disconnected before
@@ -135,9 +135,10 @@ their IDs, never resolved to the first.
 
 - Set values before showing them. Values are strings; MOS sizes are quantities
   (`w:"10u", l:"1u"`, not `10/1`). `place-component` and `set-property` refuse
-  an unknown parameter (naming the likely one), a value outside a choice list,
-  and a quantity that is not a SPICE number (`1k`, `9kΩ`), a braced expression
-  (`{vdd/2}`) or an accepted word (`vhigh:"VDD"`). Write micro `u` and mega
+  an unknown parameter (naming the likely one; `set-property` `unset:["name"]`
+  removes one a part holds), a value outside a choice list, and a quantity
+  that is not a SPICE number (`1k`, `9kΩ`), a braced expression (`{vdd/2}`)
+  or an accepted word (`vhigh:"VDD"`). Write micro `u` and mega
   `Meg`: `1MΩ` (milli to SPICE) is refused naming both readings; stored values
   get the same checks and the `MILLI_SCALE_VALUE` netlist warning.
 - `set-model` (with `target`; native `instanceId` still accepted) uses the

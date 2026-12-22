@@ -2124,7 +2124,7 @@ describe("ERC engine", () => {
       .map((d) => d.message);
 
     expect(parameterFindings).toEqual([
-      "Instance XRB sets unknown parameter wdith; allowed parameters: w, l, mult, m",
+      "Instance XRB sets unknown parameter wdith (did you mean w?); allowed parameters: w, l, mult, m",
     ]);
   });
 

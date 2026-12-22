@@ -13,6 +13,7 @@ import {
   instanceParameterContract,
   milliScaleReading,
   quantityForms,
+  reviewedExternalDefinitionBinding,
   subcircuitDescriptor,
   validateDeviceParameters,
 } from "@icm/devices";
@@ -54,6 +55,40 @@ import { switchControlOf } from "../features/properties/switch-control";
 
 type SetProperties = Extract<AgentAuthoringCommand, { kind: "set-properties" }>;
 
+/** Layout arguments foundry MOS wrappers take beyond those Properties lists. */
+const MOS_LAYOUT_ARGUMENTS = [
+  "ad",
+  "as",
+  "pd",
+  "ps",
+  "nrd",
+  "nrs",
+  "sa",
+  "sb",
+  "sd",
+  "mult",
+];
+
+/** What a reviewed MOS takes beyond its listed parameters; else undefined. */
+function reviewedMosExtras(
+  project: CircuitProject,
+  instance: Instance,
+): string[] | undefined {
+  const binding = instance.netlist?.binding;
+  if (binding?.kind !== "external-subcircuit") return undefined;
+  const reviewed = reviewedExternalDefinitionBinding(
+    project.externalSubcircuitDefinitions.find(
+      ({ id }) => id === binding.definitionId,
+    ),
+    instance.symbolId,
+  );
+  return reviewed?.deviceClass === "mos"
+    ? MOS_LAYOUT_ARGUMENTS.filter(
+        (key) => !reviewed.unsupportedArguments?.includes(key),
+      )
+    : undefined;
+}
+
 /**
  * One message per refused parameter, as an Agent needs it to correct the
  * call: the GUI accepts any name and lets ERC report it later; an Agent is
@@ -70,13 +105,27 @@ export function parameterIssue(
   // boundary; their contracts are not known here.
   const contract = instanceParameterContract(project, instance);
   if (!contract) return undefined;
+  // A reviewed MOS wrapper ignores a name it does not take, so a misspelled
+  // width simulated the old one; the GUI may still hold such a name.
+  const extra = reviewedMosExtras(project, instance);
   const issue = validateDeviceParameters(
     { parameters: contract.definitions },
-    parameters,
-    { open: contract.open },
+    extra
+      ? Object.fromEntries(
+          Object.entries(parameters).filter(
+            ([key]) => !extra.includes(key.toLowerCase()),
+          ),
+        )
+      : parameters,
+    { open: contract.open && !extra },
   )[0];
   if (!issue) return undefined;
-  const allowed = contract.definitions.map((parameter) => parameter.name);
+  const allowed = [
+    ...new Set([
+      ...contract.definitions.map((parameter) => parameter.name),
+      ...(extra ?? []),
+    ]),
+  ];
   const allowedText = allowed.length ? allowed.join(", ") : "(none)";
   switch (issue.kind) {
     case "unknown":

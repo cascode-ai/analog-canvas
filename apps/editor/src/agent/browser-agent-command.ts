@@ -1386,10 +1386,25 @@ export function planBrowserAgentCommand(
       return { edits: [...plan.edits, ...regroupEdits] };
     }
     case "set-instance-display": {
+      const found = command.instanceIds.map(
+        (name) =>
+          (
+            document.instances.find((item) => item.id === name) ??
+            document.instances.find((item) => item.reference === name)
+          )?.id,
+      );
+      const instanceIds = found.filter((id) => id !== undefined);
+      if (instanceIds.length < found.length)
+        throw new Error(
+          `no instance matches Reference or id ${command.instanceIds
+            .filter((_, at) => found[at] === undefined)
+            .map((name) => `"${name}"`)
+            .join(", ")}`,
+        );
       const edits = instanceDisplayEdits(
         document,
         resolver,
-        command.instanceIds,
+        instanceIds,
         command,
       );
       if (command.showParameters) {
@@ -1398,7 +1413,7 @@ export function planBrowserAgentCommand(
             (entry): entry is [string, boolean] => entry[1] !== undefined,
           ),
         );
-        for (const id of new Set(command.instanceIds)) {
+        for (const id of new Set(instanceIds)) {
           const instance = document.instances.find((item) => item.id === id);
           if (!instance) throw new Error(`Instance not found: ${id}`);
           edits.push(
@@ -1416,7 +1431,7 @@ export function planBrowserAgentCommand(
       // Cell draws as supplies (#2855).
       if (command.showSupplyPins !== undefined) {
         const blocks: Instance[] = [];
-        for (const id of new Set(command.instanceIds)) {
+        for (const id of new Set(instanceIds)) {
           const instance = document.instances.find((item) => item.id === id);
           if (!instance) throw new Error(`Instance not found: ${id}`);
           if (blockShowsSupplyPins(instance, resolver) !== undefined) {
@@ -1442,7 +1457,7 @@ export function planBrowserAgentCommand(
       // A fully differential op-amp's VOCM drawn as a pin (#2443), its
       // supply pins as the call leaves them.
       if (command.showVocmPin !== undefined)
-        for (const id of new Set(command.instanceIds)) {
+        for (const id of new Set(instanceIds)) {
           const instance = document.instances.find((item) => item.id === id);
           if (!instance) throw new Error(`Instance not found: ${id}`);
           if (componentVocmPin(instance, resolver) === undefined)
