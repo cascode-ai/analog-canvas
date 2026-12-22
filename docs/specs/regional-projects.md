@@ -165,7 +165,9 @@ region's writer activates.
 - Use [regional recovery](../deployment.md#point-in-time-recovery) for restore.
   Legacy destructive restore and schema conversion are disabled in regional mode.
 - A private region may initiate both directions with `PROJECT_SYNC_PULL=true`.
-  Each tick pulls at most one event, then delivers at most one local event.
+  Each `/run` pulls at most one event, then delivers at most one local event.
+  A host tick may repeat successful exchanges serially within a bounded budget.
+  Stop on pressure, a fence, stalled progress or an unsuccessful delivery.
   Pull reconciles peer status and verifies its receipt before acknowledging
   delivery. A lost pull response is retried from durable receipts; it never
   permits lowering a recovery fence or exposing an inbound domestic listener.

@@ -41,10 +41,10 @@ class Peers:
             'peerOrigin': f'http://127.0.0.1:{self.servers[1].server_port}',
             'localTokenFile': str(self.root/'token'), 'peerTokenFile': str(self.root/'token')}))
 
-    def tick(self, seconds='1'):
+    def tick(self, seconds='1', *options):
         command = [sys.executable, str(SCRIPT), '--config', str(self.root/'config'),
                    '--sources', str(self.root/'sources'), '--state', str(self.root/'state'),
-                   '--max-seconds', seconds]
+                   '--max-seconds', seconds, *options]
         result = subprocess.run(command, text=True, capture_output=True, timeout=60)
         self.output = result.stdout + result.stderr
         return result
@@ -84,6 +84,33 @@ class PumpTest(unittest.TestCase):
         stall = run(SCRIPT, 6, 2, 'stall')
         self.assertEqual(stall['stalled'], 'retry')
         self.assertGreater(stall['confirmed'], 0)
+
+    def test_entrance_pressure_reaches_the_pump_when_local_replication_bypasses_ingress(self):
+        probes = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                if self.path == '/__regional/health':
+                    probes.append(self.headers.get('Authorization'))
+                    self.send_header('X-Canvas-Foreground-Wait-Ms', '250')
+                    self.end_headers()
+                    self.wfile.write(b'{"ready":true}')
+                    return
+                self.end_headers()
+                self.wfile.write(json.dumps(dict(region=self.server.region, received=None,
+                                                 epoch='test', sequence=0, event=None)).encode())
+
+        peers = Peers(Handler)
+        self.addCleanup(peers.close)
+        result = peers.tick('10', '--entrance-port', str(peers.servers[0].server_port))
+        self.assertEqual(result.returncode, 0, peers.output)
+        self.assertEqual(probes, [None])
+        self.assertTrue(peers.state()['evidence']['throttled'])
+        self.assertEqual(peers.state()['status'], 'caught-up')
 
     def test_recovered_single_frees_its_store_before_the_next_tick(self):
         class Handler(BaseHTTPRequestHandler):
@@ -141,6 +168,8 @@ class PumpTest(unittest.TestCase):
 
     def test_copies_a_saved_card_through_the_authenticated_local_replica(self):
         saved = []
+        peak = active = 0
+        lock = threading.Lock()
         public_reads = []
         key = {'entryId': 'amp42', 'digest': 'a' * 64}
         pending = {'entryId': 'pending', 'digest': 'b' * 64}
@@ -162,8 +191,21 @@ class PumpTest(unittest.TestCase):
                 self.wfile.write(json.dumps(value).encode())
 
             def do_GET(self):
+                nonlocal active, peak
                 local = self.server.region == 'cn'
+                if self.path == '/__regional/health':
+                    self.send_response(200)
+                    self.send_header('X-Canvas-Foreground-Wait-Ms', '250')
+                    self.end_headers()
+                    self.wfile.write(b'{"ready":true}')
+                    return
                 if self.path.startswith('/api/resource-actions/card-summary?'):
+                    with lock:
+                        active += 1
+                        peak = max(active, peak)
+                    time.sleep(.04)
+                    with lock:
+                        active -= 1
                     agent = self.headers.get('User-Agent')
                     public_reads.append((self.path, self.headers.get('Authorization'), agent))
                     if agent != regional_agent or 'entryId=denied' in self.path:
@@ -201,6 +243,11 @@ class PumpTest(unittest.TestCase):
                 (f"/api/resource-actions/card-summary?entryId={job['entryId']}&digest={job['digest']}",
                  None, regional_agent) for job in jobs
             ])
+            peak = 0
+            result = peers.tick('5', '--entrance-port', str(peers.servers[0].server_port))
+            self.assertEqual(result.returncode, 0, peers.output)
+            self.assertEqual(peak, 1)
+            self.assertEqual(peers.state()['galleryCards'], 1)
         finally:
             peers.close()
 

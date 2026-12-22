@@ -12,11 +12,18 @@ binary and candidate bundles before deployment; raising a limit alone is not
 a memory-growth fix. The service's soft/hard budgets are 6/8 GiB on the 16 GiB host.
 
 The entrance admits at most 512 in-flight requests, reserving 32 slots for Auth
-and Project writes. Gallery listing and aggregate reads have a separate
-32-request limit; individual entries and previews use ordinary capacity. Requests
-waiting for capacity stay outside the runtime for at most 5 seconds, in a queue
-of at most 512 with 32 places reserved for critical operations. Available slots
-serve up to three critical requests before one eligible ordinary request; a
+and Project writes. Four additional slots in both the runtime and the queue
+protect reads of the homepage, Editor and private health route from ordinary
+traffic. The public probe gets the same live response as a browser, including
+failures and handover waits. Gallery lists and aggregates, individual entries
+and SVG previews admit 2, 4 and 4 simultaneous reads respectively, each with
+up to 96 waiting. If one of those reads or a protected page waits 250 ms
+for headers, each Gallery limit drops to one until ten seconds after the
+stall clears.
+No per-user download quota applies. Requests wait outside the runtime for up
+to 5 seconds in a queue of 512 with 32 places reserved for critical operations.
+Available slots serve up to three critical requests before one eligible
+ordinary request; a
 maintenance backlog reopens in bounded batches. Exhausted capacity or waiting
 time returns 503 with Retry-After before forwarding. Abandoned queued requests
 and active reads release their slots. Accepted writes remain tracked until
@@ -82,6 +89,11 @@ its pinned Node 24.22.1 Linux x64 runtime (archive SHA-256
 `6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6`)
 and `ingress.mjs` at `/opt/analog-canvas/ingress/ingress.mjs` before enabling
 this release runner. Business deployments do not restart the entrance.
+After an entrance change, compare its installed digest with the verified
+release. Upgrade it separately in a maintenance window after checking the
+control socket for holds, uncertainty and active work. Preserve receipts and
+the previous executable. Expect stream reconnections. Verify the digest,
+live homepage and private readiness after restarting the entrance.
 Bootstrap with the legacy release timer paused: start and verify the entrance,
 reload nginx, and wait for all old nginx workers and their direct backend
 connections to end before the first handover. Do not force a worker shutdown
@@ -288,6 +300,13 @@ names and port numbers enter the monitor state, never configuration bodies.
   delete that state file.
 - Rate limits use nginx's client address; behind the SSH trial entrance every
   browser shares one address and therefore one allowance.
+- Project and Publication workers sample private entrance readiness on loopback
+  without credentials. A failed probe or at least 50 ms of pressure keeps
+  Publication transfers and card lookups serial at the start of a pass.
+  Project sync always runs one ordered exchange. After a successful delivery
+  with no fence or pressure it can start up to three more within three seconds.
+  A repeated cursor or unsuccessful delivery stops the burst. The last
+  exchange keeps its full timeout. Only confirmed catch-up resets the lag clock.
 - Project sync fails a tick on `retry`, `blocked`, `disabled`, a remaining write
   fence, 120 seconds without catch-up, or 80% of the journal budget; its
   monitor records the receive cursor, acknowledged send cursor, and failed

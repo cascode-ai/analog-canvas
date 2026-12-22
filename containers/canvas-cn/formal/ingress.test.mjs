@@ -553,6 +553,133 @@ test("Gallery reads wait outside the runtime while login and saving can finish",
   assert.equal((await next).body, "second");
 });
 
+test("bulk downloads leave room for previews, the wall, live homepage and saves", async (t) => {
+  const reads = [];
+  const backend = http.createServer((req, res) => {
+    req.resume();
+    if (
+      req.url.startsWith("/api/gallery/") &&
+      !req.url.endsWith("/preview.svg")
+    )
+      reads.push(res);
+    else res.writeHead(req.url === "/" ? 502 : 200).end("live");
+  });
+  const ingress = createIngress({
+    upstreamPort: await listen(backend),
+    maxActive: 4,
+    reserved: 1,
+    maxDetails: 1,
+    maxWaitingPerGalleryLane: 1,
+    queueMs: 1000,
+  });
+  const port = await listen(ingress.server);
+  t.onTestFinished(async () => {
+    await ingress.close();
+    backend.closeAllConnections();
+    backend.close();
+  });
+  const first = request(port, "/api/gallery/a?download=1");
+  await vi.waitFor(() => assert.equal(reads.length, 1));
+  const second = request(port, "/api/gallery//b?summary=1");
+  await vi.waitFor(() => assert.equal(ingress.status().pending, 1));
+  const excess = await request(port, "/api/gallery/c");
+  assert.equal(excess.status, 503);
+  assert.equal((await request(port, "/api/gallery/d/preview.svg")).status, 200);
+  assert.equal((await request(port, "/api/gallery")).status, 200);
+  assert.deepEqual(await request(port), { status: 502, body: "live" });
+  assert.equal((await request(port, "/api/projects", "save")).status, 200);
+  assert.equal(reads.length, 1);
+  reads[0].end("a");
+  assert.equal((await first).body, "a");
+  await vi.waitFor(() => assert.equal(reads.length, 2));
+  reads[1].end("b");
+  assert.equal((await second).body, "b");
+});
+
+test("a slow live homepage reduces Gallery concurrency and tells maintenance to yield", async (t) => {
+  const reads = [];
+  const backend = http.createServer((req, res) => {
+    req.resume();
+    if (req.url === "/") setTimeout(() => res.end("page"), 300);
+    else if (req.url === "/__regional/health") res.end('{"ready":true}');
+    else {
+      res.flushHeaders();
+      reads.push(res);
+    }
+  });
+  const ingress = createIngress({
+    upstreamPort: await listen(backend),
+    recoveryMs: 350,
+  });
+  const port = await listen(ingress.server);
+  t.onTestFinished(async () => {
+    await ingress.close();
+    backend.closeAllConnections();
+    backend.close();
+  });
+  assert.equal((await request(port)).body, "page");
+  const probe = await fetch(`http://127.0.0.1:${port}/__regional/health`);
+  await probe.text();
+  assert.equal(probe.headers.get("x-canvas-foreground-wait-ms"), "250");
+  const previews = [
+    request(port, "/api/gallery/a/preview.svg"),
+    request(port, "/api/gallery/b/preview.svg?v=2"),
+  ];
+  await vi.waitFor(() => assert.equal(ingress.status().pending, 1));
+  await vi.waitFor(() => assert.equal(reads.length, 1));
+  // The second read must start when the cooldown expires, even if the
+  // first download is still streaming and no other requests arrive.
+  await vi.waitFor(() => assert.equal(reads.length, 2));
+  reads[0].end("a");
+  reads[1].end("b");
+  await Promise.all(previews);
+});
+
+test("page reads have capacity under load without taking the last save slot or bypassing a hold", async (t) => {
+  const held = [];
+  const backend = http.createServer((req, res) => {
+    req.resume();
+    if (req.url === "/api/projects") res.end("saved");
+    else held.push(res);
+  });
+  const ingress = createIngress({
+    upstreamPort: await listen(backend),
+    maxActive: 3,
+    maxPending: 3,
+    reserved: 1,
+    pageReserve: 1,
+  });
+  const port = await listen(ingress.server);
+  t.onTestFinished(async () => {
+    await ingress.close();
+    backend.closeAllConnections();
+    backend.close();
+  });
+  const requests = [
+    request(port, "/api/agent/a"),
+    request(port, "/api/agent/b"),
+  ];
+  await vi.waitFor(() => assert.equal(ingress.status().pending, 1));
+  requests.push(request(port, "/?v=1"));
+  await vi.waitFor(() => assert.equal(held.length, 2));
+  requests.push(request(port, "/editor"));
+  await vi.waitFor(() => assert.equal(ingress.status().pending, 2));
+  assert.equal((await request(port, "/api/projects", "save")).body, "saved");
+  for (let n = 0; n < requests.length; n++) {
+    await vi.waitFor(() => assert.ok(held[n]));
+    held[n].end("done");
+  }
+  await Promise.all(requests);
+  assert.equal(await ingress.hold(), true);
+  const page = request(port);
+  await vi.waitFor(() => assert.equal(ingress.status().pending, 1));
+  assert.equal(held.length, 4);
+  ingress.resume();
+  await vi.waitFor(() => assert.equal(held.length, 5));
+  held[4].end("new release");
+  assert.equal((await page).body, "new release");
+});
+
 test("ordinary traffic cannot consume reserved save slots and canceled queued work is never forwarded", async (t) => {
   const ordinary = [];
   const backend = http.createServer((req, res) => {

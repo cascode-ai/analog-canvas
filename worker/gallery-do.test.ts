@@ -538,7 +538,8 @@ describe("gallery data migrations", () => {
   });
 
   it("keeps the circuits #2755 pinned as pins with a time, on restart and on restore (#2758)", async () => {
-    const state = sqliteState();
+    const queries: string[] = [];
+    const state = sqliteState(queries);
     const gallery = new GalleryDO(state);
     const sql = state.storage.sql;
     sql.exec(
@@ -560,6 +561,18 @@ describe("gallery data migrations", () => {
         .toArray();
     // Restarting the store turns the flag into a pin time.
     new GalleryDO(state);
+    const upgrade = queries.find((query) =>
+      query.includes("UPDATE gallery_entries SET pinned_at = ?"),
+    );
+    expect(upgrade).toBeDefined();
+    const plan = sql
+      .exec<{ detail: string }>("EXPLAIN QUERY PLAN " + upgrade, "2026-11-01")
+      .toArray();
+    expect(plan.map((step) => step.detail)).toContainEqual(
+      expect.stringMatching(
+        /^SEARCH gallery_entries USING .*INDEX .*pinned=\?/,
+      ),
+    );
     const [flagged, plain] = pins();
     expect(flagged).toMatchObject({ id: "flagged", pinned: 0 });
     expect(Date.parse(flagged!.pinned_at!)).not.toBeNaN();

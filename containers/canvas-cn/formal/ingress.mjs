@@ -223,7 +223,15 @@ export function createIngress({
   maxPending = 512,
   maxActive = 512,
   reserved = Math.min(32, maxActive - 1, maxPending - 1),
-  maxHeavy = 32,
+  pageReserve = Math.min(
+    4,
+    Math.floor((Math.min(maxActive, maxPending) - reserved) / 4),
+  ),
+  maxHeavy = 2,
+  maxDetails = 4,
+  maxPreviews = 4,
+  maxWaitingPerGalleryLane = 96,
+  recoveryMs = 10_000,
   queueMs = 5_000,
   drainMs = 3_000,
   receiptRetryMs = 30_000,
@@ -241,8 +249,39 @@ export function createIngress({
     refused: 0,
   };
   let lastBusy = -Infinity;
+  let recoveryTimer;
+  let slowReads = 0;
+  function watchHeaders(upstream, dispatched) {
+    const lane = active.get(upstream);
+    if (lane !== "page" && !(lane in galleryLimits)) return;
+    // A slow first byte or an abandoned read counts. A long download after
+    // headers arrive does not. Keep the lower limit until the stall clears.
+    let slow = false;
+    const timer = setTimeout(() => {
+      slow = true;
+      slowReads++;
+    }, 250);
+    const finish = () => {
+      upstream.off("response", finish);
+      upstream.off("close", finish);
+      clearTimeout(timer);
+      if (slow) slowReads--;
+      const now = performance.now();
+      if ((slow || now - dispatched >= 250) && !stopReceipts.signal.aborted) {
+        lastBusy = now;
+        clearTimeout(recoveryTimer);
+        recoveryTimer = setTimeout(() => {
+          recoveryTimer = undefined;
+          pump();
+        }, recoveryMs);
+        recoveryTimer.unref();
+      }
+    };
+    upstream.once("response", finish);
+    upstream.once("close", finish);
+  }
   function foregroundWait() {
-    return performance.now() - lastBusy < 60000
+    return slowReads || performance.now() - lastBusy < 60000
       ? 250
       : pending.size > 0
         ? 50
@@ -374,7 +413,22 @@ export function createIngress({
   }
   const pending = new Set();
   const active = new Map();
-  const counts = { critical: 0, heavy: 0, ordinary: 0 };
+  // Bound work in the shared runtime, not the number of reads per user.
+  const galleryLimits = {
+    heavy: maxHeavy,
+    detail: maxDetails,
+    preview: maxPreviews,
+  };
+  const emptyCounts = {
+    critical: 0,
+    page: 0,
+    heavy: 0,
+    detail: 0,
+    preview: 0,
+    ordinary: 0,
+  };
+  const counts = { ...emptyCounts };
+  const waiting = { ...emptyCounts };
   const streams = new Map();
   let dispatchScheduled = false;
   let criticalStreak = 0;
@@ -393,6 +447,11 @@ export function createIngress({
         ))
     )
       return "critical";
+    if (
+      ["GET", "HEAD"].includes(req.method) &&
+      (path === "/" || path === "/editor" || path === "/__regional/health")
+    )
+      return "page";
     // Match the Gallery router's prefix and empty-segment handling, including
     // accepted aliases; an equivalent wall URL cannot bypass its budget.
     if (
@@ -413,15 +472,27 @@ export function createIngress({
           ].includes(segments[0]))
       )
         return "heavy";
+      if (segments.length === 1) return "detail";
+      if (segments.length === 2 && segments[1] === "preview.svg")
+        return "preview";
     }
     return "ordinary";
   }
+  function hasSpace(lane, size, limit, used) {
+    if (size >= limit) return false;
+    if (lane === "critical") return true;
+    const noncritical = size - used.critical;
+    if (noncritical >= limit - reserved) return false;
+    return (
+      lane === "page" ||
+      noncritical - used.page < limit - reserved - pageReserve
+    );
+  }
   function available(lane) {
     return (
-      active.size < maxActive &&
-      (lane === "critical" ||
-        active.size - counts.critical < maxActive - reserved) &&
-      (lane !== "heavy" || counts.heavy < maxHeavy)
+      hasSpace(lane, active.size, maxActive, counts) &&
+      (!(lane in galleryLimits) ||
+        counts[lane] < (slowReads || recoveryTimer ? 1 : galleryLimits[lane]))
     );
   }
   function track(upstream, req) {
@@ -458,17 +529,15 @@ export function createIngress({
   function admit(req, client, forward, reject) {
     const lane = laneOf(req);
     if (!holding && !pending.size && available(lane)) return forward();
-    if (pending.size >= maxPending) return reject();
     if (
-      lane !== "critical" &&
-      [...pending].filter((item) => item.lane !== "critical").length >=
-        maxPending - reserved
+      !hasSpace(lane, pending.size, maxPending, waiting) ||
+      (lane in galleryLimits && waiting[lane] >= maxWaitingPerGalleryLane)
     )
       return reject();
     req.pause();
     const remove = () => {
       clearTimeout(timer);
-      pending.delete(item);
+      if (pending.delete(item)) waiting[lane]--;
       client.off("close", remove);
     };
     const item = {
@@ -490,6 +559,7 @@ export function createIngress({
       holding ? waitMs : queueMs,
     );
     pending.add(item);
+    waiting[lane]++;
     client.once("close", remove);
     pump();
   }
@@ -630,6 +700,7 @@ export function createIngress({
         },
       );
       track(upstream, req);
+      watchHeaders(upstream, dispatched);
       req.on("error", () => {
         if (!req.complete) upstream.destroy(new Error("incomplete upload"));
       });
@@ -843,6 +914,7 @@ export function createIngress({
     async close() {
       holding = true;
       stopReceipts.abort();
+      clearTimeout(recoveryTimer);
       clearTimeout(retryTimer);
       const drained = active.size === 0;
       for (const item of pending) item.reject();

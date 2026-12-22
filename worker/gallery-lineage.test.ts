@@ -13,6 +13,24 @@ import {
   testbenchProjectText,
 } from "./gallery.test-support";
 
+it("finds public derivatives without reading every Project and preview", async () => {
+  const env = environment();
+  const id = await submitOne(env, "Original");
+  env.galleryQueries.length = 0;
+  const response = await route(env, new Request(ORIGIN + "/api/gallery/" + id));
+  expect(response.status).toBe(200);
+  const query = env.galleryQueries.find((q) =>
+    q.includes("json_each(e.open_circuit"),
+  );
+  expect(query).toBeDefined();
+  const plan = env.gallerySql
+    .exec<{ detail: string }>("EXPLAIN QUERY PLAN " + query, id)
+    .toArray();
+  expect(plan.map((step) => step.detail)).toContainEqual(
+    expect.stringMatching(/^(SCAN|SEARCH) e USING COVERING INDEX /),
+  );
+});
+
 it("publishes a separate Branch with authenticated direct links only after publication", async () => {
   const env = environment();
   const source = parseProject(JSON.stringify(ota));
