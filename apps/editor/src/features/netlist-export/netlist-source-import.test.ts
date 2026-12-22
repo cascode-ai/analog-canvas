@@ -949,3 +949,93 @@ describe("netlist source import: saved and opened again", () => {
     expect(hints(reopenedDocument, reopened)).toEqual(hints(document, project));
   });
 });
+
+describe("netlist source import: subcircuits Canvas cannot draw", () => {
+  const macro = [
+    "* macro model",
+    ".subckt opa inp inn out",
+    "E1 mid 0 POLY(1) inp inn 0 1e3",
+    "B1 out 0 V={limit(v(mid), -1, 1)}",
+    "X1 mid out buf",
+    ".ends",
+    ".subckt buf a b",
+    "R1 a b 1k",
+    ".ends",
+    ".subckt top in out",
+    "R1 in x 1k",
+    "R2 x out 10k",
+    "X1 0 x out opa",
+    ".ends",
+    "",
+  ].join("\n");
+
+  it("keeps a called macro model whole, draws its calls as blocks and exports it as written", async () => {
+    const result = await importNetlistSources(
+      [file("macro.sp", macro)],
+      "macro.sp",
+    );
+    const project = importedProject(result);
+    expect(project.documents.map(({ name }) => name)).toEqual(["top"]);
+    expect(
+      project.documents[0]!.instances.flatMap(
+        ({ reference }) => reference ?? [],
+      ),
+    ).toEqual(["R1", "R2", "X1"]);
+    expect(
+      result.diagnostics
+        .filter(({ code }) => code === "SPICE_IMPORT_KEPT_AS_MODEL")
+        .map(({ severity, message }) => [severity, message]),
+    ).toEqual([
+      ["warning", expect.stringMatching(/^opa is kept whole .*: (?:E1|B1)/u)],
+    ]);
+    const exported = createDesignNetlistExport(project, { format: "spice" });
+    const text =
+      exported.status === "ready"
+        ? exported.file.text
+        : JSON.stringify(exported.diagnostics);
+    for (const line of macro.split("\n").slice(1, 9))
+      expect(text).toContain(line);
+    expect(text).toMatch(/^X1 VSS x out opa$/mu);
+  });
+
+  it("still refuses such a device in the circuit itself, and a card written wrong anywhere", async () => {
+    const drawn = await importNetlistSources(
+      [
+        file(
+          "b.sp",
+          "* b\n.subckt top a b\nR1 a b 1k\nB1 a b I={v(a)}\n.ends\n",
+        ),
+      ],
+      "b.sp",
+    );
+    expect(drawn.status).toBe("refused");
+    const wrong = await importNetlistSources(
+      [file("w.sp", macro.replace("R1 a b 1k", "R1 a"))],
+      "w.sp",
+    );
+    expect(wrong.status).toBe("refused");
+  });
+
+  it("reads Cadence CDL calls, whose master follows a slash", async () => {
+    const project = importedProject(
+      await importNetlistSources(
+        [
+          file(
+            "top.cdl",
+            "* cdl\n.subckt inv a y\nR1 a y 1k\n.ends\n.subckt top in out\nXI0 in n / inv\nXI1 n out / inv\n.ends\n",
+          ),
+        ],
+        "top.cdl",
+      ),
+    );
+    expect(project.documents.map(({ name }) => name).toSorted()).toEqual([
+      "inv",
+      "top",
+    ]);
+    expect(
+      project.documents
+        .find(({ name }) => name === "top")!
+        .instances.flatMap(({ reference }) => reference ?? []),
+    ).toHaveLength(2);
+  });
+});

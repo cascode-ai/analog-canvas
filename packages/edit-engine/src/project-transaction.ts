@@ -18,6 +18,7 @@ import {
   SimulationRawFileSchema,
   SimulationRawDependencySchema,
   flattenRichText,
+  PROCESS_PACKAGES,
   circuitComponentIssues,
   CircuitComponentMappingError,
   plainNameDocument,
@@ -100,7 +101,9 @@ export const ApplyModelSourceEditSchema = z.strictObject({
   transform: z
     .strictObject({
       language: z.enum(["spice", "spectre"]).optional(),
-      process: z.enum(["abstract", "sky130", "sg13g2", "custom"]).optional(),
+      process: z
+        .enum(["abstract", ...PROCESS_PACKAGES.map(({ id }) => id), "custom"])
+        .optional(),
     })
     .optional(),
   definitions: z

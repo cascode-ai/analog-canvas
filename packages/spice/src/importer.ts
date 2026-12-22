@@ -32,6 +32,7 @@ import type {
   Net,
   ProjectModelSource,
   SchematicDocument,
+  SourceSpan,
 } from "@icm/model";
 
 import type { SpiceCompileResult } from "./compiler.js";
@@ -40,7 +41,7 @@ import { diagnostic } from "./diagnostics.js";
 import type { SpiceDiagnostic } from "./diagnostics.js";
 import type { CircuitCellIR, CircuitIR, CircuitInstanceIR } from "./ir.js";
 import type { SourceBundle, SpiceSourceInput } from "./source-types.js";
-import type { SpiceStatement } from "./syntax.js";
+import { SPICE_NONLINEAR_SOURCE, type SpiceStatement } from "./syntax.js";
 import { compileSpiceSources } from "./compiler.js";
 import {
   decodeSourceContent,
@@ -2138,6 +2139,69 @@ function importCircuitIR(
   return { project, diagnostics };
 }
 
+/** A device the source writes correctly and Canvas has no part for. */
+const UNDRAWN: ReadonlySet<string> = new Set([
+  "SPICE_IMPORT_UNSUPPORTED_SYMBOL",
+  SPICE_NONLINEAR_SOURCE,
+]);
+
+type KeptBody = { cell: CircuitCellIR; holds?: string };
+
+const holdsLine = (cell: CircuitCellIR, ref: SourceSpan | undefined) =>
+  ref !== undefined &&
+  ref.fileId === cell.sourceRef.fileId &&
+  ref.start.line >= cell.sourceRef.start.line &&
+  ref.end.line <= cell.sourceRef.end.line;
+
+const inBodies = (
+  bodies: ReadonlyMap<string, KeptBody>,
+  item: SpiceDiagnostic,
+) => [...bodies.values()].some(({ cell }) => holdsLine(cell, item.sourceRef));
+
+/**
+ * The called subcircuits that hold a device Canvas cannot draw, such as a
+ * behavioral source or a POLY one, with all they call. Refusing the whole
+ * netlist for a macro model's inside would lose the circuit around it, so
+ * each stays the text it is and its calls are blocks bound to that.
+ */
+function undrawnBodies(
+  ir: CircuitIR,
+  diagnostics: readonly SpiceDiagnostic[],
+): Map<string, KeptBody> {
+  const kept = new Map<string, KeptBody>();
+  const cells = new Map(
+    ir.cells.map((cell) => [cell.name.toLowerCase(), cell]),
+  );
+  const calls = (cell: CircuitCellIR) =>
+    cell.instances.flatMap(({ target }) =>
+      target.kind === "subcircuit" ? [target.cellName.toLowerCase()] : [],
+    );
+  const called = new Set(ir.cells.flatMap(calls));
+  for (const item of diagnostics) {
+    if (item.severity !== "error" || !UNDRAWN.has(item.code)) continue;
+    const cell = ir.cells.find((candidate) =>
+      holdsLine(candidate, item.sourceRef),
+    );
+    const key = cell?.name.toLowerCase();
+    if (!cell || !key || !called.has(key) || kept.get(key)?.holds) continue;
+    kept.set(key, {
+      cell,
+      holds: item.message.replace(
+        /^Statement preserved as opaque: |^Import cannot draw | Replace or remove it, then import again\.$/gu,
+        "",
+      ),
+    });
+    for (const open = calls(cell); open.length;) {
+      const child = open.pop()!;
+      const body = cells.get(child);
+      if (!body || kept.has(child)) continue;
+      kept.set(child, { cell: body });
+      open.push(...calls(body));
+    }
+  }
+  return kept;
+}
+
 export function importCompileResult(
   result: SpiceCompileResult,
   options: SpiceImportOptions = {},
@@ -2152,12 +2216,43 @@ export function importCompileResult(
       successful: false,
     };
   try {
-    const imported = importCircuitIR(
+    let imported = importCircuitIR(
       result.ir,
       result.bundle,
       result.diagnostics,
       options,
     );
+    const kept = undrawnBodies(result.ir, imported.diagnostics);
+    if (kept.size)
+      imported = importCircuitIR(
+        result.ir,
+        result.bundle,
+        [
+          ...result.diagnostics.filter(
+            (item) => !UNDRAWN.has(item.code) || !inBodies(kept, item),
+          ),
+          ...[...kept.values()].flatMap(({ cell, holds }) =>
+            holds
+              ? [
+                  diagnostic(
+                    "SPICE_IMPORT_KEPT_AS_MODEL",
+                    "warning",
+                    "import",
+                    `${cell.name} is kept whole as a model and drawn as a block: ${holds}`,
+                    cell.sourceRef,
+                  ),
+                ]
+              : [],
+          ),
+        ],
+        {
+          ...options,
+          libraryBodies: [
+            ...(options.libraryBodies ?? []),
+            ...[...kept.values()].map(({ cell }) => cell.name),
+          ],
+        },
+      );
     const hasErrors = imported.diagnostics.some(
       (item) => item.severity === "error",
     );

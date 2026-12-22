@@ -125,6 +125,11 @@ revision; it never silently changes `ngspice-46-core`.
 - An E, G, F or H card imports in its linear form only. `POLY`, `LAPLACE`,
   `TABLE`, an HSPICE `VCVS` word and the like are refused by name, never read
   as nodes.
+- A called subcircuit holding a card Canvas has no part for (one of those, a
+  `B` source) is kept whole as Project model source with all it calls, its
+  calls drawn as blocks, and named by `SPICE_IMPORT_KEPT_AS_MODEL`. In the
+  circuit itself such a card, and a malformed card anywhere, refuses the import.
+- A `/` between an X card's nodes and its master is Cadence CDL's separator.
 - A bounded evaluator handles conditions. A reachable condition it cannot
   evaluate excludes all its branches with a warning and marks them
   unresolved: the devices they add are unknown, not absent, so a structural

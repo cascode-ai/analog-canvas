@@ -8224,6 +8224,7 @@
                 "abstract",
                 "sky130",
                 "sg13g2",
+                "gf180mcu",
                 "custom"
               ]
             }
