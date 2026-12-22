@@ -1,18 +1,38 @@
-# Analog Canvas
+<div align="center">
 
-Analog Canvas is an open, connectivity-aware schematic editor and circuit
-gallery for analog design, where people and AI Agents work on the same circuit.
+# <img src="apps/editor/public/icon.svg" width="44" align="texttop" alt=""> Analog Canvas
 
-[Browse the Gallery](https://analog-canvas.tokenzhang.com/) ·
-[Open the editor](https://analog-canvas.tokenzhang.com/editor) ·
-[Download the Windows preview](https://github.com/cascode-ai/analog-canvas/releases/download/desktop-preview-9f325996e025-18/analog-canvas-desktop-windows-x64-9f325996e025.zip) ·
-[Documentation](docs/README.md) · [Contributing](#contributing) · [Cite](#citation)
+**The open gallery for analog circuits.**
+
+Browse circuits shared by the community, open a copy in the schematic editor, and publish your own.<br>
+AI Agents can help you draw and edit.
+
+**[Browse the Gallery](https://analog-canvas.tokenzhang.com/)** ·
+**[Share a circuit](docs/user/getting-started.md#gallery)** ·
+**[Open the editor](https://analog-canvas.tokenzhang.com/editor)**
+
+<a href="https://analog-canvas.tokenzhang.com/g/yvx5ag5p47"><img src="docs/assets/gallery/yvx5ag5p47.png" width="32%" alt="6-bit SAR ADC · CDAC, by Zengchun Chen"></a>
+<a href="https://analog-canvas.tokenzhang.com/g/xjr6hy5ce5"><img src="docs/assets/gallery/xjr6hy5ce5.png" width="32%" alt="The Ring Counts: 2nd-order VCO ΔΣ ADC (Tiny Tapeout, sky130), by Zhishuai Zhang"></a>
+<a href="https://analog-canvas.tokenzhang.com/g/fwh8wc37aj"><img src="docs/assets/gallery/fwh8wc37aj.png" width="32%" alt="Three-Stage Pseudo-Differential Operational Transconductance Amplifier, by Magic Li"></a>
+<a href="https://analog-canvas.tokenzhang.com/g/mqqfbj7x4j"><img src="docs/assets/gallery/mqqfbj7x4j.png" width="32%" alt="ringamp, by Magic Li"></a>
+<a href="https://analog-canvas.tokenzhang.com/g/q44rkdkb5b"><img src="docs/assets/gallery/q44rkdkb5b.png" width="32%" alt="Hybrid-Tuned Differential Ring VCO Cell, by Elara"></a>
+<a href="https://analog-canvas.tokenzhang.com/g/x75q6ba938"><img src="docs/assets/gallery/x75q6ba938.png" width="32%" alt="Cascaded Two-Stage Rail-to-Rail Operational Amplifier, by boboIC"></a>
+
+More than 2,600 circuits from over 200 [contributors](https://analog-canvas.tokenzhang.com/contributors),
+and 6,800 more from reference datasets.
+
+<sub>[Quick tour](https://analog-canvas.tokenzhang.com/new) · [Connect an Agent](docs/agent/README.md) ·
+[Windows preview](https://github.com/cascode-ai/analog-canvas/releases/download/desktop-preview-9f325996e025-18/analog-canvas-desktop-windows-x64-9f325996e025.zip) ·
+[Documentation](docs/README.md) · [Contributing](#contributing) · [Cite](#citation)</sub>
+
+</div>
 
 ## Goals
 
-- **One edit model for people and Agents.** An authorized Agent changes a
-  Project through MCP or HTTP with the same typed, revision-checked edits as
-  the editor ([architecture](docs/overall-product-plan.md)).
+- **A shared Gallery.** People publish circuits, review each other's drawings and
+  build on published work. Check revision rights before mirroring or AI training.
+  Existing grants and dataset licenses remain in force
+  ([usage policy](docs/specs/community-gallery.md#crawlers-ai-and-floods)).
 - **A drawing is a circuit.** Connectivity, hierarchy and netlists come from
   what is drawn. A tidy drawing, a clean save or an exit code never establishes
   electrical correctness; that takes simulation and model evidence
@@ -21,9 +41,9 @@ gallery for analog design, where people and AI Agents work on the same circuit.
   reference, the single visual authority
   ([visual contract](docs/specs/razavi-visual-contract.md)), and SVG and PDF
   exports stay vector ([export](docs/specs/export.md)).
-- **Gallery data.** Check revision rights before mirroring or AI training.
-  Existing grants and dataset licenses remain in force
-  ([usage policy](docs/specs/community-gallery.md#crawlers-ai-and-floods)).
+- **One edit model for people and Agents.** An authorized Agent changes a
+  Project through MCP or HTTP with the same typed, revision-checked edits as
+  the editor ([architecture](docs/overall-product-plan.md)).
 - **Fit existing flows.** Import and export structural SPICE and Spectre
   ([compatibility](docs/user/spice-compatibility.md)), run the netlist with
   your own simulator and PDK, and bring circuits in from Virtuoso or send them
@@ -32,6 +52,10 @@ gallery for analog design, where people and AI Agents work on the same circuit.
 
 ## Start here
 
+- **Explore or download circuits:**
+  [browse the Gallery](https://analog-canvas.tokenzhang.com/), or download any
+  public selection with one script and no account
+  ([bulk download](docs/specs/community-gallery.md#crawlers-ai-and-floods)).
 - **Design a circuit:** [open the editor](https://analog-canvas.tokenzhang.com/editor)
   to draw or import a netlist, build a hierarchy, check it, simulate SKY130 and IHP SG13G2
   with ngspice in your browser, and export figures or netlists. **Save** keeps
@@ -39,10 +63,6 @@ gallery for analog design, where people and AI Agents work on the same circuit.
   ([user guide](docs/user/getting-started.md)).
 - **Check a device:** [search process releases](https://analog-canvas.tokenzhang.com/devices)
   for drawings, netlist calls, browser runs and measured agreement.
-- **Explore or download circuits:**
-  [browse the Gallery](https://analog-canvas.tokenzhang.com/), or download any
-  public selection with one script and no account
-  ([bulk download](docs/specs/community-gallery.md#crawlers-ai-and-floods)).
 - **Connect an Agent:** click **Agent** in the editor and paste the connection
   message into an Agent that can run tools, such as Claude Code or Codex
   ([Agent guide](docs/agent/README.md)). Try [reusing an AC Testbench on a second
