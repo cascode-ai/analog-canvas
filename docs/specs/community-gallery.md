@@ -291,7 +291,9 @@ restrictive CSP.
   W and S take an SI prefix from f to T (`0.0000158771 A` reads `15.9 µA`),
   and under a femto reads `0`. Other units keep whole digits (`1234.5 V/V`
   reads `1235 V/V`); the unit `1` is left out. **From description** uses
-  explicit figures from the public description with their stated conditions.
+  explicit figures from the public description with their stated conditions. A
+  supply, load, device size or process is never a figure, nor is a number whose
+  unit its name cannot have (`Gain 1.8 V`).
 - The opened card shows the tile's readings, and its Sim mark until it has read
   `GET /api/gallery/<id>?publicCard=1`. It reads with public permissions even
   for the Owner. The optional `measurement` follows the tile's readings: its

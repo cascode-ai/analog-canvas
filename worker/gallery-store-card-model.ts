@@ -94,7 +94,7 @@ export function installGalleryCardModels(sql: SqlStorage): void {
   if (
     sql
       .exec(
-        "INSERT INTO data_migrations(id,applied_at) VALUES ('2026-12-22-author-ratio',?) ON CONFLICT(id) DO NOTHING RETURNING id",
+        "INSERT INTO data_migrations(id,applied_at) VALUES ('2026-12-22-author-metrics',?) ON CONFLICT(id) DO NOTHING RETURNING id",
         new Date().toISOString(),
       )
       .toArray().length &&
@@ -158,9 +158,9 @@ function repairAuthorCards(sql: SqlStorage) {
         name: string;
         description: string;
         proof: string;
-        count: number;
+        metrics: string;
       }>(
-        `SELECT m.id,e.name,e.description,m.proof,json_array_length(m.card,'$.metrics') AS count
+        `SELECT m.id,e.name,e.description,m.proof,json_extract(m.card,'$.metrics') AS metrics
        FROM gallery_card_summaries m JOIN gallery_entries e ON e.id=m.id
        WHERE m.id>? AND m.ready_at IS NULL AND e.status='public' AND json_valid(m.proof)
          AND json_extract(m.card,'$.source')='author' AND json_array_length(m.card,'$.metrics')>0
@@ -172,7 +172,10 @@ function repairAuthorCards(sql: SqlStorage) {
     for (const row of rows) {
       cursor = row.id;
       const checked = recheckAuthorProof(row, JSON.parse(row.proof));
-      if (checked && checked.proof.readings.length < row.count) {
+      if (
+        checked &&
+        JSON.stringify(checked.card?.metrics ?? []) !== row.metrics
+      ) {
         sql.exec(
           "UPDATE gallery_card_summaries SET card=? WHERE id=?",
           checked.card ? JSON.stringify(checked.card) : null,

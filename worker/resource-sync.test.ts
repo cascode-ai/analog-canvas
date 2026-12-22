@@ -787,13 +787,20 @@ it("refreshes the observed Ahuja revision and waits for a receipt with cited wor
     oldSelection,
     { readings: withConditions(["3.5 pF", "tt", "27 °C"]) },
     { readings: withConditions(["27 °C"]) },
-    { readings: [{ ...gain, value: "5", unit: "pF" }, frequency] },
     {
       readings: [{ ...gain, conditions: [...conditions, "3.5 pF"] }, frequency],
     },
   ];
   for (const selection of refused)
     expect((await receive(selection)).status).toBe(202);
+  // A gain in farads is no figure at all.
+  expect(
+    (
+      await receive({
+        readings: [{ ...gain, value: "5", unit: "pF" }, frequency],
+      })
+    ).status,
+  ).toBe(422);
   expect((await (await peer.call(detailPath)).json()).entry).not.toHaveProperty(
     "card",
   );

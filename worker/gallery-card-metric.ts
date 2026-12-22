@@ -80,3 +80,62 @@ export function galleryMetricValue(
   }
   return unit ? value + " " + unit : String(value);
 }
+
+const prefix = "[fpnuµμmkKMGT]?";
+const scaledUnit =
+  "(?:V(?:ppd|pp|pk|rms|dc)?|A(?:pp|rms)?|Hz|hz|HZ|sec|s|F|H|Ω|Ω|[Oo]hms?|eV|W|J|K|S|C|m|bits?|b|B|bps|[Ss]ps|SPS|Sa|samples?)";
+const plainUnit =
+  "(?:dB[\\p{L}Ω]*|%|‰|ppm|ppb|°[CFK]?|℃|deg(?:C|rees?)?|rad|[Bb]its?|LSB(?:pp|rms)?s?|[x×X]|UI|cycles?|decades?|octaves?|[Tt]ransistors?|T|phases?|stages?|channels?|taps?|levels?|cm)";
+/** A unit people write, alone or over others (`fJ/step`); not the word that followed a number. */
+const realUnit = new RegExp(
+  `^(?:${prefix}${scaledUnit}|${plainUnit})(?=$|[23²³/·*^])`,
+  "u",
+);
+// The micro sign belongs to no script.
+const otherScript = /^(?!µ)[^\P{L}\p{Script=Latin}\p{Script=Greek}]/u;
+/** nm, µm, mm: a device's size or its process, never what the circuit does. */
+const lengthUnit = /^[nuµμmc]?m$/u;
+
+/** What the circuit is given rather than what it achieves. */
+const operatingPoint =
+  /^(?:[a-z-]+ )?(?:supply|supplies|power supply|supply voltage|supply rail|rail voltage)$|^v_?(?:dd|cc|ss|ee)[a-z]?$|^load(?: (?:capacitance|capacitor|resistance|resistor|impedance))?$|^c_?l$|^r_?l$/iu;
+
+/** Metrics with one kind of unit, by how their names end. */
+const metricUnits = [
+  [/\bphase margin$|^pm$/iu, /^(?:°|deg|rad)/u],
+  [
+    /(?:\bbandwidth|\bfrequency|^cut-?off|\b(?:u?gbw|ugf|bw))$/iu,
+    /(?:hz|HZ|Hz|rad\/s|[Bb](?:its?)?\/s|bps)$/u,
+  ],
+  [/\b(?:efficiency|pae)$/iu, /^%$/u],
+  [/\bpower(?: consumption| dissipation)?$/iu, /^(?:[fpnuµμmkM]?W|dBm)/u],
+  // A bare volt, hertz or farad is another quantity; a ratio of units is not.
+  [/\bgain$/iu, /^(?:dB|%|[x×X]$|[kM]?(?:Ω|Ω|[Oo]hms?)$|[uµμm]?S$)|\//u],
+] as const;
+
+/**
+ * The unit an author's figure shows under this name, or nothing when the
+ * figure is no metric of the circuit: its supply, load, device size or
+ * process, a number read with the word after it (`8 and`), or a unit the
+ * named metric cannot have (`Gain 1.8 V`).
+ */
+export function galleryAuthorMetricUnit(
+  label: string,
+  unit: string,
+): string | undefined {
+  const name = label.trim();
+  if (operatingPoint.test(name)) return undefined;
+  if (otherScript.test(unit)) return unit;
+  // `50 MHz-Bandwidth` and a `√` cut from its `Hz` by a line break.
+  const shown = unit
+    .replace(/^([^/-]+)-\p{L}[\p{L}-]*$/u, "$1")
+    .replace(/√$/u, "√Hz");
+  if (
+    !realUnit.test(shown) ||
+    lengthUnit.test(shown) ||
+    name.toLowerCase() === shown.toLowerCase()
+  )
+    return undefined;
+  const expected = metricUnits.find(([pattern]) => pattern.test(name))?.[1];
+  return !expected || expected.test(shown) ? shown : undefined;
+}
