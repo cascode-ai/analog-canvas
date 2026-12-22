@@ -14,6 +14,10 @@ import {
 import { ProjectMenu } from "./project-menu";
 import { AccountMenu, AccountStatePreload } from "../components/account";
 import { DrawingToolbar } from "../features/editor-shell/drawing-toolbar";
+import {
+  netlistModeLabel,
+  type NetlistMode,
+} from "../features/netlist-export/netlist-mode";
 import { EditorTestTelemetry } from "../features/editor-shell/editor-test-telemetry";
 import { FileCommandMenu } from "../features/editor-shell/file-command-menu";
 import { ToolIcon } from "../features/editor-shell/tool-icon";
@@ -83,8 +87,8 @@ export interface EditorAppChromeProps {
   onOpenTestbench: () => void;
   onOpenNetlistPreflight: () => void;
   onOpenNetlistConfiguration: () => void;
-  netlistFormat: "spice" | "spectre";
-  onExportNetlist: (format: "spice" | "spectre") => void;
+  netlistMode: NetlistMode;
+  onExportNetlist: (mode: NetlistMode) => void;
   agentAction: {
     label: string;
     execute: () => void;
@@ -138,7 +142,7 @@ export function EditorAppChrome({
   onOpenInstanceCode,
   onOpenTestbench,
   onOpenNetlistPreflight,
-  netlistFormat,
+  netlistMode,
   onOpenNetlistConfiguration,
   onExportNetlist,
   agentAction,
@@ -150,9 +154,9 @@ export function EditorAppChrome({
   hierarchy,
   telemetry,
 }: EditorAppChromeProps) {
-  const copyNetlist = (format: "spice" | "spectre") => {
+  const copyNetlist = () => {
     dismissOpenCommandMenus();
-    onExportNetlist(format);
+    onExportNetlist(netlistMode);
   };
   const hasSelectionActions =
     deleteSelection.enabled ||
@@ -347,8 +351,8 @@ export function EditorAppChrome({
                 <button
                   type="button"
                   data-testid="copy-netlist"
-                  title={`Copy as-authored ${netlistFormat === "spice" ? "SPICE (.spi)" : "Spectre (.scs)"} netlist`}
-                  onClick={() => copyNetlist(netlistFormat)}
+                  title={`Copy as-authored ${netlistModeLabel(netlistMode)} netlist`}
+                  onClick={copyNetlist}
                 >
                   Copy Netlist
                 </button>

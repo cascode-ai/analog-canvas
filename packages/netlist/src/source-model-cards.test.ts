@@ -22,6 +22,47 @@ const printed = (
   return result.file.text;
 };
 
+describe("the file-level parameters of a flat deck", () => {
+  const deck = (parameters: string, size: string) =>
+    [
+      "* deck",
+      parameters,
+      ".model nm nmos level=1",
+      ".subckt stage in out vdd vss",
+      `M1 out in vss vss nm w=10u l=1u m=${size}`,
+      "R1 vdd out 1k",
+      ".ends stage",
+      "X1 a b vdd 0 stage",
+      "R2 b 0 {own}",
+      ".end",
+      "",
+    ].join("\n");
+
+  it("stand at the file level in Spectre where a subcircuit reads them", async () => {
+    const project = await imported(
+      deck(".param base=2 mult={base+1} own=5k", "{mult}"),
+    );
+    const spectre = printed(project, "spectre");
+    const [head, body] = spectre.split("subckt stage");
+    expect(head).toContain("\nparameters base=2 mult=base+1\n");
+    expect(body).toMatch(/subckt __flat__ .*\nparameters own=5k\n/u);
+    // The import reads it back.
+    const converted = convertNetlist({
+      text: spectre,
+      source: "spectre",
+      target: "spice",
+    });
+    expect(converted.status).toBe("converted");
+  });
+
+  it("stay with the top Cell where only it reads them", async () => {
+    const project = await imported(deck(".param own=5k", "2"));
+    const [head, body] = printed(project, "spectre").split("subckt stage");
+    expect(head).not.toContain("parameters");
+    expect(body).toMatch(/subckt __flat__ .*\nparameters own=5k\n/u);
+  });
+});
+
 describe("the model cards of the imported files", () => {
   it("prints the cards the circuit calls, as the file wrote them", async () => {
     const project = await imported(

@@ -123,7 +123,9 @@ revision; it never silently changes `ngspice-46-core`.
   dialect, it compiles to what the source compiled to, and imports again to
   the same Instances, values and connections. A rewrite that cannot show this
   is not made.
-- File-level `.param` assignments are the flat top Cell's parameters. In a
+- File-level `.param` assignments are the flat top Cell's parameters; a
+  Spectre export declares those another Cell reads at the file level, since a
+  Spectre subcircuit reads only its own and the file's. In a
   file of subcircuits alone, each Cell takes those it reads, and those they
   read, as its own defaults, through the functions it calls too. One that would change meaning there, or that a
   called model's card reads, is named by `SPICE_IMPORT_FILE_PARAMETER_LOST`.

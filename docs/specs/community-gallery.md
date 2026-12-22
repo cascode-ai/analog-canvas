@@ -492,7 +492,8 @@ diagrams`.
   blank editor. The pages the app serves are listed in
   `apps/editor/src/page-routes.ts`; the Worker answers any other path (not
   `/api/*`, a file or a Worker page) with 404 and a small page home.
-- Hosted Production/preview always uses Gallery, never bundled examples;
+- Hosted Production/preview always uses Gallery, never bundled examples
+  (except a simulation example opened by its `/editor?example=` address);
   loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) use Examples and request no
   Gallery data; `dev:replica` uses its mirror.
 - Every drawing shows Project Info floating over the canvas's bottom-right

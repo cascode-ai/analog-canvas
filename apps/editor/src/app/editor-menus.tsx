@@ -610,12 +610,12 @@ export function EditorMenuBar({
       onOpenInstanceCode={() => {
         toggleProjectPanel("instances");
       }}
-      netlistFormat={netlistPreferences.format}
+      netlistMode={netlistPreferences.mode}
       onOpenNetlistConfiguration={() => {
         toggleProjectPanel("netlist-configuration");
       }}
       onOpenNetlistPreflight={() => setNetlistPreflightOpen(true)}
-      onExportNetlist={(format) => void exportDesignNetlist(format)}
+      onExportNetlist={(mode) => void exportDesignNetlist(mode)}
       agentAction={
         publicAgentUiEnabled && agentSession
           ? {

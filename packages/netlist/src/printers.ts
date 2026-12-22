@@ -388,16 +388,8 @@ function spectreCell(
     : [
         `subckt ${cell.name}${portNames.length ? ` (${portNames.join(" ")})` : ""}`,
       ];
-  if (cell.formalParameters?.length) {
-    lines.push(
-      `parameters ${cell.formalParameters
-        .map(
-          (parameter) =>
-            `${parameter.name}=${spectreNumber(parameter.defaultValue!)}`,
-        )
-        .join(" ")}`,
-    );
-  }
+  if (cell.formalParameters?.length)
+    lines.push(spectreParameters(cell.formalParameters));
   for (const model of cell.models ?? []) {
     if (model.scope === "global") continue;
     if (model.type === "SW")
@@ -445,6 +437,49 @@ export function printGeneratedCell(
   return format === "spice" ? spiceCell(cell) : spectreCell(cell);
 }
 
+/**
+ * The top Cell's parameters another Cell reads without declaring them, with
+ * those they read: an imported file's own (`.param` above its subcircuits).
+ * SPICE looks a name up through the calls; a Spectre subcircuit reads only its
+ * own and the file's, so these print at the file level.
+ */
+function fileLevelParameters(ir: DesignNetlistIR) {
+  const key = (name: string) => name.toLowerCase();
+  const names = (text: string) =>
+    [...text.matchAll(/(?<![\w.])[a-z_]\w*/giu)].map(([name]) => key(name));
+  const declared =
+    ir.cells.find((cell) => cell.id === ir.topCellId)?.formalParameters ?? [];
+  const byName = new Map(declared.map((item) => [key(item.name), item]));
+  const read = new Set<string>();
+  const add = (name: string) => {
+    const parameter = byName.get(name);
+    if (!parameter || read.has(name)) return;
+    read.add(name);
+    names(parameter.defaultValue ?? "").forEach(add);
+  };
+  if (byName.size)
+    for (const cell of ir.cells) {
+      if (cell.id === ir.topCellId) continue;
+      const own = cell.formalParameters ?? [];
+      const owned = new Set(own.map((item) => key(item.name)));
+      for (const text of [
+        ...own.map((item) => item.defaultValue ?? ""),
+        ...cell.instances.flatMap((instance) =>
+          instance.parameters.map(({ rawValue }) => rawValue),
+        ),
+      ])
+        for (const name of names(text)) if (!owned.has(name)) add(name);
+    }
+  return declared.filter((item) => read.has(key(item.name)));
+}
+
+const spectreParameters = (
+  parameters: NonNullable<DesignNetlistCell["formalParameters"]>,
+) =>
+  `parameters ${parameters
+    .map((item) => `${item.name}=${spectreNumber(item.defaultValue!)}`)
+    .join(" ")}`;
+
 function renderSpectre(
   ir: DesignNetlistIR,
   locations = false,
@@ -467,6 +502,8 @@ function renderSpectre(
   const locate = cardRecorder(ir, spans, undefined, resolveNode);
   const globals = ir.globals.filter((name) => name !== "0");
   if (globals.length) lines.push(`global ${globals.join(" ")}`);
+  const shared = fileLevelParameters(ir);
+  if (shared.length) lines.push(spectreParameters(shared));
   for (const model of globalModels(ir)) {
     const card = spectreModelCard(model);
     if (card) lines.push(card);
@@ -495,7 +532,14 @@ function renderSpectre(
   ]) {
     const offset = length + 2;
     const cellLines = spectreCell(
-      cell,
+      shared.length && cell.id === ir.topCellId
+        ? {
+            ...cell,
+            formalParameters: cell.formalParameters!.filter(
+              (item) => !shared.includes(item),
+            ),
+          }
+        : cell,
       locations
         ? (instance, relative, card) =>
             locate(cell, instance, offset + relative, card)
