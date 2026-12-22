@@ -288,6 +288,7 @@ export function useEditorAgentSession(
     revision,
     options?.enabled,
     options?.project,
+    options?.openDocumentId,
     options?.host,
     options?.fileHost,
     options?.simulationHost,

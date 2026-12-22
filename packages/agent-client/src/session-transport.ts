@@ -100,6 +100,16 @@ interface ResourceRequest {
   expectedStructureRevision?: number | undefined;
 }
 
+/** A roster with its default Cell first; unchanged when it holds no such Cell. */
+function withDefaultFirst(
+  ids: readonly string[],
+  first: string | undefined,
+): string[] {
+  return first !== undefined && ids.includes(first)
+    ? [first, ...ids.filter((id) => id !== first)]
+    : [...ids];
+}
+
 export abstract class AgentSessionTransport {
   readonly connection: ConnectionTracker;
   protected readonly http: AgentHttpClient;
@@ -147,6 +157,8 @@ export abstract class AgentSessionTransport {
   }
 
   protected session: ActiveSession | null = null;
+  /** The session whose token lapsed, until its connector renews it. */
+  private expiredSession: ActiveSession | null = null;
   protected observation: AgentSessionStatusResponse | null = null;
   protected boundWorkspace: {
     projectId: string;
@@ -308,12 +320,10 @@ export abstract class AgentSessionTransport {
   ): void {
     if (!this.session) return;
     const previous = this.session.documentIds[0];
-    const preferred =
-      previous && ids.includes(previous) ? previous : topDocumentId;
-    this.session.documentIds =
-      preferred && ids.includes(preferred)
-        ? [preferred, ...ids.filter((id) => id !== preferred)]
-        : [...ids];
+    this.session.documentIds = withDefaultFirst(
+      ids,
+      previous && ids.includes(previous) ? previous : topDocumentId,
+    );
     if (this.boundWorkspace)
       this.boundWorkspace.documentIds = [...this.session.documentIds];
   }
@@ -601,6 +611,7 @@ export abstract class AgentSessionTransport {
         error instanceof AgentSessionError &&
         (error.code === "TOKEN_INVALID" || error.code === "TOKEN_EXPIRED")
       ) {
+        this.expiredSession = this.session;
         this.session = null;
         session = await this.ensureSession();
         try {
@@ -665,6 +676,14 @@ export abstract class AgentSessionTransport {
         stored.connectorToken,
       );
       const resumed = this.activeSession(claim);
+      // A renewed token is the same work: its default Cell stays.
+      const before = this.session ?? this.expiredSession;
+      this.expiredSession = null;
+      if (before?.projectId === resumed.projectId)
+        resumed.documentIds = withDefaultFirst(
+          resumed.documentIds,
+          before.documentIds[0],
+        );
       const saved = this.boundWorkspace
         ? null
         : await this.workspaceBindingStore?.load();
@@ -764,7 +783,8 @@ export abstract class AgentSessionTransport {
     return this.now() < session.tokenExpiresAt - this.tokenExpiryGraceMs;
   }
 
-  protected async resolveDocumentId(documentId?: string): Promise<string> {
+  /** The named Cell, else this session's default. */
+  async resolveDocumentId(documentId?: string): Promise<string> {
     // A fresh HTTP command has a persisted connector but no in-memory roster.
     // Restore authorization before choosing a default, just as send() does.
     try {
@@ -784,6 +804,12 @@ export abstract class AgentSessionTransport {
   protected defaultDocumentId(): string {
     const documentId =
       this.boundWorkspace?.documentIds[0] ?? this.session?.documentIds[0];
+    if (!documentId && this.session)
+      throw new AgentSessionError(
+        "NO_ACTIVE_PROJECT",
+        "The editor tab has no Project open",
+        "request-rejected",
+      );
     if (!documentId) {
       throw new AgentSessionError(
         "NOT_CONNECTED",

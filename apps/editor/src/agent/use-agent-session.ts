@@ -31,6 +31,7 @@ import {
   type AgentSimulationResourceResponse,
   type AgentProjectResourceRequest,
   type AgentProjectResourceResponse,
+  agentDocumentRoster,
 } from "@icm/agent-adapter";
 import { sha256Hex } from "@icm/derived";
 import type { CircuitProject } from "@icm/model";
@@ -215,6 +216,8 @@ export interface UseAgentSessionOptions {
   pairOnLoad?: AgentPairing;
   beforeConnect?: () => Promise<void>;
   project: CircuitProject;
+  /** The Cell on the canvas: an Agent's default Cell. */
+  openDocumentId?: string;
   projectSessionId: string;
   host: AgentOperationHost;
   /**
@@ -556,8 +559,9 @@ export function useAgentSession(
             body: JSON.stringify({
               projectSessionId: options.projectSessionId,
               projectId: options.project.id,
-              documentIds: options.project.documents.map(
-                (document) => document.id,
+              documentIds: agentDocumentRoster(
+                options.project,
+                options.openDocumentId,
               ),
               scopes,
             }),
@@ -592,8 +596,9 @@ export function useAgentSession(
           documentIds: () =>
             options.contextReady === false
               ? []
-              : (options.host.getProject?.() ?? options.project).documents.map(
-                  (document) => document.id,
+              : agentDocumentRoster(
+                  options.host.getProject?.() ?? options.project,
+                  options.openDocumentId,
                 ),
           sessionId: recovery?.sessionId ?? created!.session.sessionId,
           editorSecret: recovery?.editorSecret ?? created!.session.editorSecret,
@@ -1858,6 +1863,12 @@ export function useAgentSession(
       );
     }
   }, [options.enabled, options.project, options.projectSessionId]);
+
+  // The next Agent to connect starts in the Cell now open.
+  useEffect(() => {
+    const live = liveRef.current;
+    if (live?.socket) sendHeartbeat(live, live.socket);
+  }, [options.openDocumentId]);
 
   useEffect(() => {
     if (!options.enabled) return;

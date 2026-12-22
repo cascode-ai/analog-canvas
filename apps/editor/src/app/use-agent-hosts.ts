@@ -402,6 +402,7 @@ export function useEditorAgentConnection({
   flushRecovery,
   agentStartupRecovery,
   project,
+  openDocumentId,
   browserAgentHost,
   agentFileCandidate,
   setAgentFileCandidate,
@@ -426,6 +427,7 @@ export function useEditorAgentConnection({
   flushRecovery: UseRecoveryCoordinatorResult["flushNow"];
   agentStartupRecovery: ReturnType<typeof useAgentStartupRecovery>;
   project: CircuitProject;
+  openDocumentId: string;
   browserAgentHost: BrowserAgentHost | null;
   agentFileCandidate: AgentFileCandidateSummary | null;
   setAgentFileCandidate: Dispatch<
@@ -483,6 +485,7 @@ export function useEditorAgentConnection({
             (startupRestoreReady ||
               recoveryWorkingCopyId !== agentStartupRecovery?.projectSessionId),
           project,
+          openDocumentId,
           projectSessionId: recoveryWorkingCopyId,
           host: browserAgentHost,
           signedInAccount: readSignedInAccount,

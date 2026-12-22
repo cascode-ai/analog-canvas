@@ -768,6 +768,11 @@ export class AgentSessionDO {
       control.data.sessionId === machine.sessionId &&
       control.data.kind === "heartbeat"
     ) {
+      const known = machine.documentIds;
+      const rosterChanged =
+        control.data.documentIds !== undefined &&
+        (known.length !== control.data.documentIds.length ||
+          control.data.documentIds.some((id) => !known.includes(id)));
       if (
         control.data.contextRevision &&
         control.data.projectId &&
@@ -776,11 +781,6 @@ export class AgentSessionDO {
         const contextChanged =
           machine.contextRevision !== control.data.contextRevision ||
           machine.projectId !== control.data.projectId;
-        const rosterChanged =
-          machine.documentIds.length !== control.data.documentIds.length ||
-          control.data.documentIds.some(
-            (id) => !machine.documentIds.includes(id),
-          );
         if (contextChanged || rosterChanged) {
           machine.bindContext(
             control.data.contextRevision,
@@ -802,7 +802,8 @@ export class AgentSessionDO {
           control.data.documentIds,
         )
       ) {
-        machine.recordActivity(Date.now());
+        // Opening another Cell only reorders the roster: looking is no edit.
+        if (rosterChanged) machine.recordActivity(Date.now());
         await this.persist();
       }
       socket.send(

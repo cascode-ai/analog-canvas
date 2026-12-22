@@ -16,6 +16,7 @@ import {
   type AgentProjectResourceResponse,
   type AgentSessionStatusResponse,
   type AgentSimulationResourceResponse,
+  agentDocumentRoster,
 } from "@icm/agent-adapter";
 import {
   AgentHttpClient,
@@ -49,6 +50,7 @@ export interface LocalWorkspaceHandle {
   readonly editor: {
     readonly project: {
       readonly id: string;
+      readonly topDocumentId: string;
       readonly documents: readonly { readonly id: string }[];
     };
     circuit(request: AgentCircuitRequest): AgentCircuitResponse;
@@ -418,7 +420,7 @@ class LocalAgentHttp extends AgentHttpClient {
       connectorExpiresAt: Number.MAX_SAFE_INTEGER,
       scopes: [...this.scopes],
       projectId: project.id,
-      documentIds: project.documents.map((document) => document.id),
+      documentIds: agentDocumentRoster(project),
     };
   }
 

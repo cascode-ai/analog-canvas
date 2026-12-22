@@ -1,6 +1,7 @@
-import type {
-  AgentProjectResourceRequest,
-  AgentProjectResourceResponse,
+import {
+  agentDocumentRoster,
+  type AgentProjectResourceRequest,
+  type AgentProjectResourceResponse,
 } from "@icm/agent-adapter";
 import type { EditorDocumentController } from "../document/document-controller";
 import type * as copyMethods from "../features/clipboard/project-copy";
@@ -66,11 +67,16 @@ export function listWorkspaceProjects(
             },
           }
         : {}),
-      cells: controller.project.documents.map((d) => ({
-        documentId: d.id,
-        name: d.name,
-        revision: d.revision,
-      })),
+      // The Cell a client bound to this copy works in by default leads.
+      cells: agentDocumentRoster(
+        controller.project,
+        controller.activeDocumentId,
+      ).map((id) => {
+        const { name, revision } = controller.project.documents.find(
+          (item) => item.id === id,
+        )!;
+        return { documentId: id, name, revision };
+      }),
     };
   });
 }

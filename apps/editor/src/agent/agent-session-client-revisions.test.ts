@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AgentSessionStatusResponse } from "@icm/agent-adapter";
+import {
+  agentDocumentRoster,
+  type AgentSessionStatusResponse,
+} from "@icm/agent-adapter";
 import {
   createEmptyDocument,
   createEmptyProject,
@@ -7,8 +10,10 @@ import {
   type CircuitProject,
 } from "@icm/model";
 import { runHttpBatch } from "../../../mcp-server/src/http-cli";
+import { callTool } from "../../../mcp-server/src/tools";
 import { AgentSessionError } from "../../../../packages/agent-client/src/errors";
 import {
+  ALL_AGENT_SCOPES,
   emptyAgentProject,
   liveAgentEditor,
   personEdits,
@@ -31,11 +36,12 @@ const translate = (instanceId: string) => ({
 const observation = (
   project: CircuitProject,
   editor: "attached" | "detached" = "attached",
+  openDocumentId?: string,
 ): AgentSessionStatusResponse => ({
   ok: true,
   sessionId: "session-1",
   projectId: project.id,
-  documentIds: project.documents.map((item) => item.id),
+  documentIds: agentDocumentRoster(project, openDocumentId),
   authorization: "active",
   editor,
   observedAt: 1000,
@@ -295,6 +301,84 @@ describe("the Agent client's receipts and revisions against the live editor", ()
     });
     const state = await client.documentState(undefined, { refresh: true });
     expect(pinned.errors).toBe(state.counts.errors);
+  });
+
+  it("works in the Cell on the canvas by default, and stays there until it connects again (#3178)", async () => {
+    // GUI-made Cell IDs sort before the first Cell's.
+    const project = emptyAgentProject();
+    project.documents.push(createEmptyDocument("document-0a", "bias"));
+    project.documents.push(createEmptyDocument("document-0b", "ota"));
+    let nowMs = 1_000;
+    const pairing = (tokenExpiresAt: number) => ({
+      sessionId: "session-1",
+      agentToken: "token",
+      tokenExpiresAt,
+      connectorToken: "connector",
+      connectorExpiresAt: 900_000,
+      scopes: [...ALL_AGENT_SCOPES],
+      projectId: project.id,
+      documentIds: agentDocumentRoster(
+        controller.project,
+        controller.document.id,
+      ),
+    });
+    const { client, http, controller } = liveAgentEditor({
+      project,
+      relay: { claim: () => pairing(50_000), resume: () => pairing(900_000) },
+      client: { resumeInMemory: true, now: () => nowMs },
+    });
+    const open = (documentId: string) => controller.openDocument(documentId);
+    vi.spyOn(http, "status").mockImplementation(async () =>
+      observation(controller.project, "attached", controller.document.id),
+    );
+    open("document-0b");
+    const connected = await client.connect("session-1.code");
+    expect(connected.context?.documentId).toBe("document-0b");
+    // A person looking at another Cell moves no work in progress, nor does a
+    // renewed token.
+    open("main");
+    await client.status({ refresh: true });
+    nowMs = 100_000;
+    expect(
+      await client.applyActions([place("resistor", "R1", 100)]),
+    ).toMatchObject({ ok: true, documentId: "document-0b" });
+    expect(http.resumes).toHaveLength(1);
+    const read = await callTool("netlist_code", { action: "read" }, { client });
+    expect(JSON.parse(read.content[0]!.text!)).toMatchObject({
+      netlist: { documentId: "document-0b" },
+    });
+    expect((await client.connect()).context?.documentId).toBe("main");
+  });
+
+  it("takes back edits of several Cells one after another without a false conflict (#3178)", async () => {
+    const project = emptyAgentProject();
+    project.documents.push(createEmptyDocument("bias", "bias"));
+    const { client, controller } = liveAgentEditor({ project });
+    await client.connect("session-1.code");
+    for (const reference of ["R1", "R2"])
+      await client.applyActions([place("resistor", reference, 100)], {
+        documentId: "bias",
+      });
+    const parts = () =>
+      controller.project.documents.find((item) => item.id === "bias")!.instances
+        .length;
+    for (const [kind, left] of [
+      ["undo", 1],
+      ["undo", 0],
+      ["redo", 1],
+      ["redo", 2],
+    ] as const) {
+      const report = await client.applyActions([{ kind }]);
+      expect(report, report.message).toMatchObject({
+        ok: true,
+        documentId: "bias",
+      });
+      expect(parts()).toBe(left);
+    }
+    // Naming the Cell that changed is no conflict either.
+    expect(
+      await client.applyActions([{ kind: "undo" }], { documentId: "bias" }),
+    ).toMatchObject({ ok: true });
   });
 
   it("reuses bootstrap and transaction revisions for consecutive direct edits without a full snapshot", async () => {

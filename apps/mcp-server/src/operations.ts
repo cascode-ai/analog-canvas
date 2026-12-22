@@ -1474,6 +1474,13 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     },
     handle: async (args, session) => {
       const parsed = NetlistCodeArgs.parse(args);
+      const named = parsed.documentId ?? parsed.rootDocumentId;
+      // An RNL file without a Cell named holds the whole Project.
+      const documentId =
+        named ??
+        (parsed.action === "read" && parsed.rnl
+          ? undefined
+          : await session.client.resolveDocumentId());
       if (parsed.action === "read") {
         const result = await session.client.projectResource({
           apiVersion: AGENT_API_VERSION,
@@ -1486,9 +1493,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
             ? { namingProfile: parsed.namingProfile }
             : {}),
           ...(parsed.portCase ? { portCase: parsed.portCase } : {}),
-          ...((parsed.documentId ?? parsed.rootDocumentId)
-            ? { documentId: parsed.documentId ?? parsed.rootDocumentId }
-            : {}),
+          ...(documentId ? { documentId } : {}),
         });
         return result.ok && result.operation === "read-netlist"
           ? { ...result, exportStatus: result.netlist.status }
@@ -1509,9 +1514,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           ? { namingProfile: parsed.namingProfile }
           : {}),
         ...(parsed.portCase ? { portCase: parsed.portCase } : {}),
-        ...((parsed.documentId ?? parsed.rootDocumentId)
-          ? { documentId: parsed.documentId ?? parsed.rootDocumentId }
-          : {}),
+        ...(documentId ? { documentId } : {}),
       });
     },
   },

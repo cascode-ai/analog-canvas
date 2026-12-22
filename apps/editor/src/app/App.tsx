@@ -1564,6 +1564,7 @@ function WorkspaceEditor({
     flushRecovery,
     agentStartupRecovery,
     project,
+    openDocumentId: document.id,
     browserAgentHost,
     agentFileCandidate,
     setAgentFileCandidate,

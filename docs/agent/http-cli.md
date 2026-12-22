@@ -36,7 +36,8 @@ includes the original lists and a `fullReceipt`. `--http circuit` retains the ra
 HTTP contract. Request the full delta to keep cleared findings.
 
 Each invocation is a new process: connector credentials persist, process-local
-context does not. Set `ANALOG_CANVAS_API_URL` to the exact server. The
+context does not: name `documentId`, or each command works in the Cell then
+open in the editor. Set `ANALOG_CANVAS_API_URL` to the exact server. The
 connector file is per origin; `ANALOG_CANVAS_MCP_CONNECTOR` overrides its path
 (never a token). Legacy commands can share the default file without taking a lease. For a
 Claim handoff, always set this override to a fresh private absolute file and

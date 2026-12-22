@@ -3928,6 +3928,24 @@ describe("public Agent session routes", () => {
       nonce: "heartbeat-1",
     });
     const before = await storage.get<{ expiresAt: number }>(SESSION_STATE_KEY);
+    // Opening another Cell leads the roster with it, and is no activity.
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+    await object.webSocketMessage(
+      { send, readyState: WebSocket.OPEN } as unknown as WebSocket,
+      JSON.stringify({
+        protocolVersion: "1.0",
+        sessionId: "session-heartbeat",
+        kind: "heartbeat",
+        nonce: "opened-new-cell",
+        projectId: "project",
+        documentIds: ["new-cell", "document-main"],
+      }),
+    );
+    now.mockRestore();
+    expect(await storage.get(SESSION_STATE_KEY)).toMatchObject({
+      documentIds: ["new-cell", "document-main"],
+      expiresAt: before!.expiresAt,
+    });
     const heartbeat = {
       protocolVersion: "1.0",
       sessionId: "session-heartbeat",
