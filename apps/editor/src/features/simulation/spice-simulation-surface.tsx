@@ -138,12 +138,16 @@ export function SpiceSimulationSurface(props: SpiceSimulationSurfaceProps) {
     </WorkspaceInteractions>
   );
 }
-/** A run's state as the panel names it: a finished run by its outcome. */
-function runStateLabel(run: {
-  state: string;
-  outcome?: string | undefined;
-}): string {
-  return run.state === "finished" ? (run.outcome ?? run.state) : run.state;
+type RunStatus = { state: string; outcome?: string | undefined };
+/** A finished run goes by its outcome. */
+const runOutcome = (run: RunStatus): string =>
+  run.state === "finished" ? (run.outcome ?? run.state) : run.state;
+/** A run's status as the panel names it. */
+function runStateLabel(run: RunStatus): string {
+  const outcome = runOutcome(run);
+  if (outcome === "completed-with-dropped-input")
+    return "completed, lines ignored";
+  return outcome.replaceAll("-", " ");
 }
 
 function SimulationSurface(props: SpiceSimulationSurfaceProps) {
@@ -369,18 +373,7 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
-      let detailsProblem: Problem | undefined;
-      let reply = await session.handle({ operation: "read", runId: run.id });
-      if (
-        reply.ok &&
-        "run" in reply &&
-        reply.run.resultPreview &&
-        ["finished", "cancelled", "lost"].includes(reply.run.state)
-      ) {
-        const details = await runDetails.current.read(session.files, reply.run);
-        if (details.ok) reply = details;
-        else detailsProblem = details.error;
-      }
+      const { reply, problem: detailsProblem } = await readRun(run.id);
       if (stopped) return;
       receive(reply);
       if (detailsProblem) setProblem(detailsProblem);
@@ -720,6 +713,19 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
     }
     setArtifactPreview(result.content);
   };
+  /** A finished run comes with its full results, not the receipt's preview. */
+  const readRun = async (runId: string) => {
+    const reply = await session.handle({ operation: "read", runId });
+    if (
+      !reply.ok ||
+      !("run" in reply) ||
+      !reply.run.resultPreview ||
+      !["finished", "cancelled", "lost"].includes(reply.run.state)
+    )
+      return { reply };
+    const details = await runDetails.current.read(session.files, reply.run);
+    return details.ok ? { reply: details } : { reply, problem: details.error };
+  };
   const recoverRunEvidence = async (current: Run): Promise<Run | undefined> => {
     const exported = await session.handle({
       operation: "export",
@@ -735,10 +741,7 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
       setProblem(exported.error);
       return undefined;
     }
-    const reply = await session.handle({
-      operation: "read",
-      runId: current.id,
-    });
+    const { reply } = await readRun(current.id);
     receive(reply);
     return reply.ok && "run" in reply ? reply.run : undefined;
   };
@@ -949,6 +952,9 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
         : run?.inputStatus === "changed"
           ? "Result belongs to an earlier Project revision. Run again to use the current circuit."
           : "";
+  const savedRun = archives.some(
+    (item) => item.folderId === selectedFolder?.id,
+  );
   const activeProblem = problem ?? run?.error;
   const runPresentation = run
     ? preparedPresentations.current.get(run.preparedId)
@@ -1646,17 +1652,26 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
       aria-label="Simulation results"
     >
       <div className="simulation-results-body">
+        {!run && savedRun ? (
+          <p className="simulation-empty-result">
+            The last result is saved: open it from Run history in Explorer.
+          </p>
+        ) : null}
         {run && archivedRunIds.current.has(run.id) ? (
           <p>
             Viewing a saved input snapshot, not a new run of the current source.
           </p>
         ) : null}
-        {resultTab === "specs" ? (
+        {resultTab === "specs" && (run || !savedRun) ? (
           <>
             {run?.result && (
               <p>
-                Local run · {run.result.outcome.status} ·{" "}
-                {run.result.metadata.environment.simulator.version} ·{" "}
+                Local run ·{" "}
+                {runStateLabel({
+                  state: "finished",
+                  outcome: run.result.outcome.status,
+                })}{" "}
+                · {run.result.metadata.environment.simulator.version} ·{" "}
                 {run.inputStatus === "unchanged" && !activeDirty
                   ? "Inputs match"
                   : "Check inputs before reuse"}
@@ -1677,16 +1692,12 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
             <SimulationSpecResults
               report={run?.outputData?.specs}
               hasRun={!!run?.result}
-              stale={
-                activeDirty ||
-                run?.inputStatus === "changed" ||
-                run?.inputStatus === "unavailable"
-              }
+              stale={activeDirty || run?.inputStatus === "changed"}
               onSource={(source) => void revealSpec(source)}
             />
           </>
         ) : null}
-        {resultTab === "waveforms" ? (
+        {resultTab === "waveforms" && (run || plottedArtifact || !savedRun) ? (
           <SimulationWaveformViewer
             datasets={activeWaveformDatasets}
             resetKey={waveformResetKey}
@@ -1774,7 +1785,7 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
                 </pre>
               </>
             ) : null}
-            {!activeProblem && !run?.result ? (
+            {!activeProblem && !run?.result && !savedRun ? (
               <p className="simulation-empty-result">
                 Simulator diagnostics will appear here.
               </p>
@@ -1827,7 +1838,7 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
         </button>
       )}
       <span
-        className={`simulation-status-chip simulation-status-${batch?.state ?? folderStatus?.state ?? (prepared ? "prepared" : "idle")}`}
+        className={`simulation-status-chip simulation-status-${batch?.state ?? (folderStatus ? runOutcome(folderStatus) : prepared ? "prepared" : "idle")}`}
         role="status"
       >
         {activeDirty ? "Source changed" : statusLabel}
@@ -1835,7 +1846,7 @@ function SimulationSurface(props: SpiceSimulationSurfaceProps) {
       {hasOperatingPoint ? (
         <button
           type="button"
-          className="simulation-action-button"
+          className="simulation-action-button simulation-op-button"
           data-testid="toggle-op-overlay"
           aria-pressed={opOverlayEnabled}
           title="Overlay DC operating-point node voltages and device metrics on the schematic canvas"

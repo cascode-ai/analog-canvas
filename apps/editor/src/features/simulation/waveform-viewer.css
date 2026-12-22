@@ -189,15 +189,22 @@
 
 .simulation-waveform-cursors {
   grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+  display: grid;
+  gap: 3px;
+  max-height: 8.5rem;
+  overflow: auto;
   padding: 5px 10px;
   border-top: 1px solid var(--icm-border, #e2e6ec);
   background: var(--icm-surface-muted, #f7f8fa);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
+}
+
+.simulation-waveform-cursor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
 }
 
 .simulation-waveform-cursor-chip {

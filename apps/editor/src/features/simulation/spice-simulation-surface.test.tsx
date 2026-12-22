@@ -189,7 +189,17 @@ describe("Run history", () => {
     try {
       root.render(surface(true));
       await vi.waitFor(() => expect(rows()).toBe(12));
+      const results = () =>
+        host.querySelector('[aria-label="Simulation results"]')!.textContent;
+      expect(results()).toContain(
+        "The last result is saved: open it from Run history in Explorer.",
+      );
       button("Open result").click();
+      await vi.waitFor(() =>
+        expect(results()).toContain("Viewing a saved input snapshot"),
+      );
+      // Not compared with the current input, so not said to differ from it.
+      expect(results()).not.toContain("input has changed");
       await vi.waitFor(() => expect(archiveAction().disabled).toBe(false));
       button("Archive current run").click();
       await vi.waitFor(async () =>

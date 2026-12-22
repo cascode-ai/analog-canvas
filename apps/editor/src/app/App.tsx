@@ -6542,6 +6542,7 @@ function WorkspaceEditor({
         openProjectInTabRef={openProjectInTabRef}
         agentFileCandidate={agentFileCandidate}
         reviewFeedback={reviewTarget}
+        canvasCovered={analogSimulationOpen && analogSimulationMaximized}
         cloudBinding={cloudBinding}
         replaceGuard={replaceGuard}
         replaceGuardSaving={replaceGuardSaving}

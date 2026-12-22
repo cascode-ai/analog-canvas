@@ -307,10 +307,19 @@
   color: var(--icm-accent);
   border-color: var(--icm-accent);
 }
-.simulation-status-finished {
+.simulation-status-finished,
+.simulation-status-completed {
   color: #067647;
   border-color: #75e0a7;
   background: transparent;
+}
+.simulation-status-failed,
+.simulation-status-timed-out,
+.simulation-status-lost {
+  color: var(--icm-error);
+}
+.simulation-status-completed-with-dropped-input {
+  color: var(--icm-warning);
 }
 .simulation-batch-menu {
   position: relative;

@@ -84,6 +84,16 @@ test("GUI shows unconstrained ngspice measurements and opens their source Spec l
   );
   await measurement.click();
   await expect(panel).not.toContainText("earlier source snapshot");
+  // Taking the run's evidence away leaves its results on screen.
+  await panel.getByRole("tab", { name: "Specs", exact: true }).click();
+  const downloaded = page.waitForEvent("download");
+  await panel
+    .getByRole("treeitem", { name: /^Folder / })
+    .first()
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Download complete run…" }).click();
+  await downloaded;
+  await expect(panel.locator(".simulation-spec-other")).toBeVisible();
 });
 
 test("GUI creates an offline experiment with the default SKY130 ngspice identity", async ({

@@ -123,11 +123,16 @@ function fromPlotCoord(
   return domain.min + t * (domain.max - domain.min);
 }
 
+/** Nets of the drawing first, a device's internal nodes (`m.xm1…#body`) last. */
+const interest = (trace: WaveformTrace) =>
+  trace.drawn ? 0 : trace.vectorName.includes("#") ? 2 : 1;
+
 function defaultSelectedIds(dataset: WaveformDataset): string[] {
+  const ranked = [...dataset.traces].sort((a, b) => interest(a) - interest(b));
   if (dataset.analysis === "ac") {
     const firstNames = new Set<string>();
     const ids: string[] = [];
-    for (const trace of dataset.traces) {
+    for (const trace of ranked) {
       if (firstNames.size < 2 || firstNames.has(trace.vectorName)) {
         firstNames.add(trace.vectorName);
         ids.push(trace.id);
@@ -135,8 +140,10 @@ function defaultSelectedIds(dataset: WaveformDataset): string[] {
     }
     return ids;
   }
-  const voltages = dataset.traces.filter((t) => t.group === "voltage");
-  const pool = voltages.length ? voltages : dataset.traces;
+  const voltages = ranked.filter((t) => t.group === "voltage");
+  // A device's internal nodes only where nothing else was saved.
+  const nodes = voltages.filter((t) => interest(t) < 2);
+  const pool = nodes.length ? nodes : voltages.length ? voltages : ranked;
   return pool.slice(0, 4).map((t) => t.id);
 }
 
@@ -807,75 +814,59 @@ export function SimulationWaveformViewer({
     );
   };
 
-  const leadTrace = primaryTraces[0] ?? selectedTraces[0];
-  const leadDelta = leadTrace
-    ? computeCursorDelta(
+  const between = (trace: WaveformTrace) =>
+    computeCursorDelta(
+      effectiveCursorA,
+      effectiveCursorB,
+      interpolateAtX(
+        activeDataset.xValues,
+        trace.values,
         effectiveCursorA,
+        activeLogX,
+      ),
+      interpolateAtX(
+        activeDataset.xValues,
+        trace.values,
         effectiveCursorB,
-        interpolateAtX(
-          activeDataset.xValues,
-          leadTrace.values,
-          effectiveCursorA,
-          activeLogX,
-        ),
-        interpolateAtX(
-          activeDataset.xValues,
-          leadTrace.values,
-          effectiveCursorB,
-          activeLogX,
-        ),
-        activeDataset.xUnit,
-      )
-    : null;
-
-  const leadPhaseTrace =
-    showPhasePane && primaryTraces.length > 0
-      ? (phaseTraces.find((t) => t.vectorName === leadTrace?.vectorName) ??
-        phaseTraces[0])
-      : undefined;
-  const leadPhaseDelta = leadPhaseTrace
-    ? computeCursorDelta(
-        effectiveCursorA,
-        effectiveCursorB,
-        interpolateAtX(
-          activeDataset.xValues,
-          leadPhaseTrace.values,
-          effectiveCursorA,
-          activeLogX,
-        ),
-        interpolateAtX(
-          activeDataset.xValues,
-          leadPhaseTrace.values,
-          effectiveCursorB,
-          activeLogX,
-        ),
-        activeDataset.xUnit,
-      )
-    : null;
-
-  const slopeReadout = (() => {
-    if (!leadDelta || leadDelta.dy === null) return null;
-    if (
-      activeLogX &&
-      leadTrace?.unit === "dB" &&
-      leadDelta.xA > 0 &&
-      leadDelta.xB > 0 &&
-      leadDelta.xA !== leadDelta.xB
-    ) {
-      const decades = Math.log10(leadDelta.xB / leadDelta.xA);
-      if (decades !== 0) {
-        return formatSiValue(leadDelta.dy / decades, "dB/dec", 3);
-      }
+        activeLogX,
+      ),
+      activeDataset.xUnit,
+    );
+  const slopeOf = (
+    trace: WaveformTrace,
+    delta: ReturnType<typeof between>,
+  ): string | null => {
+    if (delta.dy === null) return null;
+    if (activeLogX && trace.unit === "dB" && delta.xA > 0 && delta.xB > 0) {
+      const decades = Math.log10(delta.xB / delta.xA);
+      if (decades !== 0) return formatSiValue(delta.dy / decades, "dB/dec", 3);
     }
-    if (leadDelta.slope === null) return null;
+    if (delta.slope === null) return null;
     return formatSiValue(
-      leadDelta.slope,
-      leadTrace?.unit && activeDataset.xUnit
-        ? `${leadTrace.unit}/${activeDataset.xUnit}`
+      delta.slope,
+      trace.unit && activeDataset.xUnit
+        ? `${trace.unit}/${activeDataset.xUnit}`
         : null,
       3,
     );
-  })();
+  };
+  // One reading for each ticked trace; a magnitude carries its own phase.
+  const readings = (primaryTraces.length ? primaryTraces : selectedTraces).map(
+    (trace) => {
+      const phaseTrace =
+        showPhasePane && trace.pane === "primary"
+          ? phaseTraces.find((t) => t.vectorName === trace.vectorName)
+          : undefined;
+      const delta = between(trace);
+      return {
+        trace,
+        delta,
+        phase: phaseTrace && between(phaseTrace),
+        slope: slopeOf(trace, delta),
+      };
+    },
+  );
+  const lead = readings[0]?.delta;
 
   return (
     <section
@@ -1058,61 +1049,69 @@ export function SimulationWaveformViewer({
         )}
       </div>
 
-      {cursorsEnabled && leadDelta && leadTrace ? (
+      {cursorsEnabled && lead ? (
         <footer
           className="simulation-waveform-cursors"
           data-testid="waveform-cursor-readout"
           aria-label="Waveform cursor readout"
         >
-          <span className="simulation-waveform-cursor-chip">
-            <strong>{leadTrace.label}</strong>
-          </span>
-          <span className="simulation-waveform-cursor-chip">
-            <span className="simulation-waveform-cursor-tag is-a">A</span>
-            {formatSiValue(leadDelta.xA, activeDataset.xUnit, 3)}
-            {leadDelta.yA !== null
-              ? ` · ${formatSiValue(leadDelta.yA, leadTrace.unit, 3)}`
-              : ""}
-            {leadPhaseDelta && leadPhaseDelta.yA !== null
-              ? ` (${formatSiValue(leadPhaseDelta.yA, "°", 2)})`
-              : ""}
-          </span>
-          <span className="simulation-waveform-cursor-chip">
-            <span className="simulation-waveform-cursor-tag is-b">B</span>
-            {formatSiValue(leadDelta.xB, activeDataset.xUnit, 3)}
-            {leadDelta.yB !== null
-              ? ` · ${formatSiValue(leadDelta.yB, leadTrace.unit, 3)}`
-              : ""}
-            {leadPhaseDelta && leadPhaseDelta.yB !== null
-              ? ` (${formatSiValue(leadPhaseDelta.yB, "°", 2)})`
-              : ""}
-          </span>
-          <span className="simulation-waveform-cursor-chip">
-            <strong>ΔX</strong>{" "}
-            {formatSiValue(leadDelta.dx, activeDataset.xUnit, 3)}
-          </span>
-          {leadDelta.frequencyHz !== null ? (
+          <div className="simulation-waveform-cursor-row">
             <span className="simulation-waveform-cursor-chip">
-              <strong>1/|ΔX|</strong>{" "}
-              {formatSiValue(leadDelta.frequencyHz, "Hz", 3)}
+              <span className="simulation-waveform-cursor-tag is-a">A</span>
+              {formatSiValue(lead.xA, activeDataset.xUnit, 3)}
             </span>
-          ) : null}
-          {leadDelta.dy !== null ? (
             <span className="simulation-waveform-cursor-chip">
-              <strong>ΔY</strong>{" "}
-              {formatSiValue(leadDelta.dy, leadTrace.unit, 3)}
+              <span className="simulation-waveform-cursor-tag is-b">B</span>
+              {formatSiValue(lead.xB, activeDataset.xUnit, 3)}
             </span>
-          ) : null}
-          {leadPhaseDelta && leadPhaseDelta.dy !== null ? (
             <span className="simulation-waveform-cursor-chip">
-              <strong>Δφ</strong> {formatSiValue(leadPhaseDelta.dy, "°", 2)}
+              <strong>ΔX</strong>{" "}
+              {formatSiValue(lead.dx, activeDataset.xUnit, 3)}
             </span>
-          ) : null}
-          {slopeReadout ? (
-            <span className="simulation-waveform-cursor-chip">
-              <strong>Slope</strong> {slopeReadout}
-            </span>
-          ) : null}
+            {lead.frequencyHz !== null ? (
+              <span className="simulation-waveform-cursor-chip">
+                <strong>1/|ΔX|</strong>{" "}
+                {formatSiValue(lead.frequencyHz, "Hz", 3)}
+              </span>
+            ) : null}
+          </div>
+          {readings.map(({ trace, delta, phase, slope }) => (
+            <div key={trace.id} className="simulation-waveform-cursor-row">
+              <span className="simulation-waveform-cursor-chip">
+                <strong style={{ color: trace.color }}>{trace.label}</strong>
+              </span>
+              {(["yA", "yB"] as const).map((at) => (
+                <span key={at} className="simulation-waveform-cursor-chip">
+                  <span
+                    className={`simulation-waveform-cursor-tag ${at === "yA" ? "is-a" : "is-b"}`}
+                  >
+                    {at === "yA" ? "A" : "B"}
+                  </span>
+                  {delta[at] === null
+                    ? "—"
+                    : formatSiValue(delta[at], trace.unit, 3)}
+                  {phase && phase[at] !== null
+                    ? ` (${formatSiValue(phase[at], "°", 2)})`
+                    : ""}
+                </span>
+              ))}
+              {delta.dy !== null ? (
+                <span className="simulation-waveform-cursor-chip">
+                  <strong>ΔY</strong> {formatSiValue(delta.dy, trace.unit, 3)}
+                </span>
+              ) : null}
+              {phase && phase.dy !== null ? (
+                <span className="simulation-waveform-cursor-chip">
+                  <strong>Δφ</strong> {formatSiValue(phase.dy, "°", 2)}
+                </span>
+              ) : null}
+              {slope ? (
+                <span className="simulation-waveform-cursor-chip">
+                  <strong>Slope</strong> {slope}
+                </span>
+              ) : null}
+            </div>
+          ))}
         </footer>
       ) : null}
     </section>

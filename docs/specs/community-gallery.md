@@ -502,7 +502,7 @@ diagrams`.
   (or a review's details) it starts folded to its title bar and unfolds when
   one arrives; a fold or unfold by hand, or opening it from the status bar or
   the File menu (which unfolds it), holds from then on. A dock opening under
-  it moves it aside, and Fit View keeps the drawing clear of it while it is
+  it moves it aside, a maximized Simulation panel hides it, and Fit View keeps the drawing clear of it while it is
   open beside the docks. Closing it is
   remembered in this browser; Project Info in the status bar or the File menu
   opens it again. At phone widths (640 px and less) it starts closed and
