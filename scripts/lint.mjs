@@ -2,10 +2,14 @@
 /**
  * The type-aware lint (oxlint with tsgolint) for bugs the types let through:
  * floating and misused promises, React hook rules and switches that miss a
- * union member fail; effect dependencies warn.
+ * union member fail. Effect dependencies warn, and a warning on a changed line
+ * fails: an effect or memo that leaves out a value on purpose says why beside
+ * `oxlint-disable-next-line react-hooks/exhaustive-deps`.
  * .oxlintrc.json holds the rules.
  *
- *   pnpm lint [-- --quiet]          the whole repository
+ *   pnpm lint [-- --quiet]          the whole repository; in the merge queue,
+ *                                   which gives FORMAT_BASE_SHA, with the
+ *                                   warnings on lines changed since then
  *   pnpm lint -- --base <ref> <files…>
  *                                   those files, as `pnpm verify:pr` runs it:
  *                                   every error, and the warnings on lines
@@ -30,8 +34,9 @@ import {
 
 const args = process.argv.slice(2).filter((value) => value !== "--");
 const baseIndex = args.indexOf("--base");
-const base = baseIndex >= 0 ? args[baseIndex + 1] : null;
-const quiet = args.includes("--quiet");
+const base =
+  baseIndex >= 0 ? args[baseIndex + 1] : process.env.FORMAT_BASE_SHA || null;
+const quiet = args.includes("--quiet") && !base;
 const paths = args.filter(
   (value, index) =>
     value !== "--quiet" &&
@@ -63,8 +68,11 @@ function touchedLinesSince(ref) {
   const untracked = new Set(
     git(["ls-files", "--others", "--exclude-standard"]).split("\n"),
   );
+  // A file the change adds is null in `changed` too: reported whole.
   return (file) =>
-    untracked.has(file) ? null : (changed.get(file) ?? new Set());
+    untracked.has(file) || changed.get(file) === null
+      ? null
+      : (changed.get(file) ?? new Set());
 }
 
 // The exit status is set, not forced: process.exit() could cut off a long
@@ -110,7 +118,7 @@ function main() {
         base ? " on changed lines" : ""
       }${quietWarnings ? ` (${quietWarnings} more on lines this change left alone)` : ""}\n`,
   );
-  return errors ? 1 : 0;
+  return errors || (base && warnings) ? 1 : 0;
 }
 
 process.exitCode = main();
