@@ -5,7 +5,9 @@ export function maintenanceFraction(waitMs: number) {
 
 /** One five-minute intake. Bootstrap an idle receiver with two small pages.
  * As durable confirmations accumulate, grow to the existing mark batch plus
- * room for migrations. Pause on an undrained queue. */
+ * room for migrations. Pause on an undrained queue. With the queue empty one
+ * row still moves on a busy host, or a host that is always busy never
+ * finishes. */
 export function publicationBudget(
   pending: number,
   confirmed: number,
@@ -16,7 +18,7 @@ export function publicationBudget(
   if (pending && !confirmed) return 0;
   const capacity = Math.min(64, 16 + confirmed);
   return Math.max(
-    0,
+    pending ? 0 : 1,
     Math.floor(capacity * maintenanceFraction(waitMs)) - pending,
   );
 }

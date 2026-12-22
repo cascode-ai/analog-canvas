@@ -628,6 +628,8 @@ export async function scheduledGalleryMaintenance(
     await removeOrphanGalleryReferences(env, 64);
     return;
   }
+  // Once, and a handful of rows at most: it does not wait for a quiet host.
+  await removeOrphanGalleryReferences(env, 8);
   let remaining = await scheduledBudget(env, foregroundWaitMs);
   let scanned = 0;
   while (remaining > 0 && scanned < 50) {
@@ -670,10 +672,8 @@ export async function scheduledGalleryMaintenance(
     };
     if (counts)
       remaining -= counts.galleryEntries + counts.galleryEntryVersions;
-    if (remaining > 0) {
+    if (remaining > 0)
       await publishLegacyGallerySimulation(env, Math.min(remaining, 8));
-      await removeOrphanGalleryReferences(env, Math.min(remaining, 8));
-    }
   }
   // Derived statistics do not enter the publication change index.
   const statistics = 16 * maintenanceFraction(foregroundWaitMs);

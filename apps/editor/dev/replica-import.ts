@@ -13,7 +13,7 @@
  * dev server's account switcher hands to the browser. The replica lives
  * beside the backups, private.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -40,6 +40,8 @@ const support = join(
 const replica = resolve(
   process.env.ICM_LOCAL_REPLICA_DIR ?? join(support, "local-replica"),
 );
+/** Must match `name` in replica-wrangler.json. */
+const WORKER_NAME = "analog-canvas-local-replica";
 /** Must match ADMIN_EMAILS in replica-wrangler.json. */
 const OWNER_EMAIL = "owner@replica.invalid";
 const SESSION_DAYS = 365;
@@ -93,27 +95,21 @@ function backupDirectory(args: string[]): string {
   return join(root, newest);
 }
 
-function findDatabase(directory: string, className: string): string {
-  const walk = (path: string): string | null => {
-    for (const entry of readdirSync(path, { withFileTypes: true })) {
-      const child = join(path, entry.name);
-      if (entry.isDirectory()) {
-        const found = walk(child);
-        if (found) return found;
-      } else if (
-        // Beside each object's database the runtime keeps its own metadata.
-        child.includes(className) &&
-        child.endsWith(".sqlite") &&
-        entry.name !== "metadata.sqlite"
-      ) {
-        return child;
-      }
-    }
-    return null;
-  };
-  const found = walk(directory);
-  if (!found) throw new Error(`The local Worker made no ${className} database`);
-  return found;
+/**
+ * The database of the object a Worker calls by this name. A class has one per
+ * object (the Gallery's community store, then each dataset's), each in a file
+ * named by the object's id, which the local runtime derives from the name.
+ */
+function databaseOf(state: string, className: string, name: string): string {
+  const uniqueKey = `${WORKER_NAME}-${className}`;
+  const key = createHash("sha256").update(uniqueKey).digest();
+  const half = (value: string | Buffer) =>
+    createHmac("sha256", key).update(value).digest().subarray(0, 16);
+  const id = Buffer.concat([half(name), half(half(name))]).toString("hex");
+  const path = join(state, "v3", "do", uniqueKey, `${id}.sqlite`);
+  if (!existsSync(path))
+    throw new Error(`The local Worker made no ${className} database "${name}"`);
+  return path;
 }
 
 /** Let the real Worker create its own databases, schema and migrations. */
@@ -361,9 +357,9 @@ async function main(): Promise<void> {
   privateDirectory(state);
 
   await createDatabases(state);
-  copyGallery(findDatabase(state, "GalleryDO"), backupPath);
+  copyGallery(databaseOf(state, "GalleryDO", "gallery"), backupPath);
   const accounts = writeAccounts(
-    findDatabase(state, "AuthDO"),
+    databaseOf(state, "AuthDO", "auth"),
     accountsFrom(backupPath),
     tokens,
   );

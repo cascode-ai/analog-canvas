@@ -30,7 +30,10 @@ import {
   savedGalleryCardAnswer,
 } from "./gallery-store-card-model";
 import { routeResourceSync } from "./resource-sync";
-import { refreshGalleryCardsForStores } from "./gallery-maintenance";
+import {
+  refreshGalleryCardsForStores,
+  scheduledGalleryMaintenance,
+} from "./gallery-maintenance";
 import { RegionalSessionDO } from "./regional-session";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -1391,24 +1394,12 @@ it("removes a deleted circuit's leftover picture from the region that owns it, a
   source.sql().exec("DELETE FROM gallery_entries WHERE id = ?", id);
   await sync();
   const pictures = (site: typeof source) =>
-    site
-      .sql()
-      .exec("SELECT entry_id FROM entry_references")
-      .toArray().length;
+    site.sql().exec("SELECT entry_id FROM entry_references").toArray().length;
   expect([source, peer].map(pictures)).toEqual([1, 1]);
-  const pass = async (site: typeof source) =>
-    (
-      await site.env.GALLERY.getByName("gallery").fetch(
-        "https://gallery/orphan-references",
-        {
-          method: "POST",
-          body: JSON.stringify({ limit: 8, scheduled: true }),
-        },
-      )
-    ).json();
-  expect(await pass(peer)).toMatchObject({ removed: 0 });
-  expect(pictures(peer)).toBe(1);
-  expect(await pass(source)).toMatchObject({ removed: 1 });
+  // Each region's own scheduled pass, on a host too busy for optional work.
+  await scheduledGalleryMaintenance(peer.env as never, 250);
+  expect([source, peer].map(pictures)).toEqual([1, 1]);
+  await scheduledGalleryMaintenance(source.env as never, 250);
   await sync();
   expect([source, peer].map(pictures)).toEqual([0, 0]);
 });
@@ -2488,13 +2479,9 @@ it("resumes version-only marks after pressure and counts the scheduled origin se
     source = await region("overseas", auth),
     peer = await region("cn", auth);
   const originalFetch = fetch;
-  const id = await publish(source, "Current answer", true);
-  source
-    .sql()
-    .exec(
-      "UPDATE gallery_entries SET component_count_version=0 WHERE id=?",
-      id,
-    );
+  await publish(source, "Current answer", true);
+  await publish(source, "Another current answer", true);
+  source.sql().exec("UPDATE gallery_entries SET component_count_version=0");
   await drain(source, peer, "gallery");
   const status = () =>
     source
@@ -2526,15 +2513,17 @@ it("resumes version-only marks after pressure and counts the scheduled origin se
         RESOURCE_SYNC_PEER_TOKEN: "peer-secret",
       } as unknown as Parameters<typeof canvas.scheduled>[1],
     );
+  // A busy host still moves one row, once the peer has all the others.
   await tick(500);
-  expect((await status()).sequence).toBe(before.sequence);
-  await publish(source, "Foreground", true);
+  expect((await status()).sequence).toBe(before.sequence + 1);
+  await tick(500);
+  expect((await status()).sequence).toBe(before.sequence + 1);
   await drain(source, peer, "gallery");
   source.restart();
   await tick(0);
   const after = await status();
   expect(after.sequence).toBe(before.sequence + 2);
-  expect(after.scheduledMarks).toBe(1);
+  expect(after.scheduledMarks).toBe(2);
   await tick(0);
   expect((await status()).sequence).toBe(after.sequence);
   await drain(source, peer, "gallery");
