@@ -286,6 +286,19 @@ describe("My library against the component library service", () => {
     ).toMatchObject({ status: "shared", revision: 2 });
     await tick();
     expect(community().sort()).toEqual(["Mine", "Theirs"]);
+    // Taken back, it leaves Community and shows where it went.
+    await act(async () => {
+      mine.open = false;
+      mine.dispatchEvent(new Event("toggle"));
+    });
+    await click("Actions for Mine");
+    await click("Make private");
+    await tick();
+    await tick();
+    expect(container.textContent).toContain("Moved to My components.");
+    expect(community()).toEqual(["Theirs"]);
+    expect(mine.open).toBe(true);
+    expect(mineRows()).toEqual([expect.stringContaining("Private")]);
   });
 
   it("shows a failed restore's reason without an error prefix", async () => {
