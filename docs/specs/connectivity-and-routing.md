@@ -16,7 +16,8 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
 - Crossings never connect. Collinear same-Net overlap is never persisted: the
   Edit Engine unions coverage, materializes branch vertices and removes every
   unowned degree-two ordinary-Wire Junction (arms coalesce; an angle becomes a
-  bend), whatever its historical role. Rail, MOS bulk and locked geometry stay
+  bend), whatever its historical role, but one a pin of its Net stands on with
+  no wire of its own. Rail, MOS bulk and locked geometry stay
   out of the union, as do aggregate bus paths. Overlapping styles: largest coverage wins, Route ID breaks
   ties.
 - Restating an existing ordinary Wire's path (`set_route_path`, `route_orthogonal`)

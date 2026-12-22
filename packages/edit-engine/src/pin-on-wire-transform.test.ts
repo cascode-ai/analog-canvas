@@ -415,3 +415,79 @@ describe("moving a pin resting on a dangling wire endpoint", () => {
     ]);
   });
 });
+
+describe("moving a neighbour past a pin resting on a Junction", () => {
+  it("keeps the pin's wire when the neighbour moves over and back", () => {
+    // T was deleted and placed again on the wire it left, so that wire ends
+    // on a Junction under its pin. Lowering A by 10 brings A's wire through
+    // that Junction, and raising it again must not leave the pin bare.
+    const d = createEmptyDocument("tail", "Tail");
+    for (const [id, x, y] of [
+      ["A", 0, 80],
+      ["B", 100, 80],
+      ["T", 50, 130],
+    ] as const)
+      d.instances.push({
+        id,
+        symbolId: "resistor",
+        reference: id,
+        netlist: { parameters: {} },
+        placement: { position: { x, y }, rotation: 0, mirror: "none" },
+      });
+    const pin = (instanceId: string, pinName: string) => ({
+      kind: "terminal" as const,
+      instanceId,
+      pinName,
+    });
+    const tee = { kind: "junction" as const, junctionId: "tee" };
+    d.nets.push({
+      id: "tail",
+      terminals: [
+        { instanceId: "A", pinName: "2" },
+        { instanceId: "B", pinName: "2" },
+        { instanceId: "T", pinName: "1" },
+      ],
+    });
+    d.junctions.push(
+      { id: "tee", netId: "tail", position: { x: 50, y: 100 } },
+      { id: "under-t", netId: "tail", position: { x: 50, y: 110 } },
+    );
+    for (const [id, end] of [
+      ["to-a", pin("A", "2")],
+      ["to-b", pin("B", "2")],
+      ["to-t", { kind: "junction" as const, junctionId: "under-t" }],
+    ] as const)
+      d.routes.push(
+        createRoutePath({
+          id,
+          netId: "tail",
+          start: tee,
+          end,
+          bends: [],
+          modes: ["manual"],
+        }),
+      );
+    const drawnParts = (document: typeof d) =>
+      deriveNetConnectivity(document, resolver, document.nets[0]!).components
+        .length;
+    expect(drawnParts(d)).toBe(1);
+
+    let moved = d;
+    for (const y of [10, -10]) {
+      const plan = planRoutingTransform(
+        moved,
+        resolver,
+        { instanceIds: ["A"], routeIds: [], junctionIds: [] },
+        { kind: "translate", delta: { x: 0, y } },
+      );
+      const result = executeTransaction(
+        moved,
+        request(moved, plan.edits),
+        context,
+      );
+      if (!result.ok) throw new Error(result.error.message);
+      moved = result.document;
+      expect(drawnParts(moved), `moved by ${y}`).toBe(1);
+    }
+  });
+});
