@@ -7,12 +7,18 @@ import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import {
   deriveDocumentContactEvidence,
   contactRequiresJunctionDot,
+  resolveDocumentRoutingGeometry,
   resolveEndpointConnection,
   endpointKey,
+  pointOnSegment,
 } from "@icm/derived";
 import { describe, expect, it } from "vitest";
 import { planInstanceContactTransform } from "./instance-contact-transform.js";
-import { gateRoutingOperationPlan } from "./routing-operation-plan.js";
+import {
+  gateRoutingOperationPlan,
+  type RoutingOperationPlan,
+} from "./routing-operation-plan.js";
+import { planRoutingTransform } from "./routing-transform-planner.js";
 import { executeTransaction } from "./transaction.js";
 import {
   proposePlacementContact,
@@ -332,5 +338,289 @@ describe("final-position contact transform", () => {
       for (const instanceId of ["X", "Y"])
         expect(net.terminals).toContainEqual({ instanceId, pinName });
     }
+  });
+});
+
+describe("Nets under a turned, flipped or moved part", () => {
+  /** An inverter with feedback R1; IN and OUT meet at J-in and J-out. */
+  function inverter(): SchematicDocument {
+    const d = createEmptyDocument("inverter", "Inverter");
+    for (const [id, symbolId, x, y, rotation] of [
+      ["M1", "nmos", 200, 200, 0],
+      ["M2", "pmos", 200, 100, 0],
+      ["R1", "resistor", 160, 150, 270],
+    ] as const)
+      d.instances.push({
+        id,
+        symbolId,
+        reference: id,
+        netlist: { parameters: {} },
+        placement: { position: { x, y }, rotation, mirror: "none" },
+      });
+    const at = (instanceId: string, pinName: string) =>
+      resolveEndpointConnection(d, resolver, {
+        kind: "terminal",
+        instanceId,
+        pinName,
+      })!.contactPoint;
+    const [left, right] =
+      at("R1", "1").x < at("R1", "2").x ? ["1", "2"] : ["2", "1"];
+    const nets = [
+      {
+        id: "in",
+        position: { x: 120, y: 150 },
+        pins: [
+          ["M1", "G"],
+          ["M2", "G"],
+          ["R1", left!],
+        ],
+      },
+      {
+        id: "out",
+        position: { x: at("M1", "D").x, y: 150 },
+        pins: [
+          ["M1", "D"],
+          ["M2", "D"],
+          ["R1", right!],
+        ],
+      },
+    ] as const;
+    for (const { id, position, pins } of nets) {
+      d.nets.push({
+        id,
+        terminals: pins.map(([instanceId, pinName]) => ({
+          instanceId: instanceId!,
+          pinName: pinName!,
+        })),
+      });
+      d.junctions.push({ id: `J-${id}`, netId: id, position, role: "branch" });
+      for (const [instanceId, pinName] of pins) {
+        const pin = at(instanceId!, pinName!);
+        const bends =
+          pin.x === position.x || pin.y === position.y
+            ? []
+            : [{ x: position.x, y: pin.y }];
+        d.routes.push(
+          createRoutePath({
+            id: `${id}-${instanceId}`,
+            netId: id,
+            start: { kind: "junction", junctionId: `J-${id}` },
+            end: {
+              kind: "terminal",
+              instanceId: instanceId!,
+              pinName: pinName!,
+            },
+            bends,
+            modes: [...bends.map(() => "manual" as const), "manual"],
+          }),
+        );
+      }
+    }
+    return d;
+  }
+
+  const pins = (d: SchematicDocument) =>
+    d.nets
+      .map((net) =>
+        net.terminals
+          .map(({ instanceId, pinName }) => `${instanceId}.${pinName}`)
+          .sort()
+          .join(" "),
+      )
+      .sort();
+  /** Pins and Junctions a wire of another Net lies on. */
+  function touched(d: SchematicDocument) {
+    const geometry = resolveDocumentRoutingGeometry(d, resolver);
+    const points = [
+      ...d.nets.flatMap((net) =>
+        net.terminals.map((terminal) => ({
+          name: `${terminal.instanceId}.${terminal.pinName}`,
+          netId: net.id,
+          point: resolveEndpointConnection(d, resolver, {
+            kind: "terminal",
+            ...terminal,
+          })!.contactPoint,
+        })),
+      ),
+      ...d.junctions.map(({ id, netId, position }) => ({
+        name: id,
+        netId,
+        point: position,
+      })),
+    ];
+    return d.routes.flatMap((route) =>
+      points.flatMap(({ name, netId, point }) =>
+        netId !== route.netId &&
+        geometry.routes
+          .get(route.id)!
+          .segments.some(({ from, to }) => pointOnSegment(point, from, to))
+          ? [`${route.id} on ${name}`]
+          : [],
+      ),
+    );
+  }
+  function commit(d: SchematicDocument, plan: RoutingOperationPlan) {
+    expect(plan.diagnostics).toEqual([]);
+    const result = executeTransaction(
+      d,
+      {
+        transactionId: "transform",
+        documentId: d.id,
+        expectedRevision: d.revision,
+        actor: { kind: "human", id: "test" },
+        edits: [...plan.edits],
+      },
+      { symbolResolver: resolver },
+    );
+    if (!result.ok) throw new Error(result.error.message);
+    return result.document;
+  }
+  const only = (id: string) => ({
+    instanceIds: [id],
+    routeIds: [],
+    junctionIds: [],
+  });
+
+  it("keeps IN and OUT apart however an inverter's transistor is turned or flipped, its wires drawn clear", () => {
+    const d = inverter();
+    for (const id of ["M1", "M2", "R1"])
+      for (const operation of [
+        { kind: "rotate", degrees: 90 },
+        { kind: "rotate", degrees: 180 },
+        { kind: "rotate", degrees: 270 },
+        { kind: "mirror", axis: "x" },
+        { kind: "mirror", axis: "y" },
+      ] as const) {
+        const after = commit(
+          d,
+          planRoutingTransform(d, resolver, only(id), operation),
+        );
+        const name = `${id} ${JSON.stringify(operation)}`;
+        expect(pins(after), name).toEqual(pins(d));
+        expect(touched(after), name).toEqual([]);
+      }
+  });
+
+  it("draws a wire a drag stretches over another Net's pin clear of it, joining on or off", () => {
+    // X's own wire to Y runs along y = 100; raising X by 50 slides it along
+    // y = 50 through Z's pin.
+    const d = fixture();
+    for (const [id, x, y] of [
+      ["Y", 300, 120],
+      ["Z", 200, 70],
+    ] as const)
+      d.instances.push({
+        id,
+        symbolId: "resistor",
+        reference: id,
+        netlist: { parameters: {} },
+        placement: { position: { x, y }, rotation: 0, mirror: "none" },
+      });
+    d.nets.push({ id: "z", terminals: [{ instanceId: "Z", pinName: "1" }] });
+    d.nets.push({
+      id: "xy",
+      terminals: [
+        { instanceId: "X", pinName: "1" },
+        { instanceId: "Y", pinName: "1" },
+      ],
+    });
+    d.routes.push(
+      createRoutePath({
+        id: "wire-xy",
+        netId: "xy",
+        start: { kind: "terminal", instanceId: "X", pinName: "1" },
+        end: { kind: "terminal", instanceId: "Y", pinName: "1" },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+    for (const connect of [true, false]) {
+      const after = move(d, { x: 0, y: -50 }, connect);
+      expect(pins(after), `joining ${connect}`).toEqual(pins(d));
+      expect(touched(after), `joining ${connect}`).toEqual([]);
+    }
+  });
+
+  it("refuses a drag whose wire cannot leave another Net's pin alone, naming the pin and its place, unless the drop joins that Net", () => {
+    // Raised by 100, X's top pin rests on L–R's wire, so X's wire to Y can
+    // only leave it along that wire, over R's pin.
+    const d = fixture();
+    d.instances.push({
+      id: "Y",
+      symbolId: "resistor",
+      reference: "Y",
+      netlist: { parameters: {} },
+      placement: { position: { x: 300, y: 120 }, rotation: 0, mirror: "none" },
+    });
+    d.nets.push({
+      id: "xy",
+      terminals: [
+        { instanceId: "X", pinName: "1" },
+        { instanceId: "Y", pinName: "1" },
+      ],
+    });
+    d.routes.push(
+      createRoutePath({
+        id: "wire-xy",
+        netId: "xy",
+        start: { kind: "terminal", instanceId: "X", pinName: "1" },
+        end: { kind: "terminal", instanceId: "Y", pinName: "1" },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+    const plan = planInstanceContactTransform(
+      d,
+      resolver,
+      only("X"),
+      { x: 0, y: -100 },
+      false,
+    );
+    expect(plan.edits).toEqual([]);
+    expect(plan.diagnostics).toMatchObject([
+      {
+        code: "ROUTING_TRANSFORM_JOINS_NETS",
+        severity: "error",
+        message: expect.stringContaining("pin R.1 of another Net at (200, 0)"),
+      },
+    ]);
+    expect(pins(move(d, { x: 0, y: -100 }, true))).toContain("L.1 R.1 X.1 Y.1");
+  });
+
+  it("lets a selection of wires alone join what it is dragged onto, and refuses it with joining off", () => {
+    const d = fixture();
+    d.nets.push({ id: "loose", terminals: [] });
+    for (const [id, x] of [
+      ["a", 150],
+      ["b", 250],
+    ] as const)
+      d.junctions.push({
+        id,
+        netId: "loose",
+        position: { x, y: -50 },
+        role: "route-anchor",
+      });
+    d.routes.push(
+      createRoutePath({
+        id: "loose-wire",
+        netId: "loose",
+        start: { kind: "junction", junctionId: "a" },
+        end: { kind: "junction", junctionId: "b" },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+    const plan = (connect: boolean) =>
+      planInstanceContactTransform(
+        d,
+        resolver,
+        { instanceIds: [], routeIds: ["loose-wire"], junctionIds: ["a", "b"] },
+        { x: 0, y: 50 },
+        connect,
+      );
+    expect(commit(d, plan(true)).nets).toHaveLength(2);
+    expect(plan(false).diagnostics).toMatchObject([
+      { code: "ROUTING_TRANSFORM_JOINS_NETS" },
+    ]);
   });
 });

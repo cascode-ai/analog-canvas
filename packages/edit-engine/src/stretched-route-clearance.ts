@@ -25,6 +25,7 @@ function routeConflict(
   resolver: SymbolResolver,
   route: RouteBranch,
   blockedPoints: readonly Point[] = [],
+  avoid = false,
 ) {
   const points = resolveRouteGeometry(document, resolver, route)?.centerline;
   if (!points) return null;
@@ -37,6 +38,7 @@ function routeConflict(
     ]),
     endpointKeys: new Set(ends.map(endpointKey)),
     blockedPoints,
+    avoid,
   });
   return { clearance, context, ends, reason: clearance.conflict(points, ends) };
 }
@@ -154,7 +156,9 @@ function redrawStretchedRoutesClear(
  * refused, as while another stretched wire still merged two Nets, is tried
  * again once a later wire has been redrawn. A wire that already met
  * something before keeps it, unless the change is still left joining what
- * `before` did not; then that wire is drawn clear too.
+ * `before` did not; then that wire is drawn clear too. The
+ * wires in `redrawAlways` are drawn clear whatever they met before. `avoid`
+ * searches the grid, as route-net's does, where no simple path is clear.
  */
 export function planStretchedRouteRedraws(
   before: { document: SchematicDocument; resolver: SymbolResolver },
@@ -162,7 +166,11 @@ export function planStretchedRouteRedraws(
   routeIds: readonly string[],
   preview: (extra: readonly SchematicEdit[]) => SchematicDocument | null,
   drawn?: (extra: readonly SchematicEdit[]) => SchematicDocument | null,
-  options: { keepBeforeJoins?: boolean } = {},
+  options: {
+    keepBeforeJoins?: boolean;
+    redrawAlways?: ReadonlySet<string>;
+    avoid?: boolean;
+  } = {},
 ): { edits: SchematicEdit[]; unresolved: UnresolvedStretchedRoute[] } {
   const judged = drawn ?? preview;
   const joins = drawn ? pinGroups : membership;
@@ -190,6 +198,7 @@ export function planStretchedRouteRedraws(
       !route ||
       !now ||
       (keepEarlier &&
+        !options.redrawAlways?.has(routeId) &&
         earlier &&
         routeConflict(before.document, before.resolver, earlier)?.reason)
     ) {
@@ -221,6 +230,7 @@ export function planStretchedRouteRedraws(
       resolver,
       route,
       blockedPoints,
+      options.avoid,
     );
     pending.delete(routeId);
     if (!found) return true;
@@ -382,7 +392,9 @@ function previewEdits(
  * tap, so the wire seemed to leave from the resistor's middle; another typed
  * higher came to lie with its IN+ pin on its own stretched IN− wire. Each
  * wire at a moved part is redrawn by redrawStretchedRoutesClear. A drag is
- * left as it stretches, since the person dragging sees it happen; Properties
+ * left as it stretches unless a wire would lie on another Net's pin or
+ * Junction (clearPassiveTransformContacts), since the person dragging sees it
+ * happen; Properties
  * and an Agent's move do not show it. Returns the edits to send in the same
  * transaction as `edits`.
  */

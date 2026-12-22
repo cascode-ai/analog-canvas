@@ -167,10 +167,13 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
   splice. Rails, bulk, locked geometry and undeclared pairs never cut. A
   placement or move leaving a two-pin part's pins on one Logical Net is refused
   (a move then completes unconnected).
-- Moving an Instance stretches its Routes. A typed move (Properties, Agent
-  `move`) reroutes a stretch that would cross a part or another Net along the
-  Agent `connect` path, else keeps the stretch; drags keep the stretch. Paths
-  avoid parts, pins and Nets, not labels.
+- Moving, turning or flipping an Instance stretches its Routes, and a Route that
+  only follows one joins nothing. One that would come to lie on another Net's
+  pin or Junction takes the Agent `connect` path instead; with no clear path the
+  edit is refused, naming the spot. A typed move (Properties, Agent `move`) also
+  reroutes a stretch that would cross a part or another Net's wire, else keeps
+  it; other stretches stay as drawn. Paths avoid parts, pins and Nets, not
+  labels.
 - When a typed move/turn, Agent `arrange`, Properties pin change, or a caller
   following changed Pins newly covers a part's labels, they are arranged as
   `arrange-labels` would, as a group, in the same undo; a caller's default-slot

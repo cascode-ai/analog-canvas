@@ -1036,3 +1036,78 @@ describe("relocate", () => {
     expect(wide.controller.document.revision).toBe(revision);
   });
 });
+
+describe("an Agent's move or transform beside another Net", () => {
+  it("keeps every Net and draws the stretched wire clear, in the move action and a selection transform", async () => {
+    const { client, controller } = await folder();
+    const placed = await client.applyActions(
+      (
+        [
+          ["RX", 100, 120],
+          ["RY", 300, 120],
+          ["RZ", 200, 70],
+          ["RW", 200, 200],
+        ] as const
+      ).map(([reference, x, y]) => ({
+        kind: "place-component",
+        symbol: "resistor",
+        reference,
+        position: { x, y },
+      })),
+    );
+    expect(placed.ok, placed.message).toBe(true);
+    const pin = (instance: string, name: string) => ({
+      kind: "pin",
+      instance,
+      pin: name,
+    });
+    const wired = await client.applyActions([
+      { kind: "connect", from: pin("RX", "1"), to: pin("RY", "1") },
+      { kind: "connect", from: pin("RZ", "2"), to: pin("RW", "1") },
+    ]);
+    expect(wired.ok, wired.message).toBe(true);
+    const nets = () => {
+      const { instances, nets } = controller.document;
+      const name = new Map(instances.map((item) => [item.id, item.reference]));
+      return nets
+        .map((net) =>
+          net.terminals
+            .map((item) => `${name.get(item.instanceId)}.${item.pinName}`)
+            .sort()
+            .join(" "),
+        )
+        .sort();
+    };
+    const before = nets();
+    expect(before).toEqual(["RW.1 RZ.2", "RX.1 RY.1"]);
+    const id = controller.document.instances.find(
+      (item) => item.reference === "RX",
+    )!.id;
+    // Raised by 50, RX's wire to RY slid along y = 50 through RZ's free pin.
+    for (const action of [
+      {
+        kind: "move",
+        target: { kind: "instance", reference: "RX" },
+        position: { x: 100, y: 70 },
+      },
+      {
+        kind: "transform",
+        selection: {
+          instanceIds: [id],
+          routeIds: [],
+          junctionIds: [],
+          annotationIds: [],
+          draftingIds: [],
+        },
+        transform: { kind: "translate", delta: { x: 0, y: -50 } },
+      },
+    ]) {
+      const moved = await client.applyActions([action]);
+      expect(moved.ok, moved.message).toBe(true);
+      expect(moved.terminalConnectivityChanged, action.kind).toBe(false);
+      expect(nets(), action.kind).toEqual(before);
+      const undone = await client.applyActions([{ kind: "undo" }]);
+      expect(undone.ok, undone.message).toBe(true);
+    }
+  });
+});

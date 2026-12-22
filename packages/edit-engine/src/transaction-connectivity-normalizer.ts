@@ -125,6 +125,9 @@ export function newlyTouchedRouteEndpoints(
   options: {
     excludeInstanceIds?: ReadonlySet<string>;
     excludeJunctionIds?: ReadonlySet<string>;
+    /** Judge an endpoint that moves by where it was: it already lay on the
+     * Route only if its old place did. */
+    endpointsMove?: boolean;
     /** Internal planner read for this exact, unchanged source Document. */
     beforeGeometry?: ReturnType<typeof resolveDocumentRoutingGeometry>;
   } = {},
@@ -202,9 +205,14 @@ export function newlyTouchedRouteEndpoints(
         )
           continue;
         seen.add(endpoint);
+        const was = options.endpointsMove
+          ? resolveEndpointConnection(before, resolver, endpoint, beforeLookup)
+              ?.contactPoint
+          : point;
         if (
+          was &&
           previous.some((segment) =>
-            pointOnSegment(point, segment.from, segment.to),
+            pointOnSegment(was, segment.from, segment.to),
           )
         )
           continue;

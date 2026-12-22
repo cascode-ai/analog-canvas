@@ -3,6 +3,7 @@ import {
   deriveRoutingAffectedClosure,
   deriveInternalGroupSelection,
   resolveDocumentRoutingGeometry,
+  type ResolvedDocumentRoutingGeometry,
   type RoutingAffectedClosure,
   type RoutingSelectionSeed,
 } from "@icm/derived";
@@ -28,6 +29,10 @@ import {
   proposeGroupRotationEdits,
 } from "./routing-planner.js";
 import type { SchematicEdit } from "./edit-schema.js";
+import {
+  clearPassiveTransformContacts,
+  type PassiveTransformContact,
+} from "./passive-transform-contacts.js";
 import type { RoutingTranslationSource } from "./route-operations.js";
 
 export type TransformOperation =
@@ -216,6 +221,24 @@ function planPartialPowerRailSlides(
   }
   return result;
 }
+/** What a wire would come to lie on, as the person sees it. */
+function contactName(
+  document: SchematicDocument,
+  { endpoint }: PassiveTransformContact,
+): string {
+  if (endpoint.kind === "junction") return "a wire junction";
+  const instance = document.instances.find(
+    (item) => item.id === endpoint.instanceId,
+  );
+  return `pin ${instance?.reference ?? endpoint.instanceId}.${endpoint.pinName}`;
+}
+
+/**
+ * Edits that turn, flip or move a selection with every Net kept as it was: a
+ * stretched wire that would come to lie on another Net's pin or Junction is
+ * drawn clear of it, and with no clear path the plan is refused, naming the
+ * spot.
+ */
 export function planRoutingTransform(
   document: SchematicDocument,
   resolver: SymbolResolver,
@@ -228,12 +251,17 @@ export function planRoutingTransform(
 /** The existing planner with source closure/geometry retained for one gesture.
  * Callers discard this function when the source or selection changes. Nothing
  * is persisted, and each resulting typed plan still uses the strict commit gate.
+ * With `joinsAtDrop` moved pins join what they land on, and a selection of
+ * wires alone what it is dragged onto; parts' wires never join by following.
  */
 export function prepareRoutingTransform(
   document: SchematicDocument,
   resolver: SymbolResolver,
   seed: RoutingSelectionSeed,
-): (operation: TransformOperation) => RoutingOperationPlan {
+): (
+  operation: TransformOperation,
+  joinsAtDrop?: boolean,
+) => RoutingOperationPlan {
   const affected = deriveRoutingAffectedClosure(document, seed, { resolver });
   const internalRouteSet = new Set(affected.internalRoutes);
   const partialRailRouteSet = new Set(
@@ -256,7 +284,46 @@ export function prepareRoutingTransform(
     baseAffectedIds.has(id),
   );
   let source: RoutingTranslationSource | undefined;
-  return (operation) => {
+  let beforeGeometry: ResolvedDocumentRoutingGeometry | undefined;
+  const transformPlan = (
+    closure: RoutingOperationPlan["affected"],
+    edits: readonly SchematicEdit[],
+    joinsAtDrop: boolean,
+  ): RoutingOperationPlan => {
+    const passive =
+      joinsAtDrop && affected.instances.length === 0
+        ? { edits: [] }
+        : clearPassiveTransformContacts(
+            document,
+            resolver,
+            edits,
+            (beforeGeometry ??=
+              source?.routingGeometry ??
+              resolveDocumentRoutingGeometry(document, resolver)),
+            joinsAtDrop,
+          );
+    return createRoutingOperationPlan(document, {
+      intent: "transform",
+      affected: closure,
+      edits: passive.blocked ? [] : [...edits, ...passive.edits],
+      diagnostics: passive.blocked
+        ? [
+            {
+              code: "ROUTING_TRANSFORM_JOINS_NETS",
+              severity: "error",
+              message: `A wire would come to lie on ${contactName(document, passive.blocked)} of another Net at (${passive.blocked.point.x}, ${passive.blocked.point.y}), and no path clears it; choose another place, or move that wire first`,
+              objectIds: [
+                passive.blocked.routeId,
+                passive.blocked.endpoint.kind === "terminal"
+                  ? passive.blocked.endpoint.instanceId
+                  : passive.blocked.endpoint.junctionId,
+              ],
+            },
+          ]
+        : [],
+    });
+  };
+  return (operation, joinsAtDrop = false) => {
     if (baseProtectedIds.length > 0) {
       return createRoutingOperationPlan(document, {
         intent: "transform",
@@ -407,12 +474,7 @@ export function prepareRoutingTransform(
               source,
               railSlides.size > 0 ? railSlides : undefined,
             ).edits;
-      return createRoutingOperationPlan(document, {
-        intent: "transform",
-        affected: effectiveAffected,
-        edits: [...edits],
-        diagnostics: [],
-      });
+      return transformPlan(effectiveAffected, edits, joinsAtDrop);
     } else if (operation.kind === "rotate") {
       const delta = (
         operation.degrees > 180 ? operation.degrees - 360 : operation.degrees
@@ -438,11 +500,6 @@ export function prepareRoutingTransform(
       ).edits;
     }
 
-    return createRoutingOperationPlan(document, {
-      intent: "transform",
-      affected,
-      edits: [...edits],
-      diagnostics: [],
-    });
+    return transformPlan(affected, edits, false);
   };
 }

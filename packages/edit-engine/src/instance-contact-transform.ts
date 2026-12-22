@@ -79,7 +79,7 @@ export function prepareInstanceContactTransform(
       seed,
       delta,
       connectAtDrop,
-      planTransform({ kind: "translate", delta }),
+      planTransform({ kind: "translate", delta }, connectAtDrop),
     );
 }
 

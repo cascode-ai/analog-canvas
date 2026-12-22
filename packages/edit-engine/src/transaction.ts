@@ -11,6 +11,7 @@ import {
   prepareOwnedDocument,
   projectCellInterface,
   routeEnd,
+  routeEndpoints,
   SchematicDocumentSchema,
   parseRoutingDocument,
   prepareWireCell,
@@ -1010,13 +1011,30 @@ export function applyTransaction(
     // Net merges retarget many Routes for bookkeeping, but that must not turn
     // an otherwise local edit into a whole-document geometry repair.
     const physicalContactLicense = routeEdits.contactLicense;
+    // A wire that only follows a transformed part gains no contact, whatever
+    // it comes to lie on: its path is the stretch's, not one a person drew.
+    const drawnRouteIds =
+      transformedInstanceIds.size === 0
+        ? explicitlyAuthoredRouteIds
+        : new Set(
+            draft.routes.flatMap((route) =>
+              explicitlyAuthoredRouteIds.has(route.id) &&
+              !routeEndpoints(route).some((endpoint) =>
+                endpoint.kind === "terminal"
+                  ? transformedInstanceIds.has(endpoint.instanceId)
+                  : movedJunctionIds.has(endpoint.junctionId),
+              )
+                ? [route.id]
+                : [],
+            ),
+          );
     // Move planners own contacts of the endpoints they move. Exclude those
     // owners before the detector queries their coordinates, not afterwards.
     for (const contact of newlyTouchedRouteEndpoints(
       document,
       draft,
       resolver,
-      explicitlyAuthoredRouteIds,
+      drawnRouteIds,
       {
         excludeInstanceIds: context.pinsMovedInstanceIds
           ? new Set([
