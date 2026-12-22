@@ -12,6 +12,7 @@ import {
   verifySiteRelease,
   verifyAgentManifest,
   verifyMcpAsset,
+  onceSpread,
 } from "./verify-agent-manifest.mjs";
 
 /**
@@ -108,6 +109,29 @@ describe("verify-agent-manifest", () => {
       assetBytes: "asset-bytes",
     };
   }
+
+  it("waits while a location still serves the version before, and reports one that never changes", async () => {
+    const served = [manifest({ version: "0.15.6" }), manifest()];
+    let checks = 0;
+    const check = () => {
+      checks += 1;
+      const body = served.length > 1 ? served.shift() : served[0];
+      return verifyAgentManifest({
+        baseUrl: "https://canvas.test",
+        distribution,
+        verifyAsset: false,
+        fetchImpl: async () => Response.json(body),
+      });
+    };
+    await expect(onceSpread(check, { delayMs: 0 })).resolves.toMatchObject({
+      version: VERSION,
+    });
+    served.splice(0, served.length, manifest({ version: "0.15.6" }));
+    await expect(
+      onceSpread(check, { attempts: 3, delayMs: 0 }),
+    ).rejects.toThrow();
+    expect(checks).toBe(5);
+  });
 
   it("passes when the pinned asset answers and the declaration matches", async () => {
     state = freshState();
