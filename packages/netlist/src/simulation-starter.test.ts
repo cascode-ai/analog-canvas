@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseProject, serializeProject } from "@icm/project-protocol";
-import ota from "../../../netlists/native-ota-library/legacy-source.icproj.json";
+import ota from "../../../fixtures/netlists/native-ota-library/legacy-source.icproj.json";
 import hostedSky130 from "../../../packages/devices/src/processes/installed/profiles/hosted-sky130-profile.json";
 import hostedSg13 from "../../../packages/devices/src/processes/installed/profiles/sg13g2/profile.json";
 import { createEmptyProject } from "@icm/model";

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { parseProject } from "@icm/project-protocol";
-import fixture from "../../../netlists/ngspice-ota-qualification/source.icproj.json";
+import fixture from "../../../fixtures/netlists/ngspice-ota-qualification/source.icproj.json";
 import { analyzeDesignNetlist, SIMULATION_DECK_GROUND } from "./extract.js";
 import {
   ngspiceSignals,

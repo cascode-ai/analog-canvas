@@ -9,7 +9,7 @@ assert.ok(
     observedPath &&
     /^[a-f0-9]{40}$/u.test(releaseSha ?? "") &&
     outputPath,
-  "Usage: node netlists/gf180mcu/bjt/replay-browser.mjs <editor-origin> <observed.json> <deployment-sha> <output.json>",
+  "Usage: node fixtures/netlists/gf180mcu/bjt/replay-browser.mjs <editor-origin> <observed.json> <deployment-sha> <output.json>",
 );
 const origin = new URL(site).origin;
 const observedText = await readFile(observedPath, "utf8");

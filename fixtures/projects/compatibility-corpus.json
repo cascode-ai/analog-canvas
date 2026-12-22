@@ -10,11 +10,11 @@
       "sourceSchemaVersion": 82
     },
     {
-      "path": "netlists/ngspice-ota-qualification/source.icproj.json",
+      "path": "fixtures/netlists/ngspice-ota-qualification/source.icproj.json",
       "sourceSchemaVersion": 48
     },
     {
-      "path": "netlists/native-ota-library/legacy-source.icproj.json",
+      "path": "fixtures/netlists/native-ota-library/legacy-source.icproj.json",
       "sourceSchemaVersion": 48
     },
     {
@@ -34,7 +34,7 @@
       "sourceSchemaVersion": 58
     },
     {
-      "path": "netlists/native-ota/source.icproj.json",
+      "path": "fixtures/netlists/native-ota/source.icproj.json",
       "sourceSchemaVersion": 58
     },
     {

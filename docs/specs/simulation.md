@@ -139,7 +139,7 @@ A refusal identifies the file and field or source span. Saving remains available
 
 Before importing the [five-transistor OTA](../../apps/editor/src/examples/five-transistor-ota-sky130.icproj.json),
 find **AC response (TT)** in `simulationFolders`. In `input.files`, set the
-`text` of `experiment.json` to the stringified [v3 configuration](../../netlists/native-ota-library/experiment-v3.json).
+`text` of `experiment.json` to the stringified [v3 configuration](../../fixtures/netlists/native-ota-library/experiment-v3.json).
 Open that Project, remove the `.lib` and `.option` lines from `run.cir`,
 save and run. Keeping both
 lines exercises redundancy. Changing just the native section to `ss` or

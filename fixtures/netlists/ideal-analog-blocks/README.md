@@ -3,7 +3,7 @@
 Build the workspace, then run:
 
 ```powershell
-node netlists/ideal-analog-blocks/verify.mjs /path/to/ngspice
+node fixtures/netlists/ideal-analog-blocks/verify.mjs /path/to/ngspice
 ```
 
 The command generates Projects and exports through the shipped circuit-source

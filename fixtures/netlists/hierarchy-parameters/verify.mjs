@@ -6,7 +6,7 @@ import {
   executeProjectTransaction,
   planRenameCellParameter,
   planSetCellParameterDefault,
-} from "../../packages/edit-engine/dist/index.js";
+} from "../../../packages/edit-engine/dist/index.js";
 
 // Node 24 can load the erasable TypeScript fixture. Build workspace packages first.
 const executable = process.argv[2] ?? "ngspice";

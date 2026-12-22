@@ -14,7 +14,7 @@ import { AgentAuthoringCommandSchema } from "@icm/agent-adapter";
 import { expect, it } from "vitest";
 import { planBrowserAgentCommand } from "./browser-agent-command";
 import { liveAgentEditor } from "./live-agent-editor.test-support";
-import { hierarchyNavigationFixture } from "../../../../netlists/hierarchy-navigation/fixture";
+import { hierarchyNavigationFixture } from "../../../../fixtures/netlists/hierarchy-navigation/fixture";
 
 it.each(["INPUT", "INPUT".repeat(30)])(
   "authors and renames vector Cell Pins through the live Agent service (%s)",

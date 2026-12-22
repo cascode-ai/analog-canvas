@@ -1,6 +1,6 @@
 import { CURRENT_MODEL_SCHEMA_VERSION } from "@icm/model";
 
-import legacyFiveTransistorOta from "../../../../netlists/native-ota-library/legacy-source.icproj.json";
+import legacyFiveTransistorOta from "../../../../fixtures/netlists/native-ota-library/legacy-source.icproj.json";
 
 export { legacyFiveTransistorOta };
 

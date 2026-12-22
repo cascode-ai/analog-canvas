@@ -25,7 +25,7 @@ import {
   hierarchicalSymbolId,
 } from "@icm/symbols";
 
-import { hierarchyNavigationFixture } from "../../../../../netlists/hierarchy-navigation/fixture";
+import { hierarchyNavigationFixture } from "../../../../../fixtures/netlists/hierarchy-navigation/fixture";
 import { EditorDocumentController } from "../../document/document-controller";
 import {
   cellFromSelectionRefusal,

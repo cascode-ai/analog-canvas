@@ -31,11 +31,11 @@ fixtures/visual-reference/razavi-reference-v1/diff-common/
 
 # Local Agent-tooling scratch and generated layout exports
 .zcode/
-netlists/*/agent-*-layout.icproj.json
-netlists/*/agent-*-layout.mjs
-netlists/*/agent-*-layout.pdf
-netlists/*/agent-*-layout.png
-netlists/*/agent-*-layout.svg
+fixtures/netlists/*/agent-*-layout.icproj.json
+fixtures/netlists/*/agent-*-layout.mjs
+fixtures/netlists/*/agent-*-layout.pdf
+fixtures/netlists/*/agent-*-layout.png
+fixtures/netlists/*/agent-*-layout.svg
 
 # Target plans are a local working area, not a published artifact.
 plan/

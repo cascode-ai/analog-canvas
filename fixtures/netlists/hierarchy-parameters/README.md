@@ -8,7 +8,7 @@ interface is IN, OUT. The top has two independent callers and ports A, B, G.
 After `pnpm build`, run with Node 24 and an existing ngspice installation:
 
 ```text
-node netlists/hierarchy-parameters/verify.mjs /path/to/ngspice
+node fixtures/netlists/hierarchy-parameters/verify.mjs /path/to/ngspice
 ```
 
 On Windows, an executable in WSL Ubuntu can be used by appending `--wsl`.

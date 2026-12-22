@@ -5,7 +5,7 @@ import {
   planSetCellParameterDefault,
   type ProjectStructureEdit,
 } from "../../edit-engine/src/index.js";
-import { hierarchyParameterFixture } from "../../../netlists/hierarchy-parameters/fixture";
+import { hierarchyParameterFixture } from "../../../fixtures/netlists/hierarchy-parameters/fixture";
 import { analyzeDesignNetlist } from "./extract.js";
 import { printSpiceNetlist } from "./printers.js";
 

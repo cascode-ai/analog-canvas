@@ -1,11 +1,11 @@
 import type { CircuitProject } from "@icm/model";
-import { importSpiceSources } from "../../packages/spice/src/index.js";
+import { importSpiceSources } from "../../../packages/spice/src/index.js";
 import {
   executeProjectTransaction,
   planSetDeviceModelTarget,
   type ProjectStructureEdit,
   type SchematicEdit,
-} from "../../packages/edit-engine/src/index.js";
+} from "../../../packages/edit-engine/src/index.js";
 
 function edit(project: CircuitProject, edits: ProjectStructureEdit[]) {
   const result = executeProjectTransaction(project, {

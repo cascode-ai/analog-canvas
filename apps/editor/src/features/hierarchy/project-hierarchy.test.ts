@@ -2,7 +2,7 @@ import { buildProjectHierarchy } from "@icm/derived";
 import type { ProjectStructureEdit } from "@icm/edit-engine";
 import { describe, expect, it } from "vitest";
 
-import { hierarchyNavigationFixture } from "../../../../../netlists/hierarchy-navigation/fixture";
+import { hierarchyNavigationFixture } from "../../../../../fixtures/netlists/hierarchy-navigation/fixture";
 import { EditorDocumentController } from "../../document/document-controller";
 import { planReplaceCell } from "./hierarchy-refactor";
 import { cellUses } from "./hierarchy-callee";

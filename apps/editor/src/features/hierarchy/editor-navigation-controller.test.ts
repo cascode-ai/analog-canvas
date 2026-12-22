@@ -1,5 +1,5 @@
 import { buildProjectConnectivityIndex, traceHierarchyNet } from "@icm/derived";
-import { hierarchyParameterFixture } from "../../../../../netlists/hierarchy-parameters/fixture";
+import { hierarchyParameterFixture } from "../../../../../fixtures/netlists/hierarchy-parameters/fixture";
 import {
   createEmptyProject,
   createEmptyDocument,

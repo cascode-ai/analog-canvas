@@ -21,7 +21,10 @@ const sourceId = "simulation-setup-ota-ac-tt";
 const stageTarget = {
   action: "stage-spice",
   rootPath: fileURLToPath(
-    new URL("../../../../netlists/sky130-miller-ota/", import.meta.url),
+    new URL(
+      "../../../../fixtures/netlists/sky130-miller-ota/",
+      import.meta.url,
+    ),
   ),
   entryPath: "miller-ota.spi",
 };

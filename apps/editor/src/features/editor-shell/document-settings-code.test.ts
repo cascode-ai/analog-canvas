@@ -310,7 +310,8 @@ describe("document Style code", () => {
   });
 
   it("recognizes the repository OTA's imported formal supplies as implicit MOS body defaults", async () => {
-    const path = "netlists/sky130-ota-5t-gain40-pm60-noise50uv-pvt/circuit.spi";
+    const path =
+      "fixtures/netlists/sky130-ota-5t-gain40-pm60-noise50uv-pvt/circuit.spi";
     const input = readFileSync(resolve(process.cwd(), path));
     const imported = await importSpiceSources([{ path, bytes: input }], path);
     expect(imported.successful, JSON.stringify(imported.diagnostics)).toBe(

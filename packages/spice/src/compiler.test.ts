@@ -447,7 +447,7 @@ Q2 collector base emitter QPREF
   it("preserves mixed-device IR and imports its switch as the catalog maps S cards", async () => {
     const entry = resolve(
       process.cwd(),
-      "netlists/mixed-device-acceptance/circuit.spi",
+      "fixtures/netlists/mixed-device-acceptance/circuit.spi",
     );
     const compiled = compileSourceBundle(await loadSourceBundleFromFile(entry));
     expect(compiled.successful).toBe(true);
@@ -499,7 +499,7 @@ Q2 collector base emitter QPREF
   it("imports reviewed inductors with the scale-reconciled Razavi symbol", async () => {
     const entry = resolve(
       process.cwd(),
-      "netlists/rlc-broadband-50-to-200-match/circuit.spi",
+      "fixtures/netlists/rlc-broadband-50-to-200-match/circuit.spi",
     );
     const imported = importCompileResult(
       compileSourceBundle(await loadSourceBundleFromFile(entry)),
@@ -516,7 +516,7 @@ Q2 collector base emitter QPREF
   it("preserves SKY130 X calls as external interfaces without losing source facts", async () => {
     const entry = resolve(
       process.cwd(),
-      "netlists/sky130-ota-5t-gain40-pm60-noise50uv-pvt/circuit.spi",
+      "fixtures/netlists/sky130-ota-5t-gain40-pm60-noise50uv-pvt/circuit.spi",
     );
     const imported = importCompileResult(
       compileSourceBundle(await loadSourceBundleFromFile(entry)),
@@ -604,7 +604,7 @@ Q2 collector base emitter QPREF
   it("ignores an explicit mapping to a removed compatibility symbol", async () => {
     const entry = resolve(
       process.cwd(),
-      "netlists/sky130-ota-5t-gain40-pm60-noise50uv-pvt/circuit.spi",
+      "fixtures/netlists/sky130-ota-5t-gain40-pm60-noise50uv-pvt/circuit.spi",
     );
     const imported = importCompileResult(
       compileSourceBundle(await loadSourceBundleFromFile(entry)),
@@ -702,7 +702,7 @@ Q2 collector base emitter QPREF
   it("imports reviewed SKY130 external masters with declared interfaces", async () => {
     const entry = resolve(
       process.cwd(),
-      "netlists/sky130-thermometer-trim-resistor/circuit.spi",
+      "fixtures/netlists/sky130-thermometer-trim-resistor/circuit.spi",
     );
     const imported = importCompileResult(
       compileSourceBundle(await loadSourceBundleFromFile(entry)),

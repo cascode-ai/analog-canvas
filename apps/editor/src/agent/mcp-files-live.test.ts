@@ -11,7 +11,7 @@ import { liveAgentEditor } from "./live-agent-editor.test-support";
 
 const otaLibraryPath = fileURLToPath(
   new URL(
-    "../../../../netlists/native-ota-library/legacy-source.icproj.json",
+    "../../../../fixtures/netlists/native-ota-library/legacy-source.icproj.json",
     import.meta.url,
   ),
 );

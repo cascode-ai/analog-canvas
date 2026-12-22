@@ -15,7 +15,7 @@ All 19 starter experiments and the separate twelve-folder Library OTA lab
 (`five-transistor-ota-sky130.icproj.json`) target ngspice (`sky130-core-continuous-ngspice46-v1`).
 AC exposes a complex Gain trace; the workspace shows Specs and Console, and CSV
 keeps real/imaginary data for external dB/phase views. The older pre-migration
-Library OTA source is retained in `netlists/native-ota-library/legacy-source.icproj.json`
+Library OTA source is retained in `fixtures/netlists/native-ota-library/legacy-source.icproj.json`
 for import compatibility tests.
 
 OTA experiment 08 intentionally uses Canvas only for the `ota_5t` subcircuit.

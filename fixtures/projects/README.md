@@ -12,7 +12,7 @@ must keep failing, with the expected error message).
 
 `packages/project-protocol/src/compatibility-corpus.test.ts` asserts that this
 list equals the set of tracked `.icproj.json` files under `fixtures/projects/`
-and `netlists/`, that every `current` file round-trips byte-for-byte through
+and `fixtures/netlists/`, that every `current` file round-trips byte-for-byte through
 `parseProject` / `serializeProject`, that each `migrated` witness still loads
 and upgrades, and that each `rejected` input still throws its recorded message.
 

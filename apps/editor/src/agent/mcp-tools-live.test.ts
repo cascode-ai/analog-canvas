@@ -30,7 +30,7 @@ import {
 } from "./live-agent-editor.test-support";
 import { validGalleryFields } from "../gallery-search";
 import { AgentGallerySearch } from "@icm/agent-adapter";
-import otaLibrary from "../../../../netlists/native-ota-library/legacy-source.icproj.json";
+import otaLibrary from "../../../../fixtures/netlists/native-ota-library/legacy-source.icproj.json";
 import { dividerProjectText } from "../../../../worker/gallery-simulation-checks.test-support";
 import { AI_SEATS } from "../../../../worker/auth";
 import {

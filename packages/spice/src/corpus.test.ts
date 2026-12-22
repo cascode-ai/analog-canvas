@@ -26,7 +26,7 @@ describe("current netlist corpus", () => {
     for (const directory of entries) {
       const entry = resolve(
         process.cwd(),
-        "netlists",
+        "fixtures/netlists",
         directory,
         "circuit.spi",
       );

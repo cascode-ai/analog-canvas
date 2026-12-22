@@ -16,7 +16,7 @@ import {
 } from "@icm/netlist";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { parseNgspiceRawfile } from "@icm/spice-run";
-import { pinOrderOpProject } from "../../netlists/editor-pin-order/fixture.js";
+import { pinOrderOpProject } from "../../fixtures/netlists/editor-pin-order/fixture.js";
 import { CapabilitiesSchema } from "../../packages/simulation-service/src/contract.js";
 import { prepareNgspiceExecutionInput } from "../../packages/simulation-service/src/prepare-ngspice.js";
 

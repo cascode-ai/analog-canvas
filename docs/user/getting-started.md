@@ -2,7 +2,7 @@
 
 Choose **Analog Canvas ▾ → Quick tour**, or open **What's new** on the Gallery homepage, for a [quick tour](https://analog-canvas.tokenzhang.com/new).
 Skip to **Reference designs** to open the SKY130 5T OTA or the Miller OTA
-with the [same AC Testbench](../../netlists/sky130-miller-ota/README.md)
+with the [same AC Testbench](../../fixtures/netlists/sky130-miller-ota/README.md)
 as an unsaved copy in a new editor tab, then run **AC response (TT)**.
 The Agent replay and sample Gallery discussion never connect or publish.
 
