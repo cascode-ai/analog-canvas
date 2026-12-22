@@ -3,6 +3,7 @@
   "main": "../../../worker/index.ts",
   "tsconfig": "../../../tsconfig.check.json",
   "compatibility_date": "2026-08-11",
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
   "send_metrics": false,
   "vars": { "ADMIN_EMAILS": "owner@replica.invalid" },
   "durable_objects": {
