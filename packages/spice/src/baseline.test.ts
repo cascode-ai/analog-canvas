@@ -103,13 +103,25 @@ describe("ngspice 46 core structural baseline", () => {
     expect(ir.unresolvedStatements).toEqual([]);
 
     const imported = importCompileResult(result);
-    expect(imported.successful).toBe(false);
-    expect(imported.project).toBeNull();
+    // The called core holds families Canvas has no part for, so it is kept
+    // whole with the child it calls and the cards they read.
+    expect(imported.successful).toBe(true);
     expect(
       imported.diagnostics.filter(
-        (item) => item.code === "SPICE_IMPORT_UNSUPPORTED_SYMBOL",
-      ).length,
-    ).toBeGreaterThan(0);
+        (item) => item.code === "SPICE_IMPORT_KEPT_AS_MODEL",
+      ),
+    ).toHaveLength(1);
+    const kept = imported.project!.modelSources![0]!.files[0]!.text;
+    const deck = fixture("core.cir");
+    for (const [from, to] of [
+      [".subckt core", ".ends core"],
+      [".subckt child", ".ends child"],
+    ] as const)
+      expect(kept).toContain(
+        deck.slice(deck.indexOf(from), deck.indexOf(to) + to.length),
+      );
+    for (const line of [".func twice(x) {2*x}", ".model DMOD", ".model YMOD"])
+      expect(kept).toContain(line);
     // K12, the one card without terminals, couples L1 and L2 (#1648).
     for (const code of [
       "SPICE_IMPORT_NON_VISUAL_INSTANCE",

@@ -232,6 +232,12 @@ export async function saveCloudProject(
     };
   if (response.status === 401) return { status: "signed-out" };
   if (response.status === 413) return { status: "too-large" };
+  if (response.status === 507)
+    return {
+      status: "rejected",
+      message:
+        "Cloud storage is full right now. Your changes stay in this browser; download the Project to be safe and save again later.",
+    };
   if (response.status === 404) {
     return binding
       ? { status: "not-found" }

@@ -529,6 +529,9 @@ function opaque(
   reason: string,
   probableType: OpaqueSyntaxStatement["probableType"],
   severity: "warning" | "error" = "warning",
+  code = severity === "error"
+    ? "SPICE_SYNTAX_MALFORMED"
+    : "SPICE_SYNTAX_OPAQUE",
 ): { statement: OpaqueSyntaxStatement; diagnostic: SpiceDiagnostic } {
   return {
     statement: {
@@ -539,7 +542,7 @@ function opaque(
       ...(probableType ? { probableType } : {}),
     },
     diagnostic: diagnostic(
-      severity === "error" ? "SPICE_SYNTAX_MALFORMED" : "SPICE_SYNTAX_OPAQUE",
+      code,
       severity,
       "syntax",
       `Statement preserved as opaque: ${reason}`,
@@ -606,6 +609,9 @@ function namedPassiveValue(
     : parameters;
 }
 
+/** A well-formed card Canvas cannot draw, though a kept body can hold it. */
+export const SPICE_NONLINEAR_SOURCE = "SPICE_SYNTAX_NONLINEAR_SOURCE";
+
 /**
  * The word that makes an E, G, F or H card another form than the linear
  * source: `POLY(n)`, which ngspice reads there whatever follows, or a word
@@ -659,8 +665,12 @@ function parseInstance(
     ? nonlinearSourceForm(prefix, positional)
     : undefined;
   if (form)
-    return malformed(
+    return opaque(
+      line,
       `${name} is not a linear controlled source: its ${form} form is not imported`,
+      "element",
+      "error",
+      SPICE_NONLINEAR_SOURCE,
     );
   const shape = simple[prefix];
   if (shape) {
@@ -911,6 +921,8 @@ function parseInstance(
     };
   }
   if (prefix === "X") {
+    // Cadence's CDL sets a slash between a call's nodes and its master.
+    if (positional.at(-2) === "/") positional.splice(-2, 1);
     if (positional.length < 2) {
       return malformed("X instance requires at least one node and a master");
     }

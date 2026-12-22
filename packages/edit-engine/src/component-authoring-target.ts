@@ -153,7 +153,7 @@ export function planComponentDefinitionApply(
       ])
   )
     throw Error(
-      `This source also defines ${otherOwners.map((d) => d.name).join(", ")}. Create a variant, or edit the shared source in Cell Manager.`,
+      `This source also defines ${otherOwners.map((d) => d.name).join(", ")}. Create a variant, or edit the shared source from Hierarchy.`,
     );
   return {
     ...edit,

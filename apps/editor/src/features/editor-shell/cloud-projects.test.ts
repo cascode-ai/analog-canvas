@@ -178,6 +178,12 @@ describe("Cloud Project client", () => {
         ).status,
       ).toBe(expected);
     }
+    expect(
+      await saveCloudProject(project, null, respondWith(507, {}).fetchLike),
+    ).toMatchObject({
+      status: "rejected",
+      message: expect.stringContaining("Your changes stay in this browser"),
+    });
     const offline = (() =>
       Promise.reject(new Error("offline"))) as unknown as typeof fetch;
     expect(await saveCloudProject(project, null, offline)).toEqual({
