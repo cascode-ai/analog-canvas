@@ -205,7 +205,10 @@ describe("the scheduled pass", () => {
     expect(operations[0]).toBe("netlistable-refresh");
     expect(operations).toContain("refresh-gallery-cards");
     expect(operations).not.toContain("publish-legacy-simulation");
-    expect(operations.at(-1)).toBe("sync-watchdog");
+    expect(operations.slice(-2)).toEqual([
+      "sync-watchdog",
+      "sync-journal-alert",
+    ]);
   });
 
   it("defers the next scheduled Gallery Sim group until replication has headroom", async () => {

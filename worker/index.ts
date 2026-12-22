@@ -71,7 +71,7 @@ import {
   withoutClientArenaAccount,
   type ArenaEnv,
 } from "./arena";
-import { watchRegionalPulls } from "./regional-watchdog";
+import { watchProjectJournal, watchRegionalPulls } from "./regional-watchdog";
 import {
   routeRegionalRelease,
   type RegionalReleaseEnv,
@@ -165,6 +165,7 @@ export default {
         await refreshGalleryCardsForStores(env);
       } finally {
         await watchRegionalPulls(env).catch(() => null);
+        await watchProjectJournal(env).catch(() => null);
       }
     }
   },

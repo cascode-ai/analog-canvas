@@ -215,8 +215,9 @@ Production's release, never a separate build.
 - Secrets and the writes switches are root-owned credential files on the
   host; every host runs identical release bytes.
 - Production mails the first `ADMIN_EMAILS` address when the region has not
-  pulled Projects for 10 minutes, hourly until it recovers; the region's own
-  watchers mail its sync and release failures.
+  pulled Projects for 10 minutes, hourly until it recovers, and daily while its
+  Project journal is at least 80% full; the region's own watchers mail its sync
+  and release failures.
 
 ## When Production is broken
 

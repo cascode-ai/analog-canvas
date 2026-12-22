@@ -64,6 +64,9 @@ class ProjectBaselineConflict extends Error {}
 /** The source alerts when the private region has not pulled for this long. */
 export const WATCHDOG_STALE_MS = 10 * 60_000;
 const WATCHDOG_REPEAT_MS = 60 * 60_000;
+/** A journal this full is mailed about, once a day until it has room. */
+const JOURNAL_ALERT_SHARE = 0.8;
+const JOURNAL_REPEAT_MS = 24 * 60 * 60_000;
 
 /** Separate formal storage; shares existing save/history semantics, not trial state. */
 export class RegionalProjectDO {
@@ -107,6 +110,9 @@ export class RegionalProjectDO {
       singleton INTEGER PRIMARY KEY CHECK(singleton=1),
       last_pull_at INTEGER NOT NULL, stale INTEGER NOT NULL DEFAULT 0,
       alerted_at INTEGER NOT NULL DEFAULT 0
+    )`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS project_sync_journal_alert (
+      singleton INTEGER PRIMARY KEY CHECK(singleton=1), alerted_at INTEGER NOT NULL
     )`);
     installShelf(this.sql);
     this.journal = new ProjectSyncJournal(
@@ -235,6 +241,37 @@ export class RegionalProjectDO {
       action === "alert" ? now : stale ? row.alerted_at : 0,
     );
     return { action, lastPullAt: row.last_pull_at };
+  }
+
+  /**
+   * The journal's use when it is time to mail about it. A full journal refuses
+   * every Project save, so the Owner hears of it while there is still room.
+   */
+  journalAlert(
+    now: number,
+    unsent: boolean,
+  ): { bytes: number; limit: number } | null {
+    // An unsent mail is decided again on the next tick.
+    if (unsent) {
+      this.sql.exec("DELETE FROM project_sync_journal_alert");
+      return null;
+    }
+    const { journalBytes: bytes, journalLimitBytes: limit } =
+      this.journal.status();
+    if (bytes < limit * JOURNAL_ALERT_SHARE) {
+      this.sql.exec("DELETE FROM project_sync_journal_alert");
+      return null;
+    }
+    const due = this.sql
+      .exec(
+        `INSERT INTO project_sync_journal_alert VALUES (1, ?)
+        ON CONFLICT(singleton) DO UPDATE SET alerted_at=excluded.alerted_at
+        WHERE excluded.alerted_at - alerted_at >= ? RETURNING singleton`,
+        now,
+        JOURNAL_REPEAT_MS,
+      )
+      .toArray();
+    return due.length ? { bytes, limit } : null;
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -594,6 +631,10 @@ export class RegionalProjectDO {
             ? body.unsent
             : undefined,
         ),
+      );
+    if (operation === "sync-journal-alert")
+      return Response.json(
+        this.journalAlert(Number(body.now), body.unsent === true),
       );
     if (operation === "sync-delivery")
       return this.journal.delivery(body.status);

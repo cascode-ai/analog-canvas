@@ -105,6 +105,9 @@ export async function projectPayloadHash(payload: string): Promise<string> {
   ).join("");
 }
 
+/** Both regions' room for events until a checkpoint lets them be compacted. */
+const MAX_JOURNAL_BYTES = 1024 * 1024 * 1024;
+
 export class ProjectSyncJournal {
   private fenced: boolean;
   get restoreFenced(): boolean {
@@ -116,13 +119,13 @@ export class ProjectSyncJournal {
   constructor(
     private readonly sql: SqlStorage,
     private readonly origin: "cn" | "overseas",
-    private readonly maxBytes = 64 * 1024 * 1024,
+    private readonly maxBytes = MAX_JOURNAL_BYTES,
     private readonly compress = false,
   ) {
     if (
       !Number.isSafeInteger(maxBytes) ||
       maxBytes < 1 ||
-      maxBytes > 1024 * 1024 * 1024
+      maxBytes > MAX_JOURNAL_BYTES
     )
       throw new Error("Invalid replication journal capacity");
     installRetiredAccounts(sql);
