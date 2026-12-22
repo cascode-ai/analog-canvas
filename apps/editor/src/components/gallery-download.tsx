@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { GalleryFeedEntry } from "../gallery-client";
+import { useDismissDetails } from "./dismiss-details";
 
 export function GalleryDownload({
   entry,
@@ -44,21 +45,25 @@ export function GalleryDownload({
       setBusy(false);
     }
   }
+  const root = useRef<HTMLDetailsElement>(null);
+  useDismissDetails(root);
   return (
-    <details className="gallery-download">
+    <details ref={root} className="gallery-download">
       <summary>Download</summary>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void save("project")}
-      >
-        Project (.json)
-      </button>
-      <button type="button" disabled={busy} onClick={() => void save("zip")}>
-        Reproduction package (.zip)
-      </button>
-      {!revision && <span>Unconfirmed revision</span>}
-      {error && <span role="alert">{error}</span>}
+      <div className="gallery-download-choices">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void save("project")}
+        >
+          Project (.json)
+        </button>
+        <button type="button" disabled={busy} onClick={() => void save("zip")}>
+          Reproduction package (.zip)
+        </button>
+        {!revision && <span>Unconfirmed revision</span>}
+        {error && <span role="alert">{error}</span>}
+      </div>
     </details>
   );
 }

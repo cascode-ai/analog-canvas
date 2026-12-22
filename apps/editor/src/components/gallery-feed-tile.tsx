@@ -873,7 +873,14 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           </span>
         )}
         {enlarged && entry.description ? (
-          <span className="gallery-reading-description">
+          <span
+            className="gallery-reading-description"
+            data-long={
+              entry.description.length > 300 ||
+              entry.description.split("\n").length > 4 ||
+              undefined
+            }
+          >
             {entry.description}
           </span>
         ) : null}

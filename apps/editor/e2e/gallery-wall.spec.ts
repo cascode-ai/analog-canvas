@@ -1643,6 +1643,7 @@ test("an opened card fits a short window, and only a long description scrolls in
   await serveWall(page, () => ({
     entries: [
       tile("tall", {
+        name: "A name that takes two lines of the opened card, as many of them do, before its marks",
         description: notes,
         tags: ["op amp", "low noise"],
         previewWidth: 400,
@@ -1662,8 +1663,19 @@ test("an opened card fits a short window, and only a long description scrolls in
   await expect(reading.getByTestId("gallery-reading-open-tall")).toBeInViewport(
     { ratio: 1 },
   );
-  // The rest of the description scrolls under the wheel, in place.
+  // Four lines at least, and Download's choices open over them (#3174).
   const description = reading.locator(".gallery-reading-description");
+  const height = () =>
+    description.evaluate((node) => node.getBoundingClientRect().height);
+  const lines = await height();
+  expect(lines).toBeGreaterThan(80);
+  await reading.locator(".gallery-download > summary").click();
+  await expect(
+    reading.getByRole("button", { name: "Reproduction package (.zip)" }),
+  ).toBeInViewport({ ratio: 1 });
+  expect(await height()).toBe(lines);
+  await reading.locator(".gallery-download > summary").click();
+  // The rest of the description scrolls under the wheel, in place.
   await description.hover();
   await page.mouse.wheel(0, 200);
   await expect

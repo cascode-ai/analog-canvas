@@ -347,7 +347,9 @@ restrictive CSP.
 - A click opens a tile into itself over the dimmed wall: the same card with
   its drawing large, its text in full, its description, every tag and
   **Open in editor** (`/g/<id>`). It fits the window: the drawing gives way,
-  and a description too long for what is left scrolls in place. ♡ and ⋯ stay
+  and a description too long for what is left scrolls in place, in no fewer
+  than four lines; past that the words scroll between the name and the
+  buttons. ♡ and ⋯ stay
   where the card has them; its Reference mark turns the drawing to the
   reference image and back. A new
   tab (⌘/Ctrl or middle click) still opens `/g/<id>`, and a phone's tap the
