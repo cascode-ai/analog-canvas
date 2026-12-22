@@ -11,8 +11,11 @@ import {
 } from "@icm/edit-engine";
 import {
   deriveProjectNetNameProjection,
+  resolveDocumentLogicalNets,
+  resolveEndpointConnection,
   resolveMosBulkConnection,
   resolveVisualAnchor,
+  supplyMarkerForSymbol,
   visibleInstanceBounds,
 } from "@icm/derived";
 import {
@@ -29,6 +32,7 @@ import {
   type Instance,
   type Point,
   type Rect,
+  type RouteEndpoint,
   type SchematicDocument,
 } from "@icm/model";
 import {
@@ -398,11 +402,90 @@ function selectableParts(
       (terminal) => terminal.interfaceInstanceIds,
     ) ?? [],
   );
-  return new Set(
+  const parts = new Set(
     instanceIds.filter(
       (id) => !pins.has(id) && parent.instances.some((item) => item.id === id),
     ),
   );
+  // A supply marker stays where its wire also reaches a part left behind, or
+  // where its Net is a Cell Pin: a Pin then brings that Net to the parts.
+  const markers = new Set(
+    parent.instances.flatMap((item) =>
+      parts.has(item.id) && supplyMarkerForSymbol(item.symbolId)
+        ? [item.id]
+        : [],
+    ),
+  );
+  if (!markers.size) return parts;
+  const logical = resolveDocumentLogicalNets(parent);
+  for (const net of parent.nets) {
+    if (
+      net.terminals.every((item) => parts.has(item.instanceId)) &&
+      !logical.byBaseNetId.get(net.id)?.formalTerminalIds.length
+    )
+      continue;
+    for (const { instanceId } of net.terminals)
+      if (markers.has(instanceId)) parts.delete(instanceId);
+  }
+  return parts;
+}
+
+/** One Logical Net the selected parts are on. */
+interface SelectionNet {
+  readonly logicalId: string;
+  /** Its Base Nets that hold a selected part's pin or body. */
+  readonly insideNetIds: readonly string[];
+  /** Whether it takes a Pin: anything else in the parent is on it or knows it
+   * by name, and no global name of it moves along. */
+  readonly leaves: boolean;
+}
+
+/** The Logical Nets of the selected parts, in the parent's Net order. */
+function selectionNets(
+  parent: SchematicDocument,
+  parts: ReadonlySet<string>,
+  moving: SchematicClipboard,
+): SelectionNet[] {
+  const logical = resolveDocumentLogicalNets(parent);
+  const inside = new Set(
+    parent.nets.flatMap((net) =>
+      net.terminals.some((item) => parts.has(item.instanceId)) ? [net.id] : [],
+    ),
+  );
+  // A body following the Cell's default is on that Net without a pin of it.
+  for (const instance of parent.instances) {
+    const body =
+      parts.has(instance.id) &&
+      resolveMosBulkConnection(parent, instance, logical);
+    if (body && body.net) inside.add(body.net.id);
+  }
+  // A global name that moves with the parts still means the same Net there.
+  const globals = new Set(
+    moving.connectivityEvidence.flatMap((item) =>
+      item.kind === "name-claim" && item.scope === "global" ? [item.netId] : [],
+    ),
+  );
+  return logical.groups.flatMap((group) => {
+    const insideNetIds = parent.nets.flatMap((net) =>
+      inside.has(net.id) && group.baseNetIds.includes(net.id) ? [net.id] : [],
+    );
+    if (!insideNetIds.length) return [];
+    const outside = parent.nets.some(
+      (net) =>
+        group.baseNetIds.includes(net.id) &&
+        net.terminals.some((item) => !parts.has(item.instanceId)),
+    );
+    return [
+      {
+        logicalId: group.id,
+        insideNetIds,
+        leaves:
+          group.formalTerminalIds.length > 0 ||
+          (!insideNetIds.some((id) => globals.has(id)) &&
+            (group.scope === "global" || outside)),
+      },
+    ];
+  });
 }
 
 /** The Pins a Cell made from these parts needs, named after their Nets. */
@@ -415,20 +498,26 @@ export function selectionCellPins(
   const parts = selectableParts(parent, instanceIds);
   const names =
     deriveProjectNetNameProjection(project).byDocumentId.get(parentId);
+  const order = new Map(parent.nets.map((net, index) => [net.id, index]));
   const used = new Set<string>();
-  return parent.nets.flatMap((net, index) => {
-    const inside = net.terminals.some((item) => parts.has(item.instanceId));
-    const outside = net.terminals.some((item) => !parts.has(item.instanceId));
-    if (!inside || !outside) return [];
-    const spelled = (names?.get(net.id)?.preferredSpelling ?? "").replace(
-      /[^A-Za-z0-9_]/gu,
-      "_",
-    );
-    const base = /^[A-Za-z_]/u.test(spelled) ? spelled : `n${index + 1}`;
-    const name = freeName(base, (text) => used.has(text.toLowerCase()));
-    used.add(name.toLowerCase());
-    return [{ name, direction: inferPinDirection(name), netId: net.id }];
-  });
+  const moving = partsClipboard(project, parent, parts);
+  if (!moving) return [];
+  return selectionNets(parent, parts, moving)
+    .filter((net) => net.leaves)
+    .map((net) => ({ netId: net.insideNetIds[0]!, ...net }))
+    .sort((a, b) => order.get(a.netId)! - order.get(b.netId)!)
+    .map(({ netId }) => {
+      const spelled = (names?.get(netId)?.preferredSpelling ?? "").replace(
+        /[^A-Za-z0-9_]/gu,
+        "_",
+      );
+      const base = /^[A-Za-z_]/u.test(spelled)
+        ? spelled
+        : `n${order.get(netId)! + 1}`;
+      const name = freeName(base, (text) => used.has(text.toLowerCase()));
+      used.add(name.toLowerCase());
+      return { name, direction: inferPinDirection(name), netId };
+    });
 }
 
 function boundsOf(points: readonly { x: number; y: number }[]) {
@@ -460,18 +549,52 @@ function partBoxes(
   );
 }
 
+/** Where pins and Junctions stand, the points a new pin would join. */
+function endPoints(document: SchematicDocument, resolver: SymbolResolver) {
+  return [
+    ...document.junctions.map((item) => item.position),
+    ...document.instances.flatMap((instance) =>
+      instance.placement
+        ? (
+            resolver.resolve(instance.symbolId, instance.symbolVariantId)
+              ?.definition.pins ?? []
+          ).flatMap(
+            (pin) =>
+              resolveEndpointConnection(document, resolver, {
+                kind: "terminal",
+                instanceId: instance.id,
+                pinName: pin.name,
+              })?.contactPoint ?? [],
+          )
+        : [],
+    ),
+  ];
+}
+
+/** Whether moving `pins` by an offset puts one of them on a taken point. */
+function landsOn(pins: readonly Point[], taken: readonly Point[]) {
+  const spots = new Set(taken.map((point) => `${point.x},${point.y}`));
+  return (offset: Point) =>
+    pins.some((pin) => spots.has(`${pin.x + offset.x},${pin.y + offset.y}`));
+}
+
 /**
  * The first candidate offset, snapped, at which `boxes` keep two grid steps
- * from every obstacle; else one that puts them beside all of them, right.
+ * from every obstacle; else one that puts them beside all of them, right. A
+ * pin of `pins` never lands on one of `taken`, which would join the two.
  */
 function clearOffset(
   boxes: readonly Rect[],
   obstacles: readonly Rect[],
   candidates: readonly [Point, ...Point[]],
   grid: number,
+  pins: readonly Point[] = [],
+  taken: readonly Point[] = [],
 ): Point {
   const gap = 2 * grid;
+  const lands = landsOn(pins, taken);
   const clear = (offset: Point) =>
+    !lands(offset) &&
     boxes.every((box) =>
       obstacles.every(
         (other) =>
@@ -486,13 +609,18 @@ function clearOffset(
     y: snap(point.y, grid),
   }));
   const free = snapped.find(clear);
-  if (free || !boxes.length || !obstacles.length) return free ?? snapped[0]!;
+  if (free) return free;
+  const beside = (at: Point): Point => {
+    while (lands(at)) at = { x: at.x + grid, y: at.y };
+    return at;
+  };
+  if (!boxes.length || !obstacles.length) return beside(snapped[0]!);
   const right = Math.max(...obstacles.map((other) => other.x + other.width));
   const left = Math.min(...boxes.map((box) => box.x));
-  return {
+  return beside({
     x: Math.ceil((right + 2 * gap - left) / grid) * grid,
     y: snapped[0]!.y,
-  };
+  });
 }
 
 /** Parameter names a value's expression refers to, as `{2*gain}` does. */
@@ -566,9 +694,16 @@ function carryConnections(
   for (const instance of parent.instances) {
     if (!parts.has(instance.id)) continue;
     const body = resolveMosBulkConnection(parent, instance);
-    const net = body?.net && !body.materialized && byId.get(body.net.id);
+    if (!body?.net || body.materialized) continue;
+    let net = byId.get(body.net.id);
+    if (!net) {
+      // The parts reach the default Net by their bodies alone.
+      net = { id: body.net.id, terminals: [] };
+      clipboard.nets.push(net);
+      byId.set(net.id, net);
+      carried.add(net.id);
+    }
     if (
-      net &&
       !net.terminals.some(
         (item) => item.instanceId === instance.id && item.pinName === "B",
       )
@@ -619,6 +754,23 @@ function carryConnections(
   );
 }
 
+/** The parts as they move, with every connection they had. */
+function partsClipboard(
+  project: CircuitProject,
+  parent: SchematicDocument,
+  parts: ReadonlySet<string>,
+): SchematicClipboard | null {
+  const clipboard = copySelection(
+    parent,
+    [...parts],
+    [],
+    undefined,
+    createProjectSymbolResolver(project, builtInSymbols),
+  );
+  if (clipboard) carryConnections(parent, parts, clipboard);
+  return clipboard;
+}
+
 /**
  * Move the selected parts into a new Cell and put an instance of it in their
  * place. Every Net they are on moves with them, unrouted; each Net that also
@@ -646,9 +798,8 @@ export function planCellFromSelection(
   const parent = requireCell(project, parentId);
   const parts = selectableParts(parent, instanceIds);
   const resolver = createProjectSymbolResolver(project, builtInSymbols);
-  const clipboard = copySelection(parent, [...parts], [], undefined, resolver);
+  const clipboard = partsClipboard(project, parent, parts);
   if (!clipboard) throw new Error("Nothing to move into the new Cell");
-  carryConnections(parent, parts, clipboard);
 
   // The parts keep their coordinates inside the new Cell.
   let draft: CircuitProject = {
@@ -688,6 +839,46 @@ export function planCellFromSelection(
     ]),
   ]);
 
+  // Pieces of one Net that only a name outside the parts held together are
+  // one Net in the Cell too.
+  const nets = selectionNets(parent, parts, clipboard);
+  const moved = new Map(
+    clipboard.nets.flatMap((net) =>
+      net.terminals.map((item) => [
+        `${paste.idRemap.instances[item.instanceId] ?? item.instanceId}\0${item.pinName}`,
+        net.id,
+      ]),
+    ),
+  );
+  /** The new Cell's Nets one Net of the parts became. */
+  const childNets = ({ insideNetIds }: SelectionNet) =>
+    requireCell(draft, childId).nets.filter((net) =>
+      net.terminals.some((item) => {
+        const from = moved.get(`${item.instanceId}\0${item.pinName}`);
+        return from !== undefined && insideNetIds.includes(from);
+      }),
+    );
+  const inCell = resolveDocumentLogicalNets(requireCell(draft, childId));
+  const pieces = nets.flatMap((net): SchematicEdit[] => {
+    const [first, ...rest] = [
+      ...new Map(
+        childNets(net).map(({ id }) => [
+          inCell.byBaseNetId.get(id)?.id ?? id,
+          id,
+        ]),
+      ).values(),
+    ];
+    return rest.map((sourceNetId) => ({
+      kind: "merge_nets",
+      targetNetId: first!,
+      sourceNetId,
+    }));
+  });
+  if (pieces.length)
+    draft = applyDraft(draft, [
+      transactOn(requireCell(draft, childId), pieces),
+    ]);
+
   // One Pin per leaving Net, beside the parts: outputs right, others left.
   const spots = partPositions(parent, parts);
   const box = boundsOf(spots) ?? { minX: 0, maxX: 0, minY: 0, maxY: 0 };
@@ -695,11 +886,9 @@ export function planCellFromSelection(
   const rows = { left: 0, right: 0 };
   for (const pin of pins) {
     // The parts brought the Net along; the Pin joins it.
-    const netId = paste.idRemap.nets[pin.netId];
-    const first = parent.nets
-      .find((net) => net.id === pin.netId)
-      ?.terminals.find((item) => parts.has(item.instanceId));
-    if (!netId || !first) continue;
+    const inside = nets.find((net) => net.insideNetIds.includes(pin.netId));
+    const net = inside && childNets(inside)[0];
+    if (!net) continue;
     const output = pin.direction === "output";
     const row = output ? rows.right++ : rows.left++;
     const portId = freeInstanceId(requireCell(draft, childId), "pin");
@@ -708,6 +897,38 @@ export function planCellFromSelection(
       instanceId: portId,
       pinName: "P",
     };
+    const joins = pinJoins(requireCell(draft, childId), resolver, port, [
+      net.id,
+    ]);
+    const portPlacement = {
+      position: {
+        x: snap(output ? box.maxX + 80 : box.minX - 80, grid),
+        y: snap(box.minY + row * 40, grid),
+      },
+      rotation: output ? (180 as const) : (0 as const),
+      mirror: "none" as const,
+    };
+    const portInstance = {
+      id: portId,
+      symbolId: "port",
+      placement: portPlacement,
+    };
+    // A Pin put down on a part's pin would join it, so it stands further out.
+    const lands = landsOn(
+      endPoints(
+        {
+          ...requireCell(draft, childId),
+          junctions: [],
+          instances: [portInstance],
+        },
+        resolver,
+      ),
+      endPoints(requireCell(draft, childId), resolver),
+    );
+    const away = output ? grid : -grid;
+    let out = 0;
+    while (lands({ x: out, y: 0 })) out += away;
+    portPlacement.position.x += out;
     draft = applyDraft(
       draft,
       planPlacedCellPin(
@@ -715,37 +936,22 @@ export function planCellFromSelection(
         childId,
         createProjectSymbolResolver(draft, builtInSymbols),
         {
-          instance: {
-            id: portId,
-            symbolId: "port",
-            placement: {
-              position: {
-                x: snap(output ? box.maxX + 80 : box.minX - 80, grid),
-                y: snap(box.minY + row * 40, grid),
-              },
-              rotation: output ? 180 : 0,
-              mirror: "none",
-            },
-          },
+          instance: portInstance,
           terminalId: `terminal-${portId}`,
           name: pin.name,
-          netId,
+          netId: joins.later.length ? joins.ownNetId : net.id,
           direction: pin.direction,
-          connectionEdits: [
-            {
-              kind: "connect_endpoints",
-              from: port,
-              to: {
-                kind: "terminal",
-                instanceId:
-                  paste.idRemap.instances[first.instanceId] ?? first.instanceId,
-                pinName: first.pinName,
-              },
-            },
-          ],
+          connectionEdits: joins.connect,
         },
       ),
     );
+    if (joins.later.length)
+      draft = applyDraft(draft, [
+        transactOn(
+          requireCell(draft, childId),
+          mergeInto(requireCell(draft, childId), port, joins.later),
+        ),
+      ]);
   }
   const child = structuredClone(requireCell(draft, childId));
   const symbol = unplacedCellSymbol(child);
@@ -763,6 +969,19 @@ export function planCellFromSelection(
     },
     sequence + 1,
   );
+  // Taking the parts out can leave a Net in pieces, some of them without the
+  // name that joins the rest: each Pin brings all of its Net together again.
+  const edits: ProjectStructureEdit[] = [
+    { kind: "add_document", document: child },
+  ];
+  let work = applyDraft(project, edits);
+  const step = (change: readonly SchematicEdit[]) => {
+    const edit = transactOn(requireCell(work, parentId), change);
+    work = applyDraft(work, [edit]);
+    edits.push(edit);
+    return requireCell(work, parentId);
+  };
+  const after = step(deletion.routing.edits);
   const reference = nextCellReference(parent);
   const instance = createHierarchyInstance(
     freeInstanceId(parent, reference),
@@ -772,56 +991,173 @@ export function planCellFromSelection(
   );
   // The block takes the parts' place: their centre, else a spot one of them
   // leaves, whichever is clear of the parts that stay.
-  instance.placement!.position = clearOffset(
-    partBoxes(
-      { ...parent, instances: [instance] },
-      createProjectSymbolResolver(
-        {
-          ...draft,
-          documents: draft.documents.map((cell) =>
-            cell.id === childId ? child : cell,
-          ),
-        },
-        builtInSymbols,
+  const block = { ...parent, junctions: [], instances: [instance] };
+  const blockResolver = createProjectSymbolResolver(
+    {
+      ...draft,
+      documents: draft.documents.map((cell) =>
+        cell.id === childId ? child : cell,
       ),
-    ),
+    },
+    builtInSymbols,
+  );
+  instance.placement!.position = clearOffset(
+    partBoxes(block, blockResolver),
     partBoxes(parent, resolver, parts),
     [{ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, ...spots],
     grid,
+    endPoints(block, blockResolver),
+    endPoints(after, resolver),
   );
   instance.netlist!.parameters = Object.fromEntries(
     passed.map((parameter) => [parameter.name, `{${parameter.name}}`]),
   );
-  const joins: SchematicEdit[] = pins.flatMap((pin) => {
-    const outside = parent.nets
-      .find((net) => net.id === pin.netId)
-      ?.terminals.find((item) => !parts.has(item.instanceId));
-    return outside
-      ? [
-          {
-            kind: "connect_endpoints" as const,
-            from: {
-              kind: "terminal" as const,
-              instanceId: instance.id,
-              pinName: pin.name,
-            },
-            to: { kind: "terminal" as const, ...outside },
-          },
-        ]
-      : [];
-  });
-  return {
-    instanceId: instance.id,
-    moved: parts.size,
-    edits: [
-      { kind: "add_document", document: child },
-      transactOn(parent, [
-        ...deletion.routing.edits,
-        { kind: "add_instance", instance },
-        ...joins,
-      ]),
-    ],
+  const connect: SchematicEdit[] = [];
+  const merges: { pin?: PinEnd; netIds: readonly string[] }[] = [];
+  for (const net of nets) {
+    const netIds = outsidePieces(parent, after, parts, net.logicalId);
+    if (!netIds.length) continue;
+    const cellPin = pins.find((item) => net.insideNetIds.includes(item.netId));
+    if (!cellPin) {
+      merges.push({ netIds });
+      continue;
+    }
+    const pin: PinEnd = {
+      kind: "terminal",
+      instanceId: instance.id,
+      pinName: cellPin.name,
+    };
+    const joins = pinJoins(after, resolver, pin, netIds);
+    connect.push(...joins.connect);
+    merges.push({ pin, netIds: joins.later });
+  }
+  const placed = step([{ kind: "add_instance", instance }, ...connect]);
+  const later = merges.flatMap(({ pin, netIds }) =>
+    pin
+      ? mergeInto(placed, pin, netIds)
+      : netIds.slice(1).map((sourceNetId): SchematicEdit => ({
+          kind: "merge_nets",
+          targetNetId: netIds[0]!,
+          sourceNetId,
+        })),
+  );
+  if (later.length) step(later);
+  return { instanceId: instance.id, moved: parts.size, edits };
+}
+
+type PinEnd = Extract<RouteEndpoint, { kind: "terminal" }>;
+
+/**
+ * How a new pin joins every one of these Nets: connected to a drawn end of
+ * each, and `later`, once it is placed, merged with those that have none,
+ * such as one only a bipolar's substrate is on.
+ */
+function pinJoins(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  pin: PinEnd,
+  netIds: readonly string[],
+): { connect: SchematicEdit[]; later: string[]; ownNetId: string } {
+  const instances = new Map(document.instances.map((item) => [item.id, item]));
+  const drawnEnd = (netId: string): RouteEndpoint | undefined => {
+    const terminal = document.nets
+      .find((net) => net.id === netId)
+      ?.terminals.find((item) => {
+        const { symbolId, symbolVariantId } = instances.get(item.instanceId)!;
+        return resolver
+          .resolve(symbolId, symbolVariantId)
+          ?.definition.pins.some((drawn) => drawn.name === item.pinName);
+      });
+    const junction = document.junctions.find((item) => item.netId === netId);
+    return terminal
+      ? { kind: "terminal", ...terminal }
+      : junction && { kind: "junction", junctionId: junction.id };
   };
+  const ends = netIds.map((netId) => ({ netId, end: drawnEnd(netId) }));
+  const connect = ends.flatMap(({ end }): SchematicEdit[] =>
+    end ? [{ kind: "connect_endpoints", from: pin, to: end }] : [],
+  );
+  const ownNetId = `net-${pin.instanceId}-${pin.pinName}`;
+  return {
+    connect: connect.length
+      ? connect
+      : [
+          {
+            kind: "connect_endpoints",
+            from: pin,
+            to: pin,
+            newNetId: ownNetId,
+          },
+        ],
+    later: ends.flatMap(({ netId, end }) => (end ? [] : [netId])),
+    ownNetId,
+  };
+}
+
+/** Bring these Nets into the one the placed pin is on. */
+function mergeInto(
+  document: SchematicDocument,
+  pin: PinEnd,
+  netIds: readonly string[],
+): SchematicEdit[] {
+  const target = document.nets.find((net) =>
+    net.terminals.some(
+      (item) =>
+        item.instanceId === pin.instanceId && item.pinName === pin.pinName,
+    ),
+  );
+  return target
+    ? netIds.map((sourceNetId) => ({
+        kind: "merge_nets",
+        targetNetId: target.id,
+        sourceNetId,
+      }))
+    : [];
+}
+
+/**
+ * The Nets a Logical Net of `parent` is in `after`, once `parts` are gone, one
+ * for each piece that no name joins to another.
+ */
+function outsidePieces(
+  parent: SchematicDocument,
+  after: SchematicDocument,
+  parts: ReadonlySet<string>,
+  logicalId: string,
+): string[] {
+  const before = resolveDocumentLogicalNets(parent);
+  const now = resolveDocumentLogicalNets(after);
+  const onNet = (netId: string) =>
+    before.byBaseNetId.get(netId)?.id === logicalId;
+  const members = new Set(
+    parent.nets.flatMap((net) =>
+      onNet(net.id)
+        ? net.terminals.map((item) => `${item.instanceId}\0${item.pinName}`)
+        : [],
+    ),
+  );
+  const junctions = new Set(
+    parent.junctions.flatMap((item) => (onNet(item.netId) ? [item.id] : [])),
+  );
+  const pieces = new Map<string, string>();
+  const add = (netId: string) => {
+    const id = now.byBaseNetId.get(netId)?.id ?? netId;
+    if (!pieces.has(id)) pieces.set(id, netId);
+  };
+  for (const net of after.nets)
+    if (
+      net.terminals.some(
+        (item) =>
+          !parts.has(item.instanceId) &&
+          members.has(`${item.instanceId}\0${item.pinName}`),
+      )
+    )
+      add(net.id);
+  // A Rail nothing else stands on is still the Net its label names.
+  for (const { id, netId } of after.junctions)
+    if (junctions.has(id) && now.byBaseNetId.get(netId)?.name !== undefined)
+      add(netId);
+  return [...pieces.values()];
 }
 
 /** A child parameter's value at one instance: a literal or an expression. */

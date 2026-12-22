@@ -73,9 +73,12 @@ The editor projects the Project's Cell calls as one navigation tree.
   (`allUses`: all of them) to such a Cell, drawn with the Cell's block; a
   reviewed PDK device's callers refuse. Pins stay where they were when the
   Cell carries the callers' artwork (`set-cell-symbol-artwork`).
-- New child Cell from selection makes one Pin per Net leaving the parts,
-  passes the parent parameters they use, and refuses to split an inductor
-  coupling.
+- New child Cell from selection keeps the circuit: one Pin per Logical Net that
+  anything else in the parent is on or knows by name, joined to every piece the
+  move leaves of it. A global name the parts carry needs no Pin; a selected
+  supply marker stays in the parent where its Net reaches a part left behind or
+  is a Cell Pin. It passes the parent parameters the parts use, and refuses to
+  split an inductor coupling.
 - Flatten substitutes the instance's parameter values, brings the child's
   inductor couplings and keeps other uses of the child. Child Nets joined by
   a name stay one Net; a global name keeps its spelling, and an inner Net's

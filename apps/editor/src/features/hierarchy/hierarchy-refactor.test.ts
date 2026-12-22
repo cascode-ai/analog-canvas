@@ -7,12 +7,17 @@ import {
 import {
   createEmptyDocument,
   createEmptyProject,
+  createRoutePath,
   flattenRichText,
   plainNameDocument,
   type CircuitProject,
   type SchematicDocument,
 } from "@icm/model";
-import { createDesignNetlistExport } from "@icm/netlist";
+import {
+  createDesignNetlistExport,
+  projectElectricalGraph,
+  sameElectricalCircuit,
+} from "@icm/netlist";
 import { importSpiceSources } from "@icm/spice";
 import {
   builtInSymbols,
@@ -373,6 +378,198 @@ describe("hierarchy refactoring", () => {
       expect(text).toContain("M1 D G GND VSS nch");
       expect(text).toMatch(/^X1 (?=.*\bGND\b)(?=.*\bVSS\b).* Stage$/mu);
     });
+  });
+
+  describe("a new Cell from drawn parts keeps the circuit", () => {
+    type Claim = Extract<
+      SchematicDocument["connectivityEvidence"][number],
+      { kind: "name-claim" }
+    >;
+    /** Resistors RA–RD, 1k to 4k, every lower pin on the Net "low". */
+    function resistors() {
+      const project = createEmptyProject("parts", "Parts");
+      const top = project.documents[0]!;
+      for (const [index, id] of ["RA", "RB", "RC", "RD"].entries())
+        top.instances.push({
+          id,
+          symbolId: "resistor",
+          reference: id,
+          netlist: { parameters: { value: `${index + 1}k` } },
+          placement: {
+            position: { x: index * 100, y: 120 },
+            rotation: 0,
+            mirror: "none",
+          },
+        });
+      const pins = (pinName: string, ...ids: string[]) =>
+        ids.map((instanceId) => ({ instanceId, pinName }));
+      top.nets.push({
+        id: "low",
+        terminals: pins("2", "RA", "RB", "RC", "RD"),
+      });
+      const claim = (
+        netId: string,
+        name: string,
+        owner: Claim["owner"],
+        supply: Pick<Claim, "scope" | "powerDomain"> = { scope: "local" },
+      ) =>
+        top.connectivityEvidence.push({
+          id: `claim-${netId}`,
+          kind: "name-claim",
+          netId,
+          name,
+          owner,
+          ...supply,
+        });
+      const ground = (id: string, netId: string, x: number) => {
+        top.instances.push({
+          id,
+          symbolId: "ground",
+          placement: { position: { x, y: 250 }, rotation: 0, mirror: "none" },
+        });
+        top.nets
+          .find((net) => net.id === netId)!
+          .terminals.push({ instanceId: id, pinName: "0" });
+        claim(
+          netId,
+          "0",
+          { kind: "power-marker", objectId: id },
+          { scope: "global", powerDomain: "ground" },
+        );
+      };
+      return { project, top, pins, claim, ground };
+    }
+
+    const drawings = {
+      "one Net only the parts' own wire held together": () => {
+        // RA and RD are wired to each other, RB to RA's pin and RC to RD's.
+        const { project, top, pins } = resistors();
+        top.nets.push({
+          id: "tapped",
+          terminals: pins("1", "RA", "RB", "RC", "RD"),
+        });
+        for (const [start, end, y] of [
+          ["RA", "RD", 40],
+          ["RA", "RB", 60],
+          ["RD", "RC", 60],
+        ] as const) {
+          const x = (id: string) =>
+            top.instances.find((item) => item.id === id)!.placement!.position.x;
+          top.routes.push(
+            createRoutePath({
+              id: `wire-${start}-${end}`,
+              netId: "tapped",
+              start: { kind: "terminal", instanceId: start, pinName: "1" },
+              end: { kind: "terminal", instanceId: end, pinName: "1" },
+              bends: [
+                { x: x(start), y },
+                { x: x(end), y },
+              ],
+              modes: ["manual", "manual", "manual"],
+            }),
+          );
+        }
+        return { project, ids: ["RA", "RD"], pinNames: ["n1", "n2"] };
+      },
+      "two pieces of a Net only its labels join": () => {
+        const { project, top, pins, claim } = resistors();
+        for (const [netId, ...ids] of [
+          ["bias-ab", "RA", "RB"],
+          ["bias-cd", "RC", "RD"],
+        ] as const) {
+          top.nets.push({ id: netId, terminals: pins("1", ...ids) });
+          top.annotations.push({
+            id: `label-${netId}`,
+            kind: "net-label",
+            netId,
+            content: { runs: [{ kind: "text", value: "BIAS" }] },
+            anchor: {
+              kind: "free",
+              position: { x: netId === "bias-ab" ? 50 : 250, y: 90 },
+            },
+            alignment: "start",
+            rotation: 0,
+            locked: false,
+          });
+          claim(netId, "BIAS", {
+            kind: "net-label",
+            annotationId: `label-${netId}`,
+          });
+        }
+        return { project, ids: ["RA", "RB"], pinNames: ["n1", "BIAS"] };
+      },
+      "a ground marker that also grounds a part left behind": () => {
+        const { project, top, pins, ground } = resistors();
+        top.nets.push({
+          id: "high",
+          terminals: pins("1", "RA", "RB", "RC", "RD"),
+        });
+        ground("GND1", "low", 0);
+        return { project, ids: ["RA", "GND1"], pinNames: ["n1", "n2"] };
+      },
+      "a transistor's body on the Cell's default supply": () => {
+        const { project, top, pins, ground } = resistors();
+        ground("GND1", "low", 0);
+        top.instances.push({
+          id: "M1",
+          symbolId: "nmos",
+          reference: "M1",
+          netlist: { parameters: { w: "1u", l: "1u" } },
+          placement: {
+            position: { x: 500, y: 120 },
+            rotation: 0,
+            mirror: "none",
+          },
+        });
+        top.nets.push(
+          {
+            id: "drain",
+            terminals: [...pins("1", "RA", "RB"), ...pins("D", "M1")],
+          },
+          { id: "source", terminals: [...pins("1", "RC"), ...pins("S", "M1")] },
+          { id: "gate", terminals: [...pins("1", "RD"), ...pins("G", "M1")] },
+        );
+        top.mosBulkDefaults = { nmosNetId: "low" };
+        return {
+          project,
+          ids: ["M1"],
+          pinNames: ["n1", "n2", "n3", "n4"],
+        };
+      },
+    };
+
+    it.each(Object.keys(drawings) as (keyof typeof drawings)[])(
+      "with %s",
+      (name) => {
+        const { project, ids, pinNames } = drawings[name]();
+        const controller = new EditorDocumentController(project);
+        const before = controller.project;
+        const topId = before.topDocumentId;
+        const pins = selectionCellPins(before, topId, ids);
+        expect(pins.map((pin) => pin.name)).toEqual(pinNames);
+        commit(
+          controller,
+          planCellFromSelection(
+            before,
+            topId,
+            ids,
+            "extracted",
+            "extracted",
+            pins,
+            1,
+          ).edits,
+        );
+        expect(
+          sameElectricalCircuit(
+            projectElectricalGraph(before),
+            projectElectricalGraph(controller.project),
+          ),
+          JSON.stringify(projectElectricalGraph(controller.project)),
+        ).toBe(true);
+        expect(controller.transact([{ kind: "undo" }]).ok).toBe(true);
+        expect(cell(controller, "extracted")).toBeUndefined();
+      },
+    );
   });
 
   it("flattens an instance into its parent with its parameter values", () => {
