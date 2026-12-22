@@ -790,6 +790,10 @@ describe("selection boards", () => {
       call(env, `/api/board/preview/entry-a${query}`, { origin: null });
     const drawn = await (await read("")).text();
     expect(kept.size).toBe(1);
+    // A kept image answers without its drawing leaving the store.
+    env.gallerySql.exec(
+      "UPDATE gallery_entries SET svg_text = '', project_text = '' WHERE id = 'entry-a'",
+    );
     for (const [query, policy] of [
       ["", "no-store"],
       ["?v=old", "no-store"],
