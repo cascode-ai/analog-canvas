@@ -60,7 +60,6 @@ const render = () => {
           name: "Five-transistor OTA",
           author: "Maker",
           description: "A textbook OTA.",
-          previewRevision: "a".repeat(64),
         }}
         credit={{ author: "Maker", fixers: [] }}
       />,
@@ -109,6 +108,10 @@ describe("Gallery circuit sharing", () => {
       'href="https://analog-canvas.tokenzhang.com/g/ota-1"',
     );
     expect(await items[0]!.data["image/png"]).toBeInstanceOf(Blob);
+    // The Worker leads this address to the picture now public (#3173).
+    expect(fetch).toHaveBeenCalledWith(
+      "https://analog-canvas.tokenzhang.com/g/ota-1/social.png",
+    );
   });
 
   it("keeps text and the link when the preview image cannot be loaded", async () => {

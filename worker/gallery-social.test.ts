@@ -124,6 +124,10 @@ it("renders a real PNG, rechecks publication on hits and never counts a View", a
   ).toBe(true);
   const current = await imageUrl(env, id);
   expect(current).not.toBe(url);
+  // Share circuit asks for the picture without naming a version (#3173).
+  const shared = await get(env, new URL("social.png", current).href);
+  expect(shared.status).toBe(302);
+  expect(new URL(shared.headers.get("location")!, current).href).toBe(current);
   expect((await get(env, url)).status).toBe(404);
   expect((await get(env, current)).ok).toBe(true);
   expect(

@@ -461,7 +461,8 @@ diagrams`.
   demand from the stored preview (up to 1,500,000 bytes). Missing previews
   give text only. Slow or unavailable metadata leaves the interactive shell.
 - The image URL changes with the drawing, title or credit. Recheck publication
-  and version before serving cached bytes. Neither read records a View.
+  and version before serving cached bytes. `/g/<id>/social.png` leads to the
+  current one, which Share circuit copies. Neither read records a View.
   Withdrawal prevents new reads but cannot recall third-party copies.
 
 - `GET /api/gallery/<id>` returns canonical `projectText`; `?summary=1`

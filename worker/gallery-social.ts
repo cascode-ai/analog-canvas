@@ -74,10 +74,15 @@ const images = new BoundedLruCache<string, Uint8Array<ArrayBuffer>>({
   sizeOf: (_, bytes) => bytes.byteLength,
 });
 
+/**
+ * A circuit's picture by its version, or `/g/<id>/social.png`, which leads
+ * to the version now public: a page that shares a circuit asks for that one
+ * and never works out a version of its own (#3173).
+ */
 export async function socialImage(request: Request, env: GalleryEnv) {
   const url = new URL(request.url);
   const match =
-    /^\/g\/([A-Za-z0-9_-]{1,64})\/social-([a-f0-9]{64})\.png$/u.exec(
+    /^\/g\/([A-Za-z0-9_-]{1,64})\/social(?:-([a-f0-9]{64}))?\.png$/u.exec(
       url.pathname,
     );
   if (!match) return null;
@@ -89,9 +94,18 @@ export async function socialImage(request: Request, env: GalleryEnv) {
   if (!["GET", "HEAD"].includes(request.method) || !publicHosts.has(url.host))
     return missing();
   const id = match[1]!,
-    version = match[2]!;
+    version = match[2];
   const preview = await read(env, id);
-  if (!preview || preview.version !== version) return missing();
+  if (!preview?.version) return missing();
+  if (!version)
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: `/g/${id}/social-${preview.version}.png`,
+        "cache-control": "no-store",
+      },
+    });
+  if (preview.version !== version) return missing();
   const headers = {
     "content-type": "image/png",
     "cache-control": "no-store",
