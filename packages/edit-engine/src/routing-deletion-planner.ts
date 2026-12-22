@@ -172,6 +172,26 @@ export function planRoutingDeletion(
     affected.instances.length > 0
       ? planInstanceDeletion(document, resolver, affected.instances, sequence)
       : [];
+  // An empty wire between two touching parts goes with the first of them,
+  // after the labels standing on it.
+  const emptied = new Set(
+    instanceEdits.flatMap((edit) =>
+      edit.kind === "remove_route_geometry" ? [edit.routeId] : [],
+    ),
+  );
+  const emptiedLabelIds = new Set(
+    document.annotations.flatMap((annotation) =>
+      annotation.anchor.kind === "route" &&
+      emptied.has(annotation.anchor.routeId)
+        ? [annotation.id]
+        : [],
+    ),
+  );
+  const labelsFirst = routeDeletion.edits.filter(
+    (edit) =>
+      edit.kind === "remove_schematic_annotation" &&
+      emptiedLabelIds.has(edit.annotationId),
+  );
   const removedNoConnects = new Set(
     instanceEdits.flatMap((edit) =>
       edit.kind === "remove_no_connect" ? [edit.noConnectId] : [],
@@ -204,8 +224,13 @@ export function planRoutingDeletion(
       document.drafting?.objects.some((object) => object.id === objectId),
   );
   const edits: SchematicEdit[] = [
+    ...labelsFirst,
     ...instanceEdits,
-    ...routeDeletion.edits,
+    ...routeDeletion.edits.filter(
+      (edit) =>
+        !labelsFirst.includes(edit) &&
+        !(edit.kind === "cut_connection" && emptied.has(edit.routeId)),
+    ),
     ...explicitNoConnects.map((noConnectId): SchematicEdit => ({
       kind: "remove_no_connect",
       noConnectId,

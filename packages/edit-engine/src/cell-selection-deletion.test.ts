@@ -467,3 +467,67 @@ describe("Deleting locked drawings and texts (#2187)", () => {
     ]);
   });
 });
+
+describe("Deleting a part beside a zero-length wire", () => {
+  /** R1's lower pin touches R2's upper one, with an older version's empty
+   * wire between them; R2's lower pin has an ordinary wire to R3. */
+  function touchingParts() {
+    const document = createEmptyProject("touch", "Touch").documents[0]!;
+    for (const [id, y] of [
+      ["R1", 0],
+      ["R2", 40],
+      ["R3", 120],
+    ] as const)
+      document.instances.push({
+        id,
+        symbolId: "resistor",
+        reference: id,
+        placement: { position: { x: 0, y }, rotation: 0, mirror: "none" },
+        netlist: { parameters: { value: "1k" } },
+      });
+    for (const [id, upper, lower] of [
+      ["empty", "R1", "R2"],
+      ["drawn", "R2", "R3"],
+    ] as const) {
+      const pins = [
+        { instanceId: upper, pinName: "2" },
+        { instanceId: lower, pinName: "1" },
+      ] as const;
+      document.nets.push({ id: `net-${id}`, terminals: [...pins] });
+      document.routes.push(
+        createRoutePath({
+          id,
+          netId: `net-${id}`,
+          start: { kind: "terminal", ...pins[0] },
+          end: { kind: "terminal", ...pins[1] },
+          bends: [],
+          modes: ["manual"],
+        }),
+      );
+    }
+    return document;
+  }
+
+  it.each([
+    [["R1"], []],
+    [["R2"], []],
+    [["R1", "R2"], ["empty"]],
+  ])("deletes %s and the empty wire, selected or not", (ids, routeIds) => {
+    const document = touchingParts();
+    const { routing } = planCellSelectionDeletion(
+      document,
+      resolver,
+      { instanceIds: ids, routeIds, junctionIds: [] },
+      1,
+    );
+    const gate = gateRoutingOperationPlan(document, routing, {
+      symbolResolver: resolver,
+    });
+    if (!gate.ok) throw new Error(gate.message);
+    const after = gate.evaluated.finalDocument;
+    expect(after.instances.map((item) => item.id)).toEqual(
+      ["R1", "R2", "R3"].filter((item) => !ids.includes(item)),
+    );
+    expect(after.routes.map((route) => route.id)).toEqual(["drawn"]);
+  });
+});
