@@ -1052,6 +1052,7 @@ export async function routeGalleryRequest(
     );
   }
   if (segments.length === 1 && request.method === "GET") {
+    const reader = await readSession();
     const { status, payload } = await callGallery<{
       entry?: GalleryEntrySummary;
       status?: string;
@@ -1061,7 +1062,7 @@ export async function routeGalleryRequest(
       projectText?: string;
       testbench?: string | null;
       simulationCheck?: SimulationCheck | null;
-    }>(env, "any-entry", { id: segments[0] });
+    }>(env, "any-entry", { id: segments[0], viewerId: reader?.id ?? "" });
     if (status !== 200) {
       return Response.json({ error: "not-found" }, { status: 404 });
     }
@@ -1069,7 +1070,7 @@ export async function routeGalleryRequest(
     if (publicCard && payload.status !== "public")
       return Response.json({ error: "not-found" }, { status: 404 });
     const curator = !publicCard && (await canReview(request, env, readSession));
-    const viewer = publicCard ? null : await readSession();
+    const viewer = publicCard ? null : reader;
     const held = {
       ownerUserId: payload.ownerUserId,
       author: payload.entry?.author,

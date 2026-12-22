@@ -1667,6 +1667,38 @@ describe("netlist marks and thumbs", () => {
     expect((await route(env, likeRequest(id))).status).toBe(401);
   });
 
+  it.each(["", "?summary=1", "?publicCard=1"])(
+    "reads one circuit's likes as the wall does (%s)",
+    async (query) => {
+      const env = environment();
+      const owner = await adminOf(env);
+      const id = await submitOne(env, "Linked", { cookie: owner });
+      const reader = await makerOf(env);
+      await route(env, likeRequest(id, reader));
+      const read = async (cookie?: string) => {
+        const response = await route(
+          env,
+          new Request(
+            `${ORIGIN}/api/gallery/${id}${query}`,
+            cookie ? { headers: { cookie } } : {},
+          ),
+        );
+        // One reader's own mark: no cache may hand it to another.
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        return ((await response.json()) as { entry: unknown }).entry;
+      };
+      expect(await read(reader)).toMatchObject({
+        likes: 1,
+        likedByViewer: true,
+      });
+      for (const other of [owner, undefined])
+        expect(await read(other)).toMatchObject({
+          likes: 1,
+          likedByViewer: false,
+        });
+    },
+  );
+
   it("refuses a thumb for a circuit that is not on the wall", async () => {
     const env = environment();
     const cookie = await adminOf(env);

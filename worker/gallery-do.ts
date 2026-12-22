@@ -1104,7 +1104,12 @@ export class GalleryDO {
       case "entry":
         return entry(this.sql, String(body.id), "public");
       case "any-entry":
-        return entry(this.sql, String(body.id), null);
+        return entry(
+          this.sql,
+          String(body.id),
+          null,
+          String(body.viewerId ?? ""),
+        );
       case "record-view":
         return recordView(
           this.sql,

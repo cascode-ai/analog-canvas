@@ -418,6 +418,7 @@ export function entry(
   sql: SqlStorage,
   id: string,
   requiredStatus: string | null,
+  viewerId = "",
 ): Response {
   const row = sql
     .exec<EntryRow>("SELECT * FROM gallery_entries WHERE id = ?", id)
@@ -457,9 +458,22 @@ export function entry(
           )
           .one().n
       : undefined;
+  // As the wall counts them: every account's hearts, and this reader's own.
+  const hearts = sql
+    .exec<{ likes: number; liked_by_viewer: number }>(
+      `SELECT COALESCE(SUM(hearts), 0) AS likes,
+         COALESCE(MAX(user_id = ?), 0) AS liked_by_viewer
+       FROM gallery_likes WHERE entry_id = ?`,
+      viewerId,
+      row.id,
+    )
+    .one();
   return Response.json({
     entry: {
-      ...summaryOf(views === undefined ? row : { ...row, views }, true),
+      ...summaryOf(
+        { ...row, ...hearts, ...(views === undefined ? {} : { views }) },
+        true,
+      ),
       ...lineage(sql, row),
       publicationFingerprint: publicationFingerprint(sql, id),
       publicationRevision: sql
