@@ -1,6 +1,6 @@
 # Reuse an AC Testbench on a different SKY130 OTA
 
-Use the [released Canvas MCP tools](../../docs/agent/mcp-quickstart.md) in a
+Use the [released Canvas MCP tools](../../../docs/agent/mcp-quickstart.md) in a
 fresh editor. You need Project import/download, circuit edits and simulation.
 Download these two public inputs to the MCP host. No checkout or helper is required.
 
@@ -8,8 +8,8 @@ Download these two public inputs to the MCP host. No checkout or helper is requi
 - [B · miller-ota.spi](miller-ota.spi) supplies this example's two-stage design and target fixture. Save the raw file. SHA-256 `6fb4b02d12c78d91c12f0d7cb69bb8a2ea45d3d83d76da94768fa39fc81ad386`.
 
 Record B as the circuit source and A as the test source, specifying which lines you borrowed.
-These are repository sources under the [project terms](../../docs/licensing.md).
-For a Gallery source, [check the exact revision and sharing choice](../../docs/specs/community-gallery.md#testbench-privacy)
+These are repository sources under the [project terms](../../../docs/licensing.md).
+For a Gallery source, [check the exact revision and sharing choice](../../../docs/specs/community-gallery.md#testbench-privacy)
 before copying. Keep private tests and model bytes out. Local files cannot
 establish Gallery credit.
 
@@ -144,7 +144,7 @@ no authored Spec.
 ## Run and inspect
 
 Copying and editing never start a run, publish or install a model. For each
-requested run use [simulation_run](../../docs/agent/mcp/simulation-reference.md#prepare-and-start)
+requested run use [simulation_run](../../../docs/agent/mcp/simulation-reference.md#prepare-and-start)
 in order, checking every reply. Substitute the saved folder ID and latest
 `simulation_source.revision` or `simulation_edit` receipt for the example values.
 

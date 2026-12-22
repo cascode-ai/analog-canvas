@@ -10,7 +10,7 @@ import {
   planRnlNetlistExport,
 } from "./editor-export-commands";
 import { importChunk } from "../../components/chunk-import";
-import { hierarchyParameterFixture } from "../../../../../netlists/hierarchy-parameters/fixture";
+import { hierarchyParameterFixture } from "../../../../../fixtures/netlists/hierarchy-parameters/fixture";
 
 describe("editor export commands", () => {
   it("exports a chosen Cell without changing the default Top or including unrelated errors", () => {

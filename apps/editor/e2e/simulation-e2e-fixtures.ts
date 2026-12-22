@@ -35,7 +35,7 @@ export const profile = JSON.parse(
 export const ota = JSON.parse(
   readFileSync(
     new URL(
-      "../../../netlists/native-ota-library/legacy-source.icproj.json",
+      "../../../fixtures/netlists/native-ota-library/legacy-source.icproj.json",
       import.meta.url,
     ),
     "utf8",

@@ -11,7 +11,7 @@ import {
   createExternalSubcircuitInstance,
 } from "@icm/edit-engine";
 import { SimulationFiles, sha256 } from "@icm/simulation-service/files";
-import ota from "../../../../../netlists/native-ota-library/legacy-source.icproj.json";
+import ota from "../../../../../fixtures/netlists/native-ota-library/legacy-source.icproj.json";
 import { EditorDocumentController } from "../../document/document-controller";
 import { createSimulationProjectFileHost } from "./project-file-host";
 

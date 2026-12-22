@@ -10,7 +10,7 @@ import {
   liveAgentEditor,
   personEdits,
 } from "./live-agent-editor.test-support";
-import { pinOrderOpProject } from "../../../../netlists/editor-pin-order/fixture.js";
+import { pinOrderOpProject } from "../../../../fixtures/netlists/editor-pin-order/fixture.js";
 
 const pin = (instanceId: string) => ({
   kind: "terminal" as const,

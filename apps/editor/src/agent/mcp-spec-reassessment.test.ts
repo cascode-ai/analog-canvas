@@ -7,7 +7,7 @@ import {
 } from "@icm/simulation-service/contract";
 import { callTool } from "../../../mcp-server/src/tools";
 import ota from "../examples/five-transistor-ota-sky130.icproj.json";
-import experiment from "../../../../netlists/native-ota-library/experiment-v3.json";
+import experiment from "../../../../fixtures/netlists/native-ota-library/experiment-v3.json";
 import { BROWSER_NGSPICE_PROFILE } from "../features/simulation/browser-ngspice/browser-ngspice-environment";
 import { createBrowserNgspiceRunner } from "../features/simulation/browser-ngspice/browser-ngspice-runner";
 import { inProcessWorker } from "../features/simulation/browser-ngspice/browser-ngspice.test-support";

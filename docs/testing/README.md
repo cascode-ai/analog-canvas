@@ -272,7 +272,7 @@ never a threshold.
 
 ## Circuit/model and fixture validation
 
-Each circuit fixture lives in `netlists/<circuit-name>/` with its local models.
+Each circuit fixture lives in `fixtures/netlists/<circuit-name>/` with its local models.
 Preserve `.subckt` interfaces, pin order (changes check every caller) and
 foundry data; label simplified models and topology-only fixtures.
 

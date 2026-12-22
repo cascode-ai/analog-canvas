@@ -794,7 +794,7 @@ try {
   for (const [name, relativePath] of [
     [
       "legacy-schema-48",
-      "netlists/ngspice-ota-qualification/source.icproj.json",
+      "fixtures/netlists/ngspice-ota-qualification/source.icproj.json",
     ],
     [
       "legacy-schema-82",
@@ -835,7 +835,10 @@ try {
     await closePreview();
   }
   const embedded = await launch("embedded");
-  const legacyPath = join(root, "netlists/native-ota/source.icproj.json");
+  const legacyPath = join(
+    root,
+    "fixtures/netlists/native-ota/source.icproj.json",
+  );
   const legacy = parseProject(await readFile(legacyPath, "utf8"));
   await embedded.getByTestId("tab-project-file").setInputFiles(legacyPath);
   await expect(embedded.getByTestId("instance-count")).not.toHaveText("0");

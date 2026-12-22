@@ -136,7 +136,7 @@ function canAffectReleaseGolden(path) {
     CI_INFRA_PATH.test(path) ||
     (GOLDEN_PACKAGE_PATH.test(path) && !TEST_FILE.test(path)) ||
     (path.startsWith("fixtures/") &&
-      !path.startsWith("fixtures/editor-production-smoke/")) ||
+      !/^fixtures\/(?:editor-production-smoke|netlists)\//u.test(path)) ||
     /^scripts\/(?:visual-golden|export-golden|pwa-icons)/u.test(path)
   );
 }

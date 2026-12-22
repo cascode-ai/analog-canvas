@@ -26,7 +26,7 @@ it("copies the complete persisted project with independent identity and no share
 
 it("keeps the embedded components and authored sources of existing amplifier projects in independent copies", () => {
   for (const path of [
-    "netlists/native-ota/source.icproj.json",
+    "fixtures/netlists/native-ota/source.icproj.json",
     "apps/editor/src/examples/simulation-ota.icproj.json",
     "apps/editor/src/examples/five-transistor-ota-sky130.icproj.json",
   ]) {

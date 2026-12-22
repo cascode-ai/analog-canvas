@@ -54,7 +54,10 @@ export function Projects() {
         Both designs share the SKY130 AC Testbench. The Miller Cell keeps its
         imported SPICE connections without drawn wires.{" "}
         <a
-          href={SITE_REPOSITORY_URL + "/tree/main/netlists/sky130-miller-ota"}
+          href={
+            SITE_REPOSITORY_URL +
+            "/tree/main/fixtures/netlists/sky130-miller-ota"
+          }
           target="_blank"
           rel="noreferrer"
         >

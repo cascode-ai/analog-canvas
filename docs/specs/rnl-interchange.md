@@ -835,7 +835,7 @@ the RNL language and its runtime belong to rnl.
   netlist, with RNL's finding at its line and `RNL_IMPORT_WIRE_WRONG_NET`;
   a runtime that fails gives a failed import with `RNL_IMPORT_FAILED`
   (`apps/editor/src/features/netlist-export/rnl-import-safety.test.ts`).
-- RNL written as an Agent writes it (`netlists/rnl-agent-drawing`): wires
+- RNL written as an Agent writes it (`fixtures/netlists/rnl-agent-drawing`): wires
   left to their mode come in along RNL's path, every leg level or upright,
   with the overlapping ones reported by line; placed `$NET_LABEL`s come in as
   net labels with their wires; a wire drawn to a pin of another net is left

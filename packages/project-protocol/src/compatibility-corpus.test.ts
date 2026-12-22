@@ -35,7 +35,7 @@ function readProject(path: string): string {
 function trackedProjectPaths(): string[] {
   return execFileSync(
     "git",
-    ["ls-files", "--", "fixtures/projects", "netlists"],
+    ["ls-files", "--", "fixtures/projects", "fixtures/netlists"],
     {
       cwd: repositoryRoot,
       encoding: "utf8",
@@ -43,7 +43,7 @@ function trackedProjectPaths(): string[] {
   )
     .split("\n")
     .filter((path) =>
-      /^(?:fixtures\/projects\/.+\/project|netlists\/.+)\.icproj\.json$/u.test(
+      /^(?:fixtures\/projects\/.+\/project|fixtures\/netlists\/.+)\.icproj\.json$/u.test(
         path,
       ),
     )

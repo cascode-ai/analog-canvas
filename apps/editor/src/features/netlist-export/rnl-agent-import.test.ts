@@ -1,4 +1,4 @@
-// RNL 0.4 as an Agent writes it (netlists/rnl-agent-drawing): the import
+// RNL 0.4 as an Agent writes it (fixtures/netlists/rnl-agent-drawing): the import
 // reads what each file writes and reports what it leaves out (#2358).
 import { readFileSync } from "node:fs";
 import { afterAll, expect, it } from "vitest";
@@ -18,7 +18,7 @@ const runtime: RnlRuntime = core;
 async function imported(
   name: string,
   appearance?: "canvas" | "source",
-  bytes = readFileSync(`netlists/rnl-agent-drawing/${name}`),
+  bytes = readFileSync(`fixtures/netlists/rnl-agent-drawing/${name}`),
 ) {
   const plan = await planRnlImport({
     inputs: [
@@ -110,7 +110,7 @@ it.each(["canvas", "source"] as const)(
 it("keeps a named point on the wire when the neighboring bulk pin shifts", async () => {
   const name = "mos-bulk-pin-offset.sp";
   const source = readFileSync(
-    `netlists/rnl-agent-drawing/${name}`,
+    `fixtures/netlists/rnl-agent-drawing/${name}`,
     "utf8",
   ).replace(
     "&VDD @WIRE {#XM3:4 #XM2:4}",

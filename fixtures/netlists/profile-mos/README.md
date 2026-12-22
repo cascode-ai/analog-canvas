@@ -17,7 +17,7 @@ admittance divided by angular frequency at 1 MHz, including channel effects.
 - Compare `base` against `one` at fixed total width, `pair` with m=2,
   `wide` with the erroneous doubled width, and `edge` at the minimum
   single-finger geometry. The two PMOS exceptions to L=0.5 µm use L=0.7 µm
-  for the multi-finger comparison. See [sizing](../../docs/specs/netlist-export.md#sky130-mos-sizing).
+  for the multi-finger comparison. See [sizing](../../../docs/specs/netlist-export.md#sky130-mos-sizing).
 - Compare omitted junctions against `zero` and unequal `area` geometry.
   SKY130 `series` changes drain and source squares. IHP has no such input,
   so its control tests the wrapper's geometry calculation with zero source
@@ -25,7 +25,7 @@ admittance divided by angular frequency at 1 MHz, including channel effects.
 - The browser SKY130 continuous cards use 0.14/W squares per side.
   [Upstream primitive cards](https://github.com/google/skywater-pdk-libs-sky130_fd_pr/tree/f62031a1be9aefe902d6d54cddd6f59b57627436/cells)
   default both to zero. Use the bundled cards to repeat the measurements.
-  [IHP dimensions and sources](../../docs/specs/netlist-export.md#sg13g2-mos-dimensions)
+  [IHP dimensions and sources](../../../docs/specs/netlist-export.md#sg13g2-mos-dimensions)
   distinguish the model and PCell limits.
 
 The prepared calls express drain area as a sum and SKY130 source squares

@@ -9,7 +9,7 @@ import {
   inspectSimulationSourceGraph,
   resolveSimulationVoltageProbeNetId,
 } from "@icm/netlist";
-import ota from "../../../../../netlists/native-ota-library/legacy-source.icproj.json";
+import ota from "../../../../../fixtures/netlists/native-ota-library/legacy-source.icproj.json";
 import { ngspiceProbeChoices } from "./source-ngspice-probe-choices";
 
 const project = parseProject(JSON.stringify(ota));

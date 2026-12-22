@@ -12,7 +12,7 @@ import {
   printSpiceNetlist,
   printSpectreNetlist,
 } from "./index.js";
-import { hierarchyNavigationFixture } from "../../../netlists/hierarchy-navigation/fixture";
+import { hierarchyNavigationFixture } from "../../../fixtures/netlists/hierarchy-navigation/fixture";
 
 it("round-trips four Cells and exports every level in SPICE and Spectre", () => {
   const project = parseProject(serializeProject(hierarchyNavigationFixture()));

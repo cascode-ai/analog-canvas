@@ -11,7 +11,7 @@ import {
   type SimulationSpecReport,
 } from "@icm/simulation-service";
 import ota from "../../../examples/five-transistor-ota-sky130.icproj.json";
-import experiment from "../../../../../../netlists/native-ota-library/experiment-v3.json";
+import experiment from "../../../../../../fixtures/netlists/native-ota-library/experiment-v3.json";
 import { createBrowserNgspiceExecutor } from "./browser-ngspice-executor";
 import { inProcessWorker } from "./browser-ngspice.test-support";
 

@@ -66,7 +66,7 @@ and 6,800 more from reference datasets.
 - **Connect an Agent:** click **Agent** in the editor and paste the connection
   message into an Agent that can run tools, such as Claude Code or Codex
   ([Agent guide](docs/agent/README.md)). Try [reusing an AC Testbench on a second
-  SKY130 OTA](netlists/sky130-miller-ota/README.md). Agents and scripts can also draw
+  SKY130 OTA](fixtures/netlists/sky130-miller-ota/README.md). Agents and scripts can also draw
   without a browser from the [command line](docs/user/command-line.md).
 - **Connect another tool:** [plugins](https://analog-canvas.tokenzhang.com/plugins)
   bring circuits in from Virtuoso, send them to Virtuoso or Aether, and connect
@@ -108,10 +108,10 @@ package changes, rerun `pnpm build` and restart `pnpm dev`.
   Gallery, accounts, Cloud Projects and Agent relay sessions.
 - `containers/`: ngspice startup policy and the China regional runtime
   (`canvas-cn/`).
-- `netlists/`: one circuit per directory for the import corpus, simulation
-  examples and Agent layout evaluation.
 - `fixtures/`: test inputs and goldens, including the
-  [Razavi visual reference](fixtures/visual-reference/razavi-reference-v1/).
+  [Razavi visual reference](fixtures/visual-reference/razavi-reference-v1/) and
+  `netlists/`, one circuit per directory for the import corpus and simulation
+  examples.
 - `scripts/`: build, generation, validation-gate, release and deployment
   tooling; `config/` holds the Gallery, validation-gate, MCP-distribution, PDK
   release and tool settings.

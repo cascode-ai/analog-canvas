@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHierarchyInstance } from "@icm/edit-engine";
 import { createEmptyProject } from "@icm/model";
-import { hierarchyNavigationFixture as fixture } from "../../../netlists/hierarchy-navigation/fixture";
+import { hierarchyNavigationFixture as fixture } from "../../../fixtures/netlists/hierarchy-navigation/fixture";
 import {
   expectComponentCodeField,
   exportedProject,

@@ -1,4 +1,4 @@
-import ota from "../netlists/native-ota/source.icproj.json";
+import ota from "../fixtures/netlists/native-ota/source.icproj.json";
 import { GalleryDO } from "./index";
 import { refreshGalleryCardsForStores } from "./gallery-maintenance";
 import { expect, it } from "vitest";

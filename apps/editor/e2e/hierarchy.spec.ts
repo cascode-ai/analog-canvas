@@ -21,8 +21,8 @@ import {
   hierarchicalSymbolId,
   withProjectComponentDefinitions,
 } from "@icm/symbols";
-import { hierarchyParameterFixture } from "../../../netlists/hierarchy-parameters/fixture";
-import { pinOrderOpProject } from "../../../netlists/editor-pin-order/fixture";
+import { hierarchyParameterFixture } from "../../../fixtures/netlists/hierarchy-parameters/fixture";
+import { pinOrderOpProject } from "../../../fixtures/netlists/editor-pin-order/fixture";
 import {
   executeProjectTransaction,
   createExternalSubcircuitInstance,

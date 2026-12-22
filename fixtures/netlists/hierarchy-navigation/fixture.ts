@@ -1,5 +1,5 @@
 import { createCellDocument, createEmptyProject } from "@icm/model";
-import { createHierarchyInstance } from "../../packages/edit-engine/src/index.js";
+import { createHierarchyInstance } from "../../../packages/edit-engine/src/index.js";
 
 /** Four levels, repeated parent definitions, and a disconnected root. */
 export function hierarchyNavigationFixture() {

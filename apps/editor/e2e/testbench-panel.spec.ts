@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { hierarchyNavigationFixture as fixture } from "../../../netlists/hierarchy-navigation/fixture";
+import { hierarchyNavigationFixture as fixture } from "../../../fixtures/netlists/hierarchy-navigation/fixture";
 import {
   exportedProject,
   openProject,

@@ -6,7 +6,7 @@ import { chromium } from "@playwright/test";
 const [baseUrl, evidencePath, resultPath] = process.argv.slice(2);
 assert.ok(
   baseUrl && evidencePath && resultPath,
-  "Usage: node netlists/gf180mcu/replay-diode-browser.mjs BASE_URL OBSERVATIONS REPORT",
+  "Usage: node fixtures/netlists/gf180mcu/replay-diode-browser.mjs BASE_URL OBSERVATIONS REPORT",
 );
 const origin = new URL(baseUrl).origin;
 const conditions = JSON.parse(

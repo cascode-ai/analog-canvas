@@ -2,7 +2,7 @@ import { expectConsoleErrors } from "../../../../../scripts/test-support/expecte
 import { createEmptyProject } from "@icm/model";
 import { InMemorySymbolResolver } from "@icm/symbols";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hierarchyParameterFixture } from "../../../../../netlists/hierarchy-parameters/fixture";
+import { hierarchyParameterFixture } from "../../../../../fixtures/netlists/hierarchy-parameters/fixture";
 import { ChunkLoadError } from "../../components/chunk-import";
 import type { EditorExportDelivery } from "../../hosts/export-delivery";
 import { loadRnlRuntime } from "../netlist-export/rnl-runtime";
