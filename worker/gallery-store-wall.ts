@@ -45,6 +45,7 @@ import {
   GALLERY_CONCEPT_FILTERS,
   type GalleryConceptFilter,
   CLASSIFICATION_COLUMNS,
+  WALL_METADATA,
 } from "./gallery-store-classification";
 import {
   GALLERY_CONCEPTS,
@@ -66,11 +67,6 @@ import {
 
 const GALLERY_DEFAULT_LIST_LIMIT = 30;
 const GALLERY_MAX_LIST_LIMIT = 60;
-
-// Concept matches supply IDs. A primary-key probe for each match walks
-// past the Project and SVG to reach the fields used by the filters.
-const WALL_METADATA =
-  "gallery_entries e INDEXED BY idx_gallery_entries_feed_stats_wall";
 
 /** The search a feed request asks, if any. */
 export function requestedSearch(body: Record<string, unknown>): string | null {
@@ -745,7 +741,7 @@ function wallStatistics(
          COUNT(CASE WHEN ${visible.sql} AND ${SIMULATION_CHECK_PASSES_INDEXED} THEN 1 END) AS sim,
          COUNT(CASE WHEN ? != '' AND (? = 1 OR e.owner_user_id = ?)
            AND ${NEEDS_ATTENTION} THEN 1 END) AS attention
-       FROM gallery_entries e WHERE ${conditions.join(" AND ")}`,
+       FROM ${WALL_METADATA} WHERE ${conditions.join(" AND ")}`,
       viewerId,
       ...visible.bindings,
       viewerId,
@@ -946,7 +942,7 @@ export function list(
     // older cursor, an offset into it).
     const shuffled = sql
       .exec<{ id: string }>(
-        `SELECT e.id FROM gallery_entries e WHERE ${conditions.join(" AND ")}`,
+        `SELECT e.id FROM ${WALL_METADATA} WHERE ${conditions.join(" AND ")}`,
         ...bindings,
       )
       .toArray()
@@ -967,13 +963,12 @@ export function list(
     if (offset + limit < shuffled.length && last)
       nextCursor = placeOf(last).cursor;
   } else {
-    // The time index can supply IDs in order for predicates on status and ID.
-    // Sim visibility and tags need more columns. Select their matching IDs
-    // from the metadata index to avoid visiting wide Project and SVG rows.
+    // Keep the time index available for chronological pages that only
+    // filter on status and ID. Other orders can sort from metadata.
     const table =
-      (order === "newest" || order === "oldest") && filtersOnMetadata
-        ? WALL_METADATA
-        : "gallery_entries e";
+      (order === "newest" || order === "oldest") && !filtersOnMetadata
+        ? "gallery_entries e"
+        : WALL_METADATA;
     // Each order's sort, its cursor's tag, and the comparison that resumes
     // after the cursor's row.
     const tailBindings: unknown[] = [];
@@ -1169,7 +1164,7 @@ function tierCounts(
       `SELECT COUNT(*) AS all_tiers,
          COUNT(CASE WHEN e.verified = 1 THEN 1 END) AS verified,
          COUNT(CASE WHEN e.verified = 1 OR e.netlistable = 1 THEN 1 END) AS netlist_tier
-       FROM gallery_entries e WHERE ${conditions.join(" AND ")}`,
+       FROM ${WALL_METADATA} WHERE ${conditions.join(" AND ")}`,
       ...bindings,
     )
     .one();
@@ -1256,7 +1251,7 @@ function componentRangeCounts(
   const row = sql
     .exec<Record<string, number>>(
       `SELECT ${columns.join(", ")}
-       FROM gallery_entries e WHERE ${conditions.join(" AND ")}`,
+       FROM ${WALL_METADATA} WHERE ${conditions.join(" AND ")}`,
       ...columnBindings,
       ...bindings,
     )
@@ -1288,7 +1283,7 @@ function attentionKindCounts(
     .exec<{ kind: string; count: number }>(
       `SELECT json_extract(issue.value, '$.kind') AS kind,
          COUNT(DISTINCT e.id) AS count
-       FROM gallery_entries e, ${ATTENTION_ISSUES} AS issue
+       FROM ${WALL_METADATA}, ${ATTENTION_ISSUES} AS issue
        WHERE ${conditions.join(" AND ")}
        GROUP BY kind`,
       ...bindings,
@@ -1507,7 +1502,7 @@ export function tagCounts(
   });
   const rows = sql
     .exec<{ tags: string | null }>(
-      `SELECT e.tags FROM gallery_entries e WHERE ${conditions.join(" AND ")}`,
+      `SELECT e.tags FROM ${WALL_METADATA} WHERE ${conditions.join(" AND ")}`,
       ...bindings,
     )
     .toArray();
@@ -1550,7 +1545,7 @@ export function tagCounts(
             .exec<{ count: number }>(
               `SELECT COUNT(DISTINCT c.id) AS count
                FROM gallery_classification_concepts c
-               JOIN gallery_entries e ON e.id = c.id
+               JOIN ${WALL_METADATA} ON e.id = c.id
                WHERE c.kind = 'attribute' AND ${counted.conditions.join(" AND ")}`,
               ...counted.bindings,
             )
@@ -1584,7 +1579,7 @@ function contributorCounts(
       count: number;
     }>(
       `SELECT MAX(e.author) AS author, e.owner_user_id, COUNT(*) AS count
-       FROM gallery_entries e
+       FROM ${WALL_METADATA}
        WHERE ${conditions.join(" AND ")} AND TRIM(e.author) <> ''
        GROUP BY COALESCE(NULLIF(e.owner_user_id, ''), 'legacy:' || e.author)
        ORDER BY count DESC, author COLLATE NOCASE ASC, author ASC`,
