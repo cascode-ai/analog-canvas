@@ -1107,8 +1107,8 @@ test("the account mark sits on the header line, carries the name, and the credit
   expect(markBox.width).toBe(markBox.height);
 
   // From half a screen down to 692px the header keeps one row: the credit
-  // shortens to its Z mark and, without visitor counts, the Analytics chart.
-  // Narrower, the credit hides so the controls stay on one uncluttered row.
+  // stays without the visitor counts. Narrower, the credit hides so the
+  // controls stay on one uncluttered row.
   // Report bug keeps its words above 650px.
   const share = page.getByRole("button", {
     name: "Share to Gallery",
@@ -1147,13 +1147,10 @@ test("the account mark sits on the header line, carries the name, and the credit
         Math.abs(middle(creditBox) - middle(shareBox)),
         `at ${width}px`,
       ).toBeLessThanOrEqual(1);
-      await expect(credit.locator(".tokenzhang-credit-kicker")).toBeHidden();
       await expect(
         credit.getByRole("link", { name: "TokenZhang", exact: true }),
       ).toBeVisible();
-      await expect(
-        page.getByTestId("gallery-analytics").locator(".analytics-mark"),
-      ).toBeVisible();
+      await expect(page.getByTestId("gallery-analytics")).toBeHidden();
     }
     await expect(
       page.getByTestId("gallery-report-bug").locator(".bug-report-label"),
@@ -1179,21 +1176,14 @@ test("the account mark sits on the header line, carries the name, and the credit
 
   await expect(page.getByTestId("account-name")).toBeVisible();
   // Visitor counts load only on the production host; give the link the words
-  // and short counts it renders there.
-  await page.evaluate(() => {
-    const words = document.querySelector(
-      ".gallery-analytics-link > .analytics-words",
-    )!;
-    words.textContent = "12,873 visitors · 14,256 views";
-    const counts = document.createElement("span");
-    counts.className = "analytics-counts";
-    counts.textContent = "12.9K 14.3K";
-    words.after(counts);
+  // it renders there, as long as they can grow.
+  await page.getByTestId("gallery-analytics").evaluate((link) => {
+    link.textContent = "9,999,999 visitors · 99,999,999 views";
   });
 
   // From half screen to full width, with the owner's mark and menu on the
-  // right, the middle shows each item whole or not at all, and never under
-  // another control.
+  // right, the middle shows each item whole or not at all, on one line, and
+  // never under another control.
   for (const width of [
     700, 760, 830, 880, 930, 1000, 1100, 1180, 1250, 1300, 1400,
   ]) {
@@ -1209,6 +1199,7 @@ test("the account mark sits on the header line, carries the name, and the credit
       ].map((element) => element.getBoundingClientRect());
       const overlaps: string[] = [];
       const partly: string[] = [];
+      const middles: number[] = [];
       for (const element of document.querySelectorAll(
         ".gallery-credit-group .tokenzhang-link, .gallery-credit-group .gallery-analytics-link",
       )) {
@@ -1218,6 +1209,7 @@ test("the account mark sits on the header line, carries the name, and the credit
         const top = Math.max(box.top, group.top);
         const bottom = Math.min(box.bottom, group.bottom);
         if (right - left <= 0 || bottom - top <= 0) continue;
+        middles.push((box.top + box.bottom) / 2);
         if (right - left < box.width - 0.5 || bottom - top < box.height - 0.5)
           partly.push(element.className);
         if (
@@ -1232,9 +1224,14 @@ test("the account mark sits on the header line, carries the name, and the credit
         )
           overlaps.push(element.className);
       }
-      return { overlaps, partly };
+      const oneLine = Math.max(...middles) - Math.min(...middles) <= 2;
+      return { overlaps, partly, oneLine };
     });
-    expect(layout, `at ${width}px`).toEqual({ overlaps: [], partly: [] });
+    expect(layout, `at ${width}px`).toEqual({
+      overlaps: [],
+      partly: [],
+      oneLine: true,
+    });
   }
 });
 

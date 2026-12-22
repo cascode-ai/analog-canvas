@@ -783,9 +783,7 @@ test("the feed scrolls inside its shell despite the locked app root", async ({
     ])
       await expect(page.getByTestId(link)).toBeInViewport({ ratio: 1 });
     if (width > 691) {
-      await expect(page.getByTestId("gallery-analytics")).toBeInViewport({
-        ratio: 1,
-      });
+      await expect(page.getByTestId("gallery-analytics")).toBeHidden();
       await expect(
         page.getByRole("link", { name: "TokenZhang" }),
       ).toBeInViewport({ ratio: 1 });
