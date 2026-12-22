@@ -134,6 +134,11 @@ interface CanvasEventHandlerDependencies {
     placeAt: (position: Point, svg: SVGSVGElement) => void;
     clearHover: () => void;
   };
+  /** The Text tool's open box: presses place its text and leave it typing. */
+  textDraft: {
+    active: boolean;
+    moveTo: (point: Point) => void;
+  };
   noConnectPlacement: {
     active: boolean;
     placeAt: (point: { x: number; y: number }, svg: SVGSVGElement) => void;
@@ -206,6 +211,7 @@ export function createEditorCanvasEventHandlers({
     cancel: cancelWire,
   },
   netLabelPlacement,
+  textDraft,
   noConnectPlacement,
   report: setStatus,
   consumePickupClick,
@@ -224,8 +230,25 @@ export function createEditorCanvasEventHandlers({
         point: rawPoint(event),
       },
     );
+  // The editor's own frame reaches invisibly below its box: a press there is
+  // on the canvas, and one on anything inside the frame is in the box.
+  const pressLeavesTextTyping = (event: CanvasMouseEvent) =>
+    textDraft.active &&
+    event.button !== 2 &&
+    !(event.target as Element).parentElement?.closest(
+      '[data-testid="canvas-text-editor"]',
+    );
   return {
+    // The browser moves focus on mousedown, whatever pointerdown did.
+    onMouseDownCapture(event: CanvasMouseEvent) {
+      if (pressLeavesTextTyping(event)) event.preventDefault();
+    },
     onClickCapture(event: CanvasMouseEvent) {
+      if (pressLeavesTextTyping(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (noConnectPlacement.active) {
         event.preventDefault();
         event.stopPropagation();
@@ -340,6 +363,14 @@ export function createEditorCanvasEventHandlers({
     },
     onPointerDownCapture(event: CanvasPointerEvent) {
       const target = event.target as Element;
+      if (pressLeavesTextTyping(event)) {
+        // The middle button still pans.
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        textDraft.moveTo(rawPoint(event));
+        return;
+      }
       if (target.closest('[data-testid="canvas-text-editor"]')) return;
       if (noConnectPlacement.active && event.button === 0) {
         event.currentTarget.focus({ preventScroll: true });

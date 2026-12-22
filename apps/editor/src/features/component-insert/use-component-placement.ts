@@ -38,6 +38,7 @@ import type {
   CircuitProject,
   DraftingObject,
   Point,
+  RichTextDocument,
   SchematicDocument,
 } from "@icm/model";
 import {
@@ -925,6 +926,27 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
     options.setStatus(`Added ${placementRequest.polarity} polarity annotation`);
   };
 
+  /** Text written with its place already chosen: it lands there upright. */
+  const placeWrittenText = (
+    point: Point,
+    text: {
+      content: RichTextDocument;
+      alignment: "start" | "middle" | "end";
+      sizeScale: number;
+    },
+  ): void =>
+    placeDraftingTextAnnotation(point, {
+      kind: "drafting-text",
+      symbolId: "text",
+      parameters: {},
+      initialRotation: 0,
+      showReference: false,
+      referenceText: null,
+      showValue: false,
+      editAfterPlacement: true,
+      ...text,
+    });
+
   const openInsertPicker = ({
     scope = "all",
     initialSelectionId = null,
@@ -1174,6 +1196,7 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
     insertInitialSelectionId,
     insertScope,
     mirrorPendingComponent,
+    placeWrittenText,
     recentSymbolIds,
     rotatePendingComponent,
     startInsert,

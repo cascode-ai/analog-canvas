@@ -21,6 +21,7 @@ import {
   openProjectFile,
   parseSavedProject,
   openEditor,
+  placeComponentAt,
   awaitTwoFrames,
   openProject,
 } from "./editor-fixtures.js";
@@ -927,6 +928,36 @@ test("T writes Text first, places it at its preview on the stored annotation pit
   await expect(texts).toHaveCount(0);
   await page.getByTestId("draw-tool-redo").click();
   await expect(texts).toHaveText("Custom text");
+});
+
+test("a press while Text is being written chooses its place and keeps the keys", async ({
+  page,
+}) => {
+  await openEditor(page);
+  await placeComponentAt(page, "nmos", { x: 200, y: 200 });
+  const canvas = page.getByTestId("schematic-canvas");
+  const box = (await canvas.boundingBox())!;
+  const point = { x: box.x + 420, y: box.y + 260 };
+  await page.keyboard.press("t");
+  const draft = page.getByRole("textbox", { name: "Canvas text editor" });
+  await expect(draft).toBeFocused();
+  // Just under the box, where its frame reaches without showing.
+  const typed = (await draft.boundingBox())!;
+  await page.mouse.click(typed.x + typed.width / 2, typed.y + 60);
+  await expect(draft).toBeFocused();
+  const expected = await snappedCanvasPoint(canvas, point, 5);
+  await page.mouse.click(point.x, point.y);
+  await expect(draft).toBeFocused();
+  // Every letter here is a canvas shortcut too: O, U (Undo), T, P.
+  await page.keyboard.type("Output");
+  await expect(draft).toHaveText("Output");
+  await expect(page.getByTestId("hit-M1")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  const texts = page.locator('[data-kind="draft-text"]');
+  await expect(texts).toHaveText("Output");
+  await expect(texts).toHaveAttribute("x", String(expected.x));
+  await expect(texts).toHaveAttribute("y", String(expected.y));
+  await expect(draft).toHaveCount(0);
 });
 
 test("types Greek letters by LaTeX name and from the symbol menu", async ({

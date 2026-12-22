@@ -3252,6 +3252,7 @@ function WorkspaceEditor({
     beginRetainedInstancePlacement: beginRetainedInstancePlacementFromHook,
     cancelComponentInsert: cancelComponentInsertFromHook,
     commitPendingPlacementAt: commitPendingPlacementAtFromHook,
+    placeWrittenText,
     closeInsertDialog: closeInsertDialogFromHook,
     insertDialogOpen,
     insertInitialSelectionId,
@@ -4731,12 +4732,39 @@ function WorkspaceEditor({
     setTextDraft(null);
   }
 
-  /** Enter in the Text tool's editor: carry what was written to the pointer. */
+  /** A press while text is being written: it goes there, and typing goes on. */
+  function placeTextDraftAt(point: Point): void {
+    setTextDraft(
+      (current) =>
+        current && {
+          ...current,
+          position: {
+            x: snapCoordinate(point.x, annotationGrid),
+            y: snapCoordinate(point.y, annotationGrid),
+          },
+          placed: true,
+        },
+    );
+    setStatus("Type text · Enter places it here · Esc cancels");
+  }
+
+  /**
+   * Enter in the Text tool's editor: land what was written where the canvas
+   * was pressed, or carry it to the pointer when no place was chosen.
+   */
   function submitTextDraft(): void {
     const draft = textDraft;
     if (!draft) return;
-    setTextDraft(null);
     const text = flattenRichText(draft.content).trim();
+    if (text && draft.placed) {
+      placeWrittenText(draft.position, {
+        content: draft.content,
+        alignment: draft.alignment,
+        sizeScale: draft.sizeScale,
+      });
+      return;
+    }
+    setTextDraft(null);
     if (!text) {
       setStatus("Nothing written; text cancelled");
       return;
@@ -5791,6 +5819,7 @@ function WorkspaceEditor({
         setStatus("Wire cancelled");
       },
     },
+    textDraft: { active: textDraft !== null, moveTo: placeTextDraftAt },
     netLabelPlacement: {
       active: netLabelPlacement?.phase === "placing",
       placeAt: (position, svg) => {

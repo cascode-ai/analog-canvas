@@ -17,6 +17,8 @@ export interface TextDraft {
   alignment: "start" | "middle" | "end";
   /** Where the editor opens: the pointer's last place on the canvas. */
   position: Point;
+  /** Set once a press on the canvas chose the place; Enter then lands it. */
+  placed?: boolean;
 }
 
 export function TextDraftEditorOverlay({

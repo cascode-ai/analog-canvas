@@ -180,7 +180,9 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
   beneath an interaction; Undo/Redo may cancel a snapshot-dependent one.
 - During placement `R` turns 90°, `Shift+R` mirrors left/right, `Ctrl/Cmd+R`
   top/bottom; later copies inherit it.
-- `T` places text through the placement state; nothing changes before the click.
+- `T` opens a box to write in. Enter then carries the text to the pointer, and
+  a click places it. A press on the canvas while the box is open chooses the
+  place instead, the box keeps typing, and Enter places the text there.
 - Polyline: click vertices; double-click/Enter finishes; clicking the first of
   ≥3 vertices closes it; files keep the free-arrow path representation.
 - Drawn objects use the annotation pitch (1, 5 or 10; default 5), except
