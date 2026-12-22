@@ -115,10 +115,16 @@ export default function UserComponentsLibrary({
     includePrivate: true,
     refresh,
   });
-  // A search opens the fold on what it finds there, and leaves it as it was.
+  // A search opens the fold on what the Community list does not show already,
+  // and leaves it as it was.
   const mineShown =
     mineOpen ||
-    (searching && foldedQuery !== query && mine.page.entries.length > 0);
+    (searching &&
+      foldedQuery !== query &&
+      !community.loading &&
+      mine.page.entries.some(
+        ({ id }) => !community.page.entries.some((entry) => entry.id === id),
+      ));
   const removed = useComponentCatalog({
     active: open && authReady && !!user && mineOpen && removedOpen,
     accountId,
