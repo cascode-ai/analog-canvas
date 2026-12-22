@@ -59,6 +59,11 @@ adapter.
   the sources, so its device type comes from the caller.
 - A subcircuit's own `.model` card types only its own parts and precedes the
   file's card of its name; another subcircuit's never counts.
+- A `.subckt` inside another reads as a Cell beside it. One that reads a
+  parameter, function or model of the one around it, shares its name with
+  another subcircuit or is called from outside is refused, saying which
+  (`SPICE_BIND_NESTED_SUBCKT`). Inside a subcircuit kept as written it stays
+  where it is, as in an attached model file.
 - A device naming a model no card declares records `importProvenance.status`
   `missing`; a type from the caller or an exact
   [ICS55 or GPDK045 MOS binding](netlist-export.md#process-configuration) supplies its

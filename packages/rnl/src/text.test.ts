@@ -38,6 +38,31 @@ describe("rich text as RNL runs", () => {
     });
   });
 
+  it("draws one bar over a letter and its script (#2826)", () => {
+    const barred: RichTextRun[] = [
+      {
+        kind: "span",
+        style: "overbar",
+        children: [
+          {
+            kind: "span",
+            style: "italic",
+            children: [{ kind: "text", value: "Φ" }],
+          },
+          {
+            kind: "span",
+            style: "subscript",
+            children: [{ kind: "text", value: "1" }],
+          },
+        ],
+      },
+      { kind: "text", value: "x" },
+    ];
+    expect(acRichText(rnlTextLines({ runs: barred }).lines)).toEqual({
+      runs: barred,
+    });
+  });
+
   it("nests scripts, bold and overbars, and folds case", () => {
     const { lines } = rnlTextLines({
       runs: [

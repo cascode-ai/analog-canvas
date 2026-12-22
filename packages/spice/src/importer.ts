@@ -1628,14 +1628,14 @@ function librarySource(
   for (const syntax of bundle.syntaxFiles) {
     const text = bundle.files.find((file) => file.id === syntax.fileId)?.text;
     if (text === undefined || spectreFileIds.has(syntax.fileId)) continue;
-    let open: string | null = null;
+    const open: string[] = [];
     let kept = "";
     let previousEnd: number | null = null;
     for (const statement of syntax.statements) {
       if (statement.kind === "subckt_start") {
-        open = statement.name.toLowerCase();
-        if (library.has(open)) {
-          const key = open;
+        const key = statement.name.toLowerCase();
+        open.push(key);
+        if (library.has(key) && open.length === 1) {
           definitions.set(key, {
             id: externalDefinitionId(statement.name),
             name: statement.name,
@@ -1657,9 +1657,13 @@ function librarySource(
           });
         }
       }
+      // A definition inside another stays inside it.
+      const [outermost] = open;
       const keep =
-        open === null ? libraryStatement(statement) : library.has(open);
-      if (statement.kind === "subckt_end") open = null;
+        outermost === undefined
+          ? libraryStatement(statement)
+          : library.has(outermost);
+      if (statement.kind === "subckt_end") open.pop();
       const { start, end } = statement.sourceRef;
       if (keep)
         kept +=

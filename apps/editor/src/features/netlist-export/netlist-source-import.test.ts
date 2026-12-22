@@ -1039,3 +1039,85 @@ describe("netlist source import: subcircuits Canvas cannot draw", () => {
     ).toHaveLength(2);
   });
 });
+
+describe("netlist source import: subcircuits defined inside another", () => {
+  const nested = (body: string, inner = "R1 a b 1k") =>
+    [
+      "* nested",
+      ".subckt top in out w=2",
+      ".subckt half a b",
+      inner,
+      ".ends half",
+      body,
+      ".ends top",
+      "",
+    ].join("\n");
+  const read = (text: string) =>
+    importNetlistSources([file("n.sp", text)], "n.sp");
+
+  it("draws one as a Cell beside the one around it", async () => {
+    const result = await read(nested("X1 in m half\nX2 m out half"));
+    const project = importedProject(result);
+    expect(project.documents.map(({ name }) => name).toSorted()).toEqual([
+      "half",
+      "top",
+    ]);
+    const exported = createDesignNetlistExport(project, { format: "spice" });
+    const text = exported.status === "ready" ? exported.file.text : "";
+    expect(text).toMatch(/^X1 in m half$/mu);
+    expect(text).toMatch(/^X2 m out half$/mu);
+    expect(text.match(/^\.subckt half a b$/gmu)).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      "reads a parameter of the one around it",
+      nested("X1 in out half", "R1 a b {w*1k}"),
+      "it reads w of the one around it",
+    ],
+    [
+      "shares its name with another",
+      nested("X1 in out half") + ".subckt half a b\nR1 a b 2k\n.ends\n",
+      "another subcircuit has its name",
+    ],
+    [
+      "is called from outside",
+      nested("X1 in out half") + ".subckt other a b\nX1 a b half\n.ends\n",
+      "other, outside it, calls that name",
+    ],
+    [
+      "is called from the file itself",
+      nested("X1 in out half") + "X1 a b half\n",
+      "the file, outside it, calls that name",
+    ],
+  ])("refuses one that %s", async (_, text, reason) => {
+    const result = await read(text);
+    expect(result.status).toBe("refused");
+    expect(result.diagnostics.map(({ message }) => message)).toContainEqual(
+      expect.stringContaining(reason),
+    );
+  });
+
+  it("keeps one inside a macro model where it stands", async () => {
+    const macro = [
+      "* macro",
+      ".subckt opa inp inn out",
+      ".subckt stage a b",
+      "R1 a b 1k",
+      ".ends stage",
+      "B1 m 0 V={1e3*v(inp,inn)}",
+      "X1 m out stage",
+      ".ends opa",
+      ".subckt top in out",
+      "X1 in out out opa",
+      ".ends top",
+      "",
+    ].join("\n");
+    const project = importedProject(await read(macro));
+    expect(project.documents.map(({ name }) => name)).toEqual(["top"]);
+    const exported = createDesignNetlistExport(project, { format: "spice" });
+    expect(exported.status === "ready" ? exported.file.text : "").toContain(
+      macro.split("\n").slice(1, 8).join("\n"),
+    );
+  });
+});

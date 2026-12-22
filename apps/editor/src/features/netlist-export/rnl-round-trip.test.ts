@@ -29,9 +29,10 @@ import {
   createEmptyProject,
   createRoutePath,
   flattenRichText,
+  labelTextDocument,
   sameStyledText,
-  type CircuitProject,
   type Annotation,
+  type CircuitProject,
   type DraftingObject,
   type Instance,
   type RichTextRun,
@@ -4710,7 +4711,8 @@ async function roundTrip(
   format: "spice" | "spectre" = "spice",
 ) {
   const exported = createRnlExport(project, { format });
-  if (exported.status !== "ready") throw new Error("export blocked");
+  if (exported.status !== "ready")
+    throw new Error(`export blocked: ${JSON.stringify(exported)}`);
   const written = await runtime.write({ write: exported.request, svg: false });
   return importRnl(written.text, format);
 }
@@ -5057,6 +5059,161 @@ describe("RNL round trip", () => {
         .filter((item) => item.text !== "VEA,OUT")
         .every((item) => item.bound),
     ).toBe(true);
+  });
+
+  it.each(["bound to its name", "with its own text"])(
+    "keeps a Net label hung on a part a Net label, %s (#2826)",
+    async (kind) => {
+      const project = createEmptyProject("hung", "Hung", "dut");
+      const document = project.documents[0]!;
+      document.netlist!.name = "dut";
+      const at = (x: number, y: number) =>
+        ({ position: { x, y }, rotation: 0, mirror: "none" }) as const;
+      document.instances.push(
+        { id: "in", symbolId: "port", placement: at(0, 0) },
+        { id: "gnd", symbolId: "ground", placement: at(100, 120) },
+        {
+          id: "R1",
+          symbolId: "resistor",
+          reference: "R1",
+          placement: at(100, 60),
+          netlist: {
+            binding: { kind: "primitive", deviceClass: "resistor" },
+            parameters: { value: "1k" },
+          },
+        },
+      );
+      document.nets.push(
+        {
+          id: "n-in",
+          terminals: [
+            { instanceId: "in", pinName: "P" },
+            { instanceId: "R1", pinName: "1" },
+          ],
+        },
+        {
+          id: "n-gnd",
+          terminals: [
+            { instanceId: "gnd", pinName: "0" },
+            { instanceId: "R1", pinName: "2" },
+          ],
+        },
+      );
+      document.netlist!.terminals.push({
+        id: "t-in",
+        name: "vea",
+        netId: "n-in",
+        direction: "inout",
+        interfaceInstanceIds: ["in"],
+      });
+      const place = { x: 86, y: 34 };
+      document.annotations.push({
+        id: "hung",
+        kind: "net-label",
+        netId: "n-in",
+        ...(kind === "with its own text"
+          ? { content: { runs: [{ kind: "text", value: "a" }] } }
+          : {
+              binding: { kind: "net-name", netId: "n-in" },
+              formatOverride: labelTextDocument("vea", document.presentation),
+            }),
+        anchor: {
+          kind: "object",
+          objectId: "R1",
+          localOffset: { x: place.x - 100, y: place.y - 60 },
+          fallbackPosition: place,
+        },
+        alignment: "end",
+        rotation: 0,
+        locked: false,
+      });
+      const plan = await roundTrip(project);
+      expect(failures(plan)).toEqual([]);
+      const drawn = plan.project.documents[0]!;
+      expect(drawn.drafting?.objects ?? []).toEqual([]);
+      const label = drawn.annotations.find(
+        (item) => item.kind === "net-label",
+      )!;
+      expect(label.alignment).toBe("end");
+      expect(
+        label.anchor.kind === "free"
+          ? label.anchor.position
+          : label.anchor.fallbackPosition,
+      ).toEqual(place);
+      expect(flattenRichText(resolveAnnotationText(drawn, label))).toBe(
+        kind === "with its own text" ? "a" : "vea",
+      );
+    },
+  );
+
+  it("leaves out a Pin that shows nothing on a MOS body (#2826)", async () => {
+    const project = createEmptyProject("body", "Body", "dut");
+    const document = project.documents[0]!;
+    document.netlist!.name = "dut";
+    const symbolOf = (id: string) =>
+      builtInSymbols.find((symbol) => symbol.id === id)!;
+    const port = structuredClone(symbolOf("port"));
+    port.primitives.forEach((primitive, index) => {
+      primitive.part = `art-${index}`;
+    });
+    port.variants = [
+      {
+        id: "inkless",
+        hiddenPinNames: [],
+        hiddenPrimitiveParts: port.primitives.map(({ part }) => part!),
+        additionalPrimitives: [],
+      },
+    ];
+    project.componentDefinitions = [{ symbol: port }];
+    document.instances.push({
+      id: "M1",
+      symbolId: "nmos",
+      symbolVariantId: "textbook-3terminal",
+      reference: "M1",
+      placement: { position: { x: 0, y: 0 }, rotation: 0, mirror: "none" },
+      netlist: {
+        binding: { kind: "model", deviceClass: "mos", name: "NMOS" },
+        parameters: { w: "1u", l: "1u" },
+      },
+    });
+    for (const { name, at } of symbolOf("nmos").pins) {
+      document.instances.push({
+        id: `pin-${name}`,
+        symbolId: "port",
+        ...(name === "B" ? { symbolVariantId: "inkless" } : {}),
+        placement: { position: { ...at }, rotation: 0, mirror: "none" },
+      });
+      document.nets.push({
+        id: `net-${name}`,
+        terminals: [
+          { instanceId: `pin-${name}`, pinName: "P" },
+          { instanceId: "M1", pinName: name },
+        ],
+      });
+      document.netlist!.terminals.push({
+        id: `terminal-${name}`,
+        name: `p${name}`,
+        netId: `net-${name}`,
+        direction: "inout",
+        interfaceInstanceIds: [`pin-${name}`],
+      });
+    }
+    const exported = createRnlExport(project, { format: "spice" });
+    expect(exported.diagnostics.map(({ code }) => code)).not.toContain(
+      "RNL_HIDDEN_PIN_WIRED",
+    );
+    const plan = await roundTrip(project);
+    expect(failures(plan)).toEqual([]);
+    const drawn = plan.project.documents[0]!;
+    expect(
+      drawn.instances.filter(
+        (item) => item.symbolId === "port" && item.placement,
+      ),
+    ).toHaveLength(3);
+    expect(
+      drawn.instances.find((item) => item.reference === "M1")!.symbolVariantId,
+    ).toBe("textbook-3terminal");
+    expect(drawn.netlist!.terminals.map(({ name }) => name)).toContain("pB");
   });
 
   it("keeps a name the drawing does not show hidden, in its usual place", async () => {
@@ -5615,6 +5772,17 @@ describe("RNL round trip", () => {
           to: free(560, -450),
           styleOverride: { arrowEnd: "medium-arrow", lineStyle: "dashed" },
         },
+        {
+          ...base("small-open-arrow", 6),
+          kind: "arrow",
+          from: free(400, -500),
+          to: free(560, -500),
+          styleOverride: {
+            arrowHead: "open",
+            arrowHeadAt: "end",
+            arrowHeadScale: 0.75,
+          },
+        },
       ],
     };
     const { project: drawn } = await roundTrip(project);
@@ -5676,6 +5844,15 @@ describe("RNL round trip", () => {
           lineStyle: "dashed",
           arrowStart: "none",
           arrowEnd: "medium-arrow",
+        },
+      }),
+      expect.objectContaining({
+        kind: "arrow",
+        to: { kind: "free", position: { x: 560, y: -500 } },
+        styleOverride: {
+          arrowHead: "open",
+          arrowHeadAt: "end",
+          arrowHeadScale: 0.75,
         },
       }),
     ]);
@@ -7163,6 +7340,40 @@ function switches(): CircuitProject {
 }
 
 describe("RNL round trip of switches", () => {
+  it("keeps the label of a switch named after its phase in its place (#2826)", async () => {
+    const project = switches();
+    const document = project.documents[0]!;
+    const label = document.annotations.find(({ id }) => id === "label-S1")!;
+    delete label.content;
+    label.binding = { kind: "instance-reference", instanceId: "S1" };
+    label.anchor = {
+      kind: "object",
+      objectId: "S1",
+      localOffset: { x: -17, y: 5 },
+      fallbackPosition: { x: 83, y: 105 },
+    };
+    label.alignment = "end";
+    const plan = await roundTrip(project);
+    expect(failures(plan)).toEqual([]);
+    const drawn = plan.project.documents[0]!;
+    const part = drawn.instances.find((item) => item.reference === "S1")!;
+    expect(
+      drawn.annotations.filter(
+        (item) =>
+          item.kind === "instance-label" &&
+          item.anchor.kind === "object" &&
+          item.anchor.objectId === part.id,
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        binding: { kind: "instance-reference", instanceId: part.id },
+        alignment: "end",
+        anchor: expect.objectContaining({ localOffset: { x: -17, y: 5 } }),
+      }),
+    ]);
+    expect(drawn.drafting?.objects ?? []).toEqual([]);
+  });
+
   it.each(["spice", "spectre"] as const)(
     "draws diagonal switches with their terminals and clock type intact (%s)",
     async (format) => {

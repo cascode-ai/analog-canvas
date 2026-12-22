@@ -514,19 +514,50 @@ function regroupDrawings(
           (profile.annotations.arrowHeadLength *
             (line.styleOverride?.strokeScale ?? 1));
         const tips = { start: first, end: last };
+        const headLength =
+          profile.annotations.arrowHeadLength *
+          (line.styleOverride?.strokeScale ?? 1);
+        const openScales = new Map<"start" | "end", number>();
         const end = (which: "start" | "end"): ArrowEnd => {
           const object = part(which)?.object;
           const tip = object && pathOf(object)?.points;
           // An open head is drawn by itself, the shaft ending at its base.
           if (tip && tip.length >= 4 && tip[0]) {
             tips[which] = tip[0];
+            const base = mid(tip[1]!, tip[2]!);
+            openScales.set(
+              which,
+              Math.hypot(base.x - tip[0].x, base.y - tip[0].y) / headLength,
+            );
             return "open-arrow";
           }
           return filled === which || filled === "both"
             ? headStyle(scale > 0 ? scale : 1)
             : "none";
         };
-        const styles = ends(end("start"), end("end"));
+        const drawnEnds = [end("start"), end("end")] as const;
+        // An open head has no style for its size: its arrow keeps the size
+        // itself, where every head it draws is that one.
+        const [openScale] = openScales.values();
+        const sized =
+          openScale === undefined ||
+          drawnEnds.some((style) => style !== "none" && style !== "open-arrow")
+            ? undefined
+            : ([0.75, 1.25, 1.5] as const).find((size) =>
+                [...openScales.values()].every(
+                  (value) => Math.abs(value - size) < 0.05,
+                ),
+              );
+        const styles = sized
+          ? {
+              arrowHead: "open" as const,
+              arrowHeadAt:
+                openScales.size === 2
+                  ? ("both" as const)
+                  : [...openScales.keys()][0]!,
+              arrowHeadScale: sized,
+            }
+          : ends(...drawnEnds);
         return {
           ...common(tips.start),
           kind: "arrow",

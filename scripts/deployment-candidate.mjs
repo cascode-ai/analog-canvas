@@ -366,7 +366,9 @@ async function main() {
       outputDirectory,
       argument,
       fetch,
-      { retries: 5, retryDelayMs: 2000 },
+      // A new version reaches every Cloudflare location within about a
+      // minute; failing sooner rolls a good deployment back.
+      { retries: 30, retryDelayMs: 4000 },
     );
     console.log(
       `Serving candidate ${result.version} at ${new URL(argument).origin}.`,

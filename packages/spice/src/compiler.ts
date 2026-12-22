@@ -113,6 +113,86 @@ function activeStatementFate(
   }
 }
 
+/**
+ * A subcircuit defined inside another is read as one beside it. That keeps
+ * its meaning only where it reads nothing of the one around it and no other
+ * definition or call outside has its name; anything else is refused by name.
+ */
+function nestedDefinitionProblems(
+  definitions: readonly CellDefinition[],
+  enclosing: ReadonlyMap<CellDefinition, CellDefinition>,
+  models: readonly ModelDeclarationIR[],
+  functions: readonly FunctionDeclarationIR[],
+): SpiceDiagnostic[] {
+  const around = (cell: CellDefinition): CellDefinition[] => {
+    const outer = enclosing.get(cell);
+    return outer ? [outer, ...around(outer)] : [];
+  };
+  const refuse = (cell: CellDefinition, reason: string, ref = cell.sourceRef) =>
+    diagnostic(
+      "SPICE_BIND_NESTED_SUBCKT",
+      "error",
+      "bind",
+      `Subcircuit ${cell.name} is defined inside ${enclosing.get(cell)!.name}, and ${reason}. Move it out of ${enclosing.get(cell)!.name}, then import again.`,
+      ref,
+    );
+  return [...enclosing.keys()].flatMap((cell) => {
+    const name = normalizeName(cell.name);
+    const outers = around(cell);
+    if (
+      definitions.some(
+        (other) => other !== cell && normalizeName(other.name) === name,
+      )
+    )
+      return [refuse(cell, "another subcircuit has its name")];
+    const caller = definitions.find(
+      (other) =>
+        !outers.includes(other) &&
+        !around(other).includes(enclosing.get(cell)!) &&
+        other.instances.some(
+          (item) =>
+            item.family === "subcircuit" &&
+            normalizeName(item.master ?? "") === name,
+        ),
+    );
+    if (caller)
+      return [
+        refuse(
+          cell,
+          `${caller.name === "__flat__" ? "the file" : caller.name}, outside it, calls that name`,
+        ),
+      ];
+    const isOuter = (item: { cell?: string | undefined }) =>
+      outers.some((outer) => outer.name === item.cell);
+    const own = new Set(
+      cell.parameters.map((item) => normalizeName(item.name)),
+    );
+    const outerNames = new Map(
+      [
+        ...outers.flatMap((outer) => outer.parameters),
+        ...functions.filter(isOuter),
+        ...models.filter(isOuter),
+      ].map((item) => [normalizeName(item.name), item.name]),
+    );
+    const read = [
+      ...cell.parameters.map((item) => item.rawText),
+      ...cell.instances.flatMap((item) => [
+        ...(item.family === "subcircuit" ? [] : [item.master ?? ""]),
+        ...item.parameters.map((parameter) => parameter.rawText),
+      ]),
+      ...models
+        .filter((item) => item.cell === cell.name)
+        .map((item) => item.rawParameters),
+    ]
+      .flatMap((text) => text.match(/(?<![\w.])[a-z_]\w*/giu) ?? [])
+      .map(normalizeName)
+      .find((item) => outerNames.has(item) && !own.has(item));
+    return read === undefined
+      ? []
+      : [refuse(cell, `it reads ${outerNames.get(read)} of the one around it`)];
+  });
+}
+
 function collectDefinitions(
   bundle: SourceBundle,
   diagnostics: SpiceDiagnostic[],
@@ -183,8 +263,12 @@ function collectDefinitions(
     ambiguous?: boolean;
   }
 
+  /** Each subcircuit defined inside another, with the one around it. */
+  const enclosing = new Map<CellDefinition, CellDefinition>();
   for (const syntaxFile of bundle.syntaxFiles) {
     let current: CellDefinition | null = null;
+    /** The definitions still open around `current`, with what they evaluate. */
+    const open: { cell: CellDefinition; symbols: Map<string, number> }[] = [];
     let currentSymbols = new Map(globalSymbols);
     let librarySection: string | null = null;
     const selectedSections = selectedSectionsByFile.get(syntaxFile.fileId);
@@ -326,19 +410,7 @@ function collectDefinitions(
           preserve(statement, "directive", "include");
           break;
         case "subckt_start":
-          if (current) {
-            diagnostics.push(
-              diagnostic(
-                "SPICE_BIND_NESTED_SUBCKT",
-                "error",
-                "bind",
-                `Nested subcircuit ${statement.name} is not valid`,
-                statement.sourceRef,
-                [{ message: "Open subcircuit", sourceRef: current.sourceRef }],
-              ),
-            );
-            definitions.push(current);
-          }
+          if (current) open.push({ cell: current, symbols: currentSymbols });
           current = {
             name: statement.name,
             ports: statement.ports,
@@ -346,6 +418,7 @@ function collectDefinitions(
             instances: [],
             sourceRef: statement.sourceRef,
           };
+          if (open.length) enclosing.set(current, open.at(-1)!.cell);
           currentSymbols = new Map(globalSymbols);
           for (const parameter of statement.parameters) {
             const value = evaluateSpiceExpression(
@@ -392,8 +465,11 @@ function collectDefinitions(
           }
           current.sourceRef = fullSpan(current.sourceRef, statement.sourceRef);
           definitions.push(current);
-          current = null;
-          currentSymbols = new Map(globalSymbols);
+          {
+            const around = open.pop();
+            current = around?.cell ?? null;
+            currentSymbols = around?.symbols ?? new Map(globalSymbols);
+          }
           break;
         case "parameter":
           if (current) {
@@ -474,10 +550,9 @@ function collectDefinitions(
           current.sourceRef,
         ),
       );
-      definitions.push(current);
+      definitions.push(current, ...open.map(({ cell }) => cell));
     }
   }
-
   const topSource =
     topInstances[0]?.sourceRef ??
     (definitions.length === 0 ? firstGlobalDeclaration : undefined);
@@ -502,6 +577,13 @@ function collectDefinitions(
       ),
     });
   }
+  for (const finding of nestedDefinitionProblems(
+    definitions,
+    enclosing,
+    models,
+    functions,
+  ))
+    diagnostics.push(finding);
   return {
     definitions,
     parameters,

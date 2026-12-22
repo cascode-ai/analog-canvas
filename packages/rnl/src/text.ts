@@ -213,7 +213,27 @@ export function acRichText(
   const runs: RichTextRun[] = [];
   lines.forEach((line, index) => {
     if (index) runs.push({ kind: "line-break" });
-    for (const run of line) {
+    for (let at = 0; at < line.length; at += 1) {
+      const run = line[at]!;
+      // One bar over neighbouring runs is one overbar around them all, so it
+      // runs unbroken over a letter and its script.
+      let end = at;
+      while (depth < MAX_RICH_TEXT_DEPTH && barred(line[end])) end += 1;
+      if (end - at > 1) {
+        const under = acRichText(
+          [
+            line.slice(at, end).map((item) => ({
+              ...item,
+              style: { ...item.style, overline: false },
+            })) as Run[],
+          ],
+          depth + 1,
+        );
+        if (under)
+          runs.push({ kind: "span", style: "overbar", children: under.runs });
+        at = end - 1;
+        continue;
+      }
       if (run.kind === "text") {
         if (run.text)
           runs.push(
@@ -274,6 +294,9 @@ export function acRichText(
   });
   return runs.some((run) => run.kind !== "line-break") ? { runs } : null;
 }
+
+const barred = (run: Run | undefined): boolean =>
+  run?.kind === "text" && run.text !== "" && run.style.overline;
 
 /**
  * A run in the spans its style names: italic innermost, then bold, then the

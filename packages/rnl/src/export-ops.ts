@@ -42,7 +42,11 @@ import {
   type DesignNetlistIR,
   type NetlistFormat,
 } from "@icm/netlist";
-import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import {
+  builtInSymbols,
+  createProjectSymbolResolver,
+  resolveInstanceSymbol,
+} from "@icm/symbols";
 import {
   gateExternalBinding,
   bindsProjectCell,
@@ -558,11 +562,58 @@ function authoredTexts(
 const partKey = (document: SchematicDocument, part: { id: StableId }) =>
   `${document.id}\u0000${part.id}`;
 
-function exportCell(
+/**
+ * The Cell's Pins that show nothing: placed, in a symbol variant that hides
+ * all its artwork, with no wire or label on them. Such a Pin only holds a
+ * port, as one on a MOS body its symbol hides. RNL has no symbol without
+ * artwork, so the drawing leaves it out, which looks the same; the netlist
+ * still has its port.
+ */
+function pinsShowingNothing(
   document: SchematicDocument,
+  resolver: ReturnType<typeof createProjectSymbolResolver>,
+): ReadonlySet<StableId> {
+  const used = JSON.stringify([
+    document.routes,
+    document.annotations,
+    document.drafting ?? null,
+  ]);
+  const pins = new Set(
+    document.netlist?.terminals.flatMap((item) => item.interfaceInstanceIds),
+  );
+  return new Set(
+    document.instances.flatMap((instance) => {
+      if (!instance.placement || !pins.has(instance.id)) return [];
+      const resolved = resolveInstanceSymbol(resolver, instance);
+      const hidden = new Set(resolved?.variant?.hiddenPrimitiveParts);
+      return hidden.size &&
+        !resolved!.variant!.additionalPrimitives?.length &&
+        resolved!.definition.primitives.every(
+          ({ part }) => part !== undefined && hidden.has(part),
+        ) &&
+        !used.includes(JSON.stringify(instance.id))
+        ? [instance.id]
+        : [];
+    }),
+  );
+}
+
+function exportCell(
+  stored: SchematicDocument,
   cell: DesignNetlistCell,
   context: ExportContext,
 ): void {
+  const showingNothing = pinsShowingNothing(stored, context.resolver);
+  const document = showingNothing.size
+    ? {
+        ...stored,
+        instances: stored.instances.map((instance) =>
+          showingNothing.has(instance.id)
+            ? { ...instance, placement: null }
+            : instance,
+        ),
+      }
+    : stored;
   const { ops, diagnostics, packages, blocks } = context;
   const level = context.level ?? `subckt:${cell.name}`;
 
@@ -654,7 +705,8 @@ function exportCell(
     for (const leg of route.legs)
       if (leg.to.kind === "endpoint") reach(leg.to.endpoint);
   }
-  for (const contact of evidence.contacts) contact.endpoints.forEach(reach);
+  for (const contact of evidence.contacts)
+    if (contact.incidents.length > 1) contact.endpoints.forEach(reach);
 
   // Parts and glyphs.
   const terminalsOf = new Map<StableId, (pin: string) => number | undefined>();
@@ -670,6 +722,7 @@ function exportCell(
   /** Where each drawn part or glyph is registered, and the name RNL knows it by. */
   const placeOf = new Map<StableId, { object: string; at: RnlPoint }>();
   for (const instance of document.instances) {
+    if (showingNothing.has(instance.id)) continue;
     let symbol = rnlSymbolForPart(instance, context.project);
     // An optional pin with a Net, as a fully differential op-amp's VOCM
     // (#2443), is a terminal no RNL symbol of the part has.
@@ -2002,10 +2055,13 @@ function exportTexts(
       net && annotation.anchor.kind === "route"
         ? wireOf.get(annotation.anchor.routeId)
         : undefined;
-    const object =
+    // A net label of its own text says nowhere which net it names: hung on a
+    // part it would read back as a plain text, so it hangs on its net.
+    const place =
       net && annotation.anchor.kind === "object"
         ? placeOf.get(annotation.anchor.objectId)
         : undefined;
+    const object = name || !place?.object.startsWith("#") ? place : undefined;
     write(
       annotation.id,
       text,
