@@ -412,6 +412,8 @@ export async function vectorizeFormalSvgInBrowser(
     format: [widthPoints, heightPoints],
     compress: true,
     precision: 16,
+    // Otherwise the file also lists the 14 standard fonts, none embedded.
+    putOnlyUsedFonts: true,
   });
   pdf.setProperties({
     title: "Analog Canvas schematic",

@@ -309,6 +309,17 @@ describe("one visual annotation, one electrical authority", () => {
     ).toBe(true);
   });
 
+  it("says how long a part's name may be and keeps what was typed (#3163)", () => {
+    expect(commit(fixture(), text(`R${"x".repeat(127)}`))).toMatchObject({
+      kind: "update",
+    });
+    expect(commit(fixture(), text(`R${"x".repeat(128)}`))).toEqual({
+      kind: "blocked",
+      message:
+        "A part's name can have at most 128 characters; this one has 129",
+    });
+  });
+
   it("exchanges two names once each label shows the other's (#3162)", () => {
     const before = secondResistor(fixture());
     before.annotations.push({

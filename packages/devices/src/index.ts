@@ -5,6 +5,7 @@ export * from "./registry.js";
 export * from "./reference.js";
 export * from "./reviewed-external.js";
 export {
+  parseSpiceNumber,
   projectLengthToSky130Micrometres,
   sky130MicrometresToProjectLength,
 } from "./geometry-units.js";

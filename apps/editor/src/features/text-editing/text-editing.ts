@@ -53,6 +53,9 @@ import type {
   SchematicDocument,
 } from "@icm/model";
 
+/** As the edit engine's `set_instance_reference` allows. */
+const MAX_PART_NAME_LENGTH = 128;
+
 export type DraftingTextObject = Extract<DraftingObject, { kind: "text" }>;
 
 type Instance = SchematicDocument["instances"][number];
@@ -952,6 +955,11 @@ export function proposeTextEditingCommit(
         session,
         reference,
       );
+      if (!session.displayAlias && name.length > MAX_PART_NAME_LENGTH)
+        return {
+          kind: "blocked",
+          message: `A part's name can have at most ${MAX_PART_NAME_LENGTH} characters; this one has ${name.length}`,
+        };
       const array = planTextReferenceArray(document, session);
       if (array) {
         if ("error" in array) return { kind: "blocked", message: array.error };

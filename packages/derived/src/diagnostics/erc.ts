@@ -63,6 +63,7 @@ import {
   instanceParameterContract,
   namesModelOutsideSources,
   milliScaleReading,
+  parseSpiceNumber,
   validateDeviceParameters,
   type QuantityForms,
 } from "@icm/devices";
@@ -89,6 +90,26 @@ function notAQuantity(forms: QuantityForms): string {
   return named.length > 1
     ? `neither ${named.slice(0, -1).join(", ")} nor ${named.at(-1)}`
     : `not ${named[0]}`;
+}
+
+/** A MOS W or L written as a number that no channel can have: zero or less. */
+function impossibleMosSizes(
+  project: CircuitProject,
+  instance: SchematicDocument["instances"][number],
+): { name: string; value: string }[] {
+  if (deviceDescriptor(instance.symbolId, project)?.deviceClass !== "mos")
+    return [];
+  return Object.entries(instance.netlist?.parameters ?? {}).flatMap(
+    ([name, value]) => {
+      if (!/^[wl]$/iu.test(name)) return [];
+      try {
+        return parseSpiceNumber(value) <= 0 ? [{ name, value }] : [];
+      } catch {
+        // An expression, a parameter's name, or text reported already.
+        return [];
+      }
+    },
+  );
 }
 
 /**
@@ -534,6 +555,19 @@ export function runErcChecks(
             });
           }
         }
+        for (const { name, value } of impossibleMosSizes(project, instance))
+          diagnostics.push({
+            id: `erc:device-parameter:${document.id}:${instance.id}:size:${name}`,
+            domain: "erc",
+            code: "ERC_INVALID_DEVICE_PARAMETER",
+            severity: "error",
+            confidence: "high",
+            gateEligible: true,
+            message: `Instance ${instanceLabel} parameter ${name} is "${value}"; a MOS width or length must be above zero`,
+            primary: directObjectLocator(document.id, "instance", instance.id),
+            related: [],
+            parameters: { instanceId: instance.id, parameter: name },
+          });
         const symbolPinNames = new Set(
           resolved.definition.pins.map((pin) => pin.name),
         );
