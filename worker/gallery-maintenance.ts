@@ -545,7 +545,8 @@ async function scheduledBudget(
     const start = Date.now();
     const target = await fetch(url, {
       headers: { authorization: "Bearer " + env.RESOURCE_SYNC_PEER_TOKEN },
-      redirect: "error",
+      // A Worker refuses "error"; a redirect is not `ok`, so it ends here too.
+      redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
