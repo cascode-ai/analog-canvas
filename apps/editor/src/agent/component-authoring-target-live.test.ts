@@ -96,7 +96,7 @@ it("Agent definition Apply refuses a retired TSMC process, naming the open ones"
     ok: false,
     code: "ACTION_COMPILE_FAILED",
     message: expect.stringContaining(
-      'process: Invalid option: expected one of "abstract"|"sky130"|"sg13g2"|"custom"',
+      'process: Invalid option: expected one of "abstract"|"sky130"|"sg13g2"|"gf180mcu"|"custom"',
     ),
   });
   expect(controller.project).toEqual(project);
