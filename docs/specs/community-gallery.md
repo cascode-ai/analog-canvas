@@ -150,9 +150,10 @@ restrictive CSP.
 - At rest, Share to Gallery is the header's only filled button. The current
   page is marked by colour and an underline.
 - The presenter credit fills the room between the header's sides and shows
-  what fits there on one line: in the Gallery the whole credit, then the Z
-  mark with short visitor counts, then the Z mark with an Analytics chart; in
-  the Editor the whole credit, then the mark with the name, then the mark.
+  what fits there on one line: in the Gallery the whole credit with visitor
+  counts, then without them, which is always so once the brand folds to its
+  logo, then the Z mark; in the Editor the whole credit, then the mark with the
+  name, then the mark.
   Hidden words stay the links' accessible names and tooltips.
 - Too narrow for the mark, both headers hide the presenter credit (and Gallery
   visitor stats) instead of wrapping it onto a second row: the Gallery keeps its

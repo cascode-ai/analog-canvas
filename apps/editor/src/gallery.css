@@ -2845,10 +2845,8 @@ div.gallery-contributor-status {
     min-height: 32px;
   }
 }
-/* The credit takes the room between the controls and shows what fits
-   there: everything, then the Z mark with short visitor and view counts,
-   then the mark with a chart. The words stay the links' names and
-   tooltips. */
+/* The credit takes the room between the controls, on one line: with the
+   visitor counts where both fit whole, then alone, then its Z mark. */
 .gallery-credit-group {
   container: gallery-credit / inline-size;
   display: flex;
@@ -2858,7 +2856,6 @@ div.gallery-contributor-status {
   gap: 6px;
   min-width: 52px;
   white-space: nowrap;
-  flex-wrap: wrap;
 }
 .gallery-credit-group > .tokenzhang-credit:has(+ .analytics-link)::after {
   content: "·";
@@ -2866,62 +2863,29 @@ div.gallery-contributor-status {
   color: var(--icm-text-muted);
   font-size: var(--icm-font-xs);
 }
-.analytics-link :is(.analytics-counts, .analytics-mark) {
-  display: none;
-}
-.analytics-link svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-}
-.analytics-counts {
-  align-items: center;
-  gap: 3px;
-}
-.analytics-counts svg:last-of-type {
-  margin-left: 5px;
-}
-@container gallery-credit (max-width: 313px) {
-  .tokenzhang-credit-kicker,
-  .tokenzhang-link-label,
-  .analytics-words {
+/* Beside the credit, counts in the millions need this room. */
+@container gallery-credit (max-width: 379px) {
+  .gallery-analytics-link {
     display: none;
   }
   .gallery-credit-group > .tokenzhang-credit:has(+ .analytics-link)::after {
     content: none;
   }
-  .gallery-analytics-link {
-    margin-left: 2px;
-  }
-  .analytics-link .analytics-counts {
-    display: inline-flex;
-  }
-  .gallery-analytics-link:not(:has(.analytics-counts)) .analytics-mark {
-    display: block;
-  }
 }
-@container gallery-credit (max-width: 121px) {
-  .analytics-link .analytics-counts {
+/* A header that folds its brand to the logo (product-navigation.css) has room
+   again; the counts stay away rather than come back. */
+@media (max-width: 1260px) {
+  .gallery-analytics-link {
     display: none;
   }
-  .analytics-link .analytics-mark {
-    display: block;
-    width: 16px;
-    height: 16px;
+  .gallery-credit-group > .tokenzhang-credit:has(+ .analytics-link)::after {
+    content: none;
   }
-  .gallery-analytics-link {
-    justify-content: center;
-    width: var(--icm-control-h);
-    height: var(--icm-control-h);
-    border-radius: var(--icm-radius-sm);
-  }
-  .gallery-analytics-link:hover {
-    background: var(--icm-surface-hover);
-    text-decoration: none;
+}
+@container gallery-credit (max-width: 163px) {
+  .tokenzhang-credit-kicker,
+  .tokenzhang-link-label {
+    display: none;
   }
 }
 /* From half a screen the header's gaps tighten, What's new shortens to
