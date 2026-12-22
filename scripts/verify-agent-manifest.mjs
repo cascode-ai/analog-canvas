@@ -434,6 +434,25 @@ export async function verifyMcpAsset(options) {
   return (await downloadVerifiedMcp(options)).verification;
 }
 
+/**
+ * A check of a deployment just made, repeated while it fails: for up to two
+ * minutes some Cloudflare locations still answer with the version before,
+ * and failing on one of those rolls a good deployment back.
+ */
+export async function onceSpread(
+  check,
+  { attempts = 30, delayMs = 4000 } = {},
+) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await check();
+    } catch (error) {
+      if (attempt >= attempts) throw error;
+      await new Promise((done) => setTimeout(done, delayMs));
+    }
+  }
+}
+
 async function main(argv) {
   const base = argv[0];
   const assetOnly = base === "--asset-only";
@@ -459,17 +478,19 @@ async function main(argv) {
   const result = assetOnly
     ? await verifyMcpAsset({ distribution })
     : requireSiteArchive
-      ? await verifySiteRelease({
-          baseUrl: base,
-          distribution,
-          interfaces: await releaseInterfaces(distribution),
-        })
-      : await verifyAgentManifest({
-          baseUrl: base,
-          distribution,
-          verifyAsset: !manifestOnly,
-          requireSiteArchive,
-        });
+      ? await releaseInterfaces(distribution).then((interfaces) =>
+          onceSpread(() =>
+            verifySiteRelease({ baseUrl: base, distribution, interfaces }),
+          ),
+        )
+      : await onceSpread(() =>
+          verifyAgentManifest({
+            baseUrl: base,
+            distribution,
+            verifyAsset: !manifestOnly,
+            requireSiteArchive,
+          }),
+        );
   if (result.origin) console.log(JSON.stringify(result));
   process.stdout.write(
     `Agent MCP ${result.version}: ${manifestOnly ? "served manifest matches the declaration" : `asset SHA-256 verified (${result.assetSource})`}.\n`,

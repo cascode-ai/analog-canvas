@@ -68,7 +68,8 @@ Production records its rollback target before deploying, then verifies served
 entry bytes against the candidate (as brotli to a brotli client, never brotli
 to a gzip client), shell/editor/analytics, public routes, MCP manifest,
 its same-origin archive and interfaces, stale-asset handling and one Agent
-session create/remove. [MCP promotion](agent/maintenance.md#mcp-package-release)
+session create/remove. A location may serve the version before for a while, so
+the entry and manifest checks repeat for up to two minutes. [MCP promotion](agent/maintenance.md#mcp-package-release)
 must complete before a changed recommendation can deploy. It runs no
 simulation: simulations run locally in the user's browser WebAssembly runtime.
 If the deploy fails after its version goes live, or secret sync or verification
