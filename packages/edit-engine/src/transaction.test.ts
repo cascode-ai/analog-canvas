@@ -3563,6 +3563,57 @@ describe("Edit Transaction envelope", () => {
     );
   });
 
+  it("keeps a value switched on while it is emptied to be retyped (#3181)", () => {
+    const document = createEmptyDocument("document-main", "Retyped value");
+    document.instances.push({
+      id: "R1",
+      symbolId: "resistor",
+      placement: null,
+      reference: "R1",
+      netlist: { parameters: { value: "10k" } },
+    });
+    document.annotations.push({
+      id: "instance-value-R1",
+      kind: "instance-value",
+      binding: { kind: "instance-value", instanceId: "R1" },
+      anchor: {
+        kind: "object",
+        objectId: "R1",
+        localOffset: { x: 30, y: 0 },
+        fallbackPosition: { x: 130, y: 100 },
+      },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    });
+    const patch = (
+      before: typeof document,
+      edit: { set?: { value: string }; unset?: string[] },
+    ) => {
+      const result = executeTransaction(
+        before,
+        {
+          ...transaction(),
+          expectedRevision: before.revision,
+          edits: [
+            {
+              kind: "patch_instance_netlist_parameters",
+              instanceId: "R1",
+              ...edit,
+            },
+          ],
+        },
+        { symbolResolver: resolver },
+      );
+      if (!result.ok) throw new Error(result.error.message);
+      return result.document;
+    };
+    const emptied = patch(document, { unset: ["value"] });
+    expect(emptied.annotations[0]!.visible).not.toBe(false);
+    const retyped = patch(emptied, { set: { value: "47k" } });
+    expect(retyped.annotations[0]!.visible).not.toBe(false);
+  });
+
   it("rejects a multi-edit transaction atomically after a later precondition failure", () => {
     const document = documentWithInstance();
     const before = JSON.stringify(document);
