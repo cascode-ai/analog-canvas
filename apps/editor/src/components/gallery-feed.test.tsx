@@ -544,24 +544,6 @@ describe("GalleryWallEmpty", () => {
       }),
     );
 
-  it("says why a filtered wall could not load instead of claiming nothing matches (2026-10-23)", () => {
-    const filtered = {
-      ...createDefaultGalleryFilters(),
-      tags: ["ldo"],
-      attention: true,
-    };
-    const markup = empty(
-      { status: "unavailable", failure: "Too many requests.", entries: [] },
-      filtered,
-    );
-    expect(markup).toContain('data-testid="gallery-unavailable"');
-    expect(markup).toContain("Too many requests.");
-    expect(markup).not.toContain("No circuits match");
-    expect(empty({ status: "ready", entries: [] }, filtered)).toContain(
-      "No circuits match these filters.",
-    );
-  });
-
   it("says one sentence, whatever narrows the wall (#2758)", () => {
     const say = (
       chosen: Partial<ReturnType<typeof createDefaultGalleryFilters>>,
@@ -622,7 +604,7 @@ describe("GalleryWallEmpty", () => {
     );
     // One paragraph, however many choices emptied the wall.
     const markup = empty(
-      { status: "ready", entries: [] },
+      { entries: [] },
       { ...createDefaultGalleryFilters(), tags: ["ldo"], sim: true },
     );
     expect(markup.match(/class="gallery-status"/gu)).toHaveLength(1);
@@ -631,19 +613,19 @@ describe("GalleryWallEmpty", () => {
   it("explains empty subcomponents and combined filter walls (#2658)", () => {
     expect(
       empty(
-        { status: "ready", entries: [] },
+        { entries: [] },
         { ...createDefaultGalleryFilters(), subcomponents: "only" },
       ),
     ).toContain("No subcomponents here yet.");
     expect(
       empty(
-        { status: "ready", entries: [] },
+        { entries: [] },
         { ...createDefaultGalleryFilters(), subcomponents: "hide" },
       ),
     ).toContain("No top-level circuits here yet.");
     expect(
       empty(
-        { status: "ready", entries: [] },
+        { entries: [] },
         {
           ...createDefaultGalleryFilters(),
           withoutReference: true,
@@ -653,7 +635,7 @@ describe("GalleryWallEmpty", () => {
     ).toContain("No circuits match these filters.");
     expect(
       empty(
-        { status: "ready", entries: [] },
+        { entries: [] },
         {
           ...createDefaultGalleryFilters(),
           liked: true,
@@ -678,7 +660,7 @@ describe("GalleryWallEmpty", () => {
         count,
       }));
     const line = (counts: number[]) =>
-      empty({ status: "ready", entries: [] }, filters, wayOut(counts))
+      empty({ entries: [] }, filters, wayOut(counts))
         .replace(/<[^>]+>/gu, "")
         .replace(/^.*?(?=Remove)/u, "");
     expect(line([12])).toBe("Remove Liked for 12 circuits.");
@@ -690,7 +672,7 @@ describe("GalleryWallEmpty", () => {
     );
     expect(line([1])).toBe("Remove Liked for 1 circuit.");
     // None to offer: the message stands alone.
-    expect(empty({ status: "ready", entries: [] }, filters, [])).not.toContain(
+    expect(empty({ entries: [] }, filters, [])).not.toContain(
       "gallery-way-out",
     );
   });
@@ -739,7 +721,7 @@ describe("GalleryWallEmpty", () => {
     ) =>
       renderToStaticMarkup(
         createElement(GalleryWallEmpty, {
-          state: { status: "ready", entries: [] },
+          state: { entries: [] },
           filters: { ...createDefaultGalleryFilters(), tags: ["pll"] },
           narrowedName: null,
           signedIn: true,
@@ -786,7 +768,7 @@ describe("GalleryWallEmpty", () => {
 
     const authorVerifiedEmpty = renderToStaticMarkup(
       createElement(GalleryWallEmpty, {
-        state: { status: "ready", entries: [] },
+        state: { entries: [] },
         filters: { ...createDefaultGalleryFilters(), author: "Bob" },
         narrowedName: "Bob",
         signedIn: true,

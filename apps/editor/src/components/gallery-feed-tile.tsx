@@ -13,8 +13,6 @@ import {
 import { recordGalleryView } from "../gallery-views";
 import { loadGalleryEntry } from "../gallery-client";
 import {
-  lazy,
-  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -31,6 +29,7 @@ import { GalleryVerifiedBadge } from "./gallery-verified-badge";
 import { pushReadingEntry } from "./gallery-reading-entry";
 import type { Reading } from "./gallery-reading-card";
 import { OpenCard, preloadReadingCard } from "./gallery-open-card";
+import { galleryPart } from "./gallery-part";
 import { PHONE_QUERY } from "../phone-viewing";
 import { galleryPreviewUrl, type GalleryFeedEntry } from "../gallery-client";
 import type { GalleryLike } from "./gallery-feed-wall";
@@ -56,19 +55,27 @@ import {
 } from "../gallery-sources";
 
 const loadOwnerControls = () => import("./gallery-owner-controls");
-const GalleryTileMenu = lazy(() =>
-  loadOwnerControls().then((module) => ({
-    default: module.GalleryTileMenu,
-  })),
+// Every tile asks for these, so a failure is not said once a tile.
+const GalleryTileMenu = galleryPart(
+  () =>
+    loadOwnerControls().then((module) => ({
+      default: module.GalleryTileMenu,
+    })),
+  { failed: null },
 );
-const GalleryOwnerRejectButton = lazy(() =>
-  loadOwnerControls().then((module) => ({
-    default: module.GalleryOwnerRejectButton,
-  })),
+const GalleryOwnerRejectButton = galleryPart(
+  () =>
+    loadOwnerControls().then((module) => ({
+      default: module.GalleryOwnerRejectButton,
+    })),
+  { failed: null },
 );
 
 // A circuit's feedback loads with its opened card, never with the wall.
-const GalleryCardFeedback = lazy(() => import("./gallery-card-feedback"));
+const GalleryCardFeedback = galleryPart(
+  () => import("./gallery-card-feedback"),
+  { loading: <aside className="gallery-card-feedback" /> },
+);
 
 /**
  * Keep up to two whole chips in publication order as the masonry column or
@@ -210,8 +217,9 @@ function matchReasonText(
 }
 
 // The platform line shows only on an opened card, so it loads with it.
-const PlatformClassification = lazy(
+const PlatformClassification = galleryPart(
   () => import("./gallery-platform-classification"),
+  { failed: null },
 );
 
 const sourceLabels = {
@@ -905,11 +913,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           </span>
         ) : null}
         {enlarged && <GalleryShare entry={entry} credit={credit} />}
-        {enlarged ? (
-          <Suspense fallback={null}>
-            <PlatformClassification entry={entry} />
-          </Suspense>
-        ) : null}
+        {enlarged ? <PlatformClassification entry={entry} /> : null}
         {enlarged ? (
           <span className="gallery-reading-actions">
             {!feedbackShown && !said ? (
@@ -1005,22 +1009,20 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
         </>
       )}
       {enlarged && feedbackShown ? (
-        <Suspense fallback={<aside className="gallery-card-feedback" />}>
-          <GalleryCardFeedback
-            entry={entry}
-            viewerId={viewerId}
-            own={own}
-            startWriting={!!props.feedbackAtOpen}
-            onSignIn={() => afterClosing(requestSignIn)}
-          />
-        </Suspense>
+        <GalleryCardFeedback
+          entry={entry}
+          viewerId={viewerId}
+          own={own}
+          startWriting={!!props.feedbackAtOpen}
+          onSignIn={() => afterClosing(requestSignIn)}
+        />
       ) : null}
       {(viewerId || isOwner) &&
       setRejecting &&
       setReviewing &&
       setPresentation &&
       withdrawEntry ? (
-        <Suspense fallback={null}>
+        <>
           {isOwner && !dataset ? (
             <GalleryOwnerRejectButton
               entry={entry}
@@ -1043,7 +1045,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             onReview={() => afterClosing(() => setReviewing(entry))}
             onWithdraw={() => afterClosing(() => void withdrawEntry(entry))}
           />
-        </Suspense>
+        </>
       ) : null}
       {open ? (
         <OpenCard

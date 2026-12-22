@@ -399,6 +399,10 @@ restrictive CSP.
   **+ Netlist-ready**, **All circuits**) and a progressive footer prompt below
   exhausted pages to reveal `+N netlist-ready circuits` and `+K drafts &
 diagrams`.
+- A wall that cannot be read says why and offers **Retry** above the circuits
+  it showed before, dimmed. A part of the page whose code cannot be fetched is
+  missing alone, with a notice that offers to reload; a tile then stays closed
+  while the browser is offline.
 - An empty wall says one sentence: what a lone choice left nothing of
   (`You have not liked any circuits yet.`), else that nothing matches the
   search or these filters. When a narrower quality tier is empty while broader

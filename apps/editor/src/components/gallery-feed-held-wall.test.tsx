@@ -49,7 +49,8 @@ const page = (entries: GalleryFeedEntry[], search?: string) => ({
   ...(search === undefined ? {} : { search }),
 });
 
-it("keeps the wall on screen while a search no loaded circuit matches is answered (#2160)", async () => {
+/** Renders the wall; `list` answers its reads of circuits. */
+async function openWall(list: (url: URL) => Response | Promise<Response>) {
   window.history.replaceState(null, "", "/");
   // jsdom lays nothing out; the sidebar and the wall only watch sizes.
   vi.stubGlobal(
@@ -60,7 +61,6 @@ it("keeps the wall on screen while a search no loaded circuit matches is answere
       disconnect() {}
     },
   );
-  let answer: ((response: Response) => void) | null = null;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string) => {
@@ -74,11 +74,7 @@ it("keeps the wall on screen while a search no loaded circuit matches is answere
         // Nothing is pinned above the wall (#2758).
         if (url.searchParams.has("pinned"))
           return Response.json({ entries: [], nextCursor: null });
-        if (url.searchParams.get("q") === "bandgap")
-          return new Promise<Response>((resolve) => (answer = resolve));
-        return Response.json(
-          page([entry("m1", "Current mirror"), entry("f1", "Folded cascode")]),
-        );
+        return list(url);
       }
       return Response.json({ error: "not-found" }, { status: 404 });
     }),
@@ -88,23 +84,73 @@ it("keeps the wall on screen while a search no loaded circuit matches is answere
   const root = createRoot(host);
   await act(async () => root.render(createElement(GalleryFeed, {})));
   await act(async () => vi.dynamicImportSettled());
-  const tile = (id: string) =>
-    host.querySelector(`[data-testid="gallery-tile-${id}"]`);
+  const find = (testId: string) =>
+    host.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  return {
+    find,
+    tile: (id: string) => find(`gallery-tile-${id}`),
+    wall: () => host.querySelector("section.gallery-wall"),
+    close: async () => {
+      await act(async () => root.unmount());
+      host.remove();
+    },
+  };
+}
+
+it("keeps the wall and offers Retry when the network is gone as the filters change (#3172)", async () => {
+  let online = true;
+  const { find, tile, close } = await openWall((url) => {
+    if (!online) throw new TypeError("Failed to fetch");
+    return Response.json(
+      page([
+        url.searchParams.get("ai") === "0"
+          ? entry("h1", "Hand made")
+          : entry("m1", "Current mirror"),
+      ]),
+    );
+  });
+  await vi.waitFor(() => expect(tile("m1")).not.toBeNull());
+
+  online = false;
+  await act(async () => find("gallery-filter-human")!.click());
+  await vi.waitFor(() =>
+    expect(find("gallery-unavailable")?.textContent).toContain(
+      "Could not reach the server.",
+    ),
+  );
+  expect(tile("m1")).not.toBeNull();
+
+  online = true;
+  await act(async () =>
+    find("gallery-unavailable")!.querySelector("button")!.click(),
+  );
+  await vi.waitFor(() => expect(tile("h1")).not.toBeNull());
+  expect(tile("m1")).toBeNull();
+  expect(find("gallery-unavailable")).toBeNull();
+  await close();
+});
+
+it("keeps the wall on screen while a search no loaded circuit matches is answered (#2160)", async () => {
+  let answer: ((response: Response) => void) | null = null;
+  const { find, tile, wall, close } = await openWall((url) =>
+    url.searchParams.get("q") === "bandgap"
+      ? new Promise<Response>((resolve) => (answer = resolve))
+      : Response.json(
+          page([entry("m1", "Current mirror"), entry("f1", "Folded cascode")]),
+        ),
+  );
   await vi.waitFor(() => expect(tile("m1")).not.toBeNull());
 
   // Words no loaded circuit matches: the wall stays, dimmed, while they are
   // typed and while the server answers them.
-  const search = host.querySelector<HTMLInputElement>(
-    '[data-testid="gallery-search"]',
-  )!;
-  const wall = () => host.querySelector("section.gallery-wall");
+  const search = find("gallery-search") as HTMLInputElement;
   await typeGallerySearch(search, "bandgap", () => {
     expect(answer).toBeNull();
     expect(tile("m1")).not.toBeNull();
     expect(wall()?.getAttribute("aria-busy")).toBe("true");
   });
   await vi.waitFor(() => expect(answer).not.toBeNull(), { timeout: 2000 });
-  expect(host.querySelector('[data-testid="gallery-loading"]')).toBeNull();
+  expect(find("gallery-loading")).toBeNull();
   expect(tile("m1")).not.toBeNull();
   expect(tile("f1")).not.toBeNull();
   expect(wall()?.getAttribute("aria-busy")).toBe("true");
@@ -116,6 +162,5 @@ it("keeps the wall on screen while a search no loaded circuit matches is answere
   await vi.waitFor(() => expect(tile("b1")).not.toBeNull());
   expect(tile("m1")).toBeNull();
   expect(wall()?.getAttribute("aria-busy")).toBe("false");
-  await act(async () => root.unmount());
-  host.remove();
+  await close();
 });

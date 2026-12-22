@@ -1,13 +1,16 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   creditMetrics,
   directoryGroups,
   directoryRowsShown,
 } from "../gallery-contributors";
+import { galleryPart } from "./gallery-part";
 import type { DirectoryPage } from "./contributor-directory";
 import { useProfileEpoch, readCredit, settle } from "./portfolio-visibility";
 
-const ContributorDirectory = lazy(() => import("./contributor-directory"));
+const ContributorDirectory = galleryPart(
+  () => import("./contributor-directory"),
+);
 
 function selection() {
   const p = new URLSearchParams(location.search);
@@ -56,15 +59,13 @@ export function GalleryDirectory({ dismiss }: { dismiss: () => void }) {
     );
   }, [group, sort, ascending, q, offset, epoch]);
   return (
-    <Suspense fallback={null}>
-      <ContributorDirectory
-        dismiss={dismiss}
-        filter={filter}
-        setFilter={setFilter}
-        page={page}
-        pending={pending}
-        epoch={epoch}
-      />
-    </Suspense>
+    <ContributorDirectory
+      dismiss={dismiss}
+      filter={filter}
+      setFilter={setFilter}
+      page={page}
+      pending={pending}
+      epoch={epoch}
+    />
   );
 }

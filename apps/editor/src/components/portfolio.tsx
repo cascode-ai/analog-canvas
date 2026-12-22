@@ -1,8 +1,9 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import "../styles/gallery-entry.css";
 import "./portfolio.css";
 import { GalleryChrome } from "./gallery-chrome";
 import { HeartIcon } from "./gallery-feed-tile";
+import { galleryPart } from "./gallery-part";
 import { TilePreview } from "./tile-preview";
 import { requestSignIn } from "./sign-in-request";
 import { galleryLikeRequest } from "../gallery-like-request";
@@ -16,10 +17,10 @@ import { dateLabel } from "../date-label";
 import type { CreditMetric } from "../gallery-contributors";
 import { PortfolioInsights } from "./portfolio-insights";
 
-const MyCircuitStatistics = lazy(() =>
+const MyCircuitStatistics = galleryPart(() =>
   import("./gallery-stats").then((m) => ({ default: m.MyCircuitStatistics })),
 );
-const MySubmissionsContent = lazy(() =>
+const MySubmissionsContent = galleryPart(() =>
   import("./my-submissions").then((m) => ({
     default: m.MySubmissionsContent,
   })),
@@ -982,16 +983,10 @@ export default function PortfolioPage({
       ) : view === "insights" ? (
         <>
           <PortfolioInsights username={profile.username} />
-          {owner && (
-            <Suspense fallback={null}>
-              <MyCircuitStatistics />
-            </Suspense>
-          )}
+          {owner && <MyCircuitStatistics />}
         </>
       ) : (
-        <Suspense fallback={<p role="status">Loading…</p>}>
-          <MySubmissionsContent />
-        </Suspense>
+        <MySubmissionsContent />
       )}
     </>
   );

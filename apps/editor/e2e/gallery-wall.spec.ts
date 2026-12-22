@@ -1412,7 +1412,7 @@ test("hosted Gallery never falls back to local examples when unreachable", async
     page.getByTestId("gallery-bundled-two-stage-op-amp"),
   ).toHaveCount(0);
   await expect(page.getByTestId("gallery-feed")).toBeVisible();
-  await expect(page.getByTestId("gallery-unavailable")).toHaveText(
+  await expect(page.getByTestId("gallery-unavailable")).toContainText(
     "The server could not answer (502). Try again later.",
   );
 });

@@ -2,10 +2,14 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useState,
   type ComponentProps,
   type ComponentType,
 } from "react";
+import { OFFLINE_FAILURE } from "../request-failure";
+import { GalleryPartFailed } from "./gallery-part";
 import type { GalleryReadingCard as ReadingCard } from "./gallery-reading-card";
+import { readsEntry } from "./gallery-reading-entry";
 import type { TreeNavigation } from "./gallery-circuit-tree";
 import { useCircuitTree } from "./use-circuit-tree";
 
@@ -18,13 +22,28 @@ const loadReadingCard = () =>
     throw error;
   }));
 
-/** A tab older than the last deploy finds the card gone: its page opens. */
-function OpenCircuitPage({ entryId }: ComponentProps<typeof ReadingCard>) {
-  useEffect(
-    () => window.location.replace(`/g/${encodeURIComponent(entryId)}`),
-    [entryId],
-  );
-  return null;
+/**
+ * A tab older than the last deploy finds the card gone: its page opens. With
+ * no network that page would not open either, so the wall stays (#3172).
+ */
+function OpenCircuitPage({
+  entryId,
+  onClosed,
+}: ComponentProps<typeof ReadingCard>) {
+  const [offline] = useState(() => !window.navigator.onLine);
+  useEffect(() => {
+    if (!offline) window.location.replace(`/g/${encodeURIComponent(entryId)}`);
+  }, [entryId, offline]);
+  return offline ? (
+    <GalleryPartFailed
+      text={OFFLINE_FAILURE.message}
+      dismiss={() => {
+        // The history entry the click added is not left for a later Back.
+        if (readsEntry(entryId)) window.history.back();
+        onClosed();
+      }}
+    />
+  ) : null;
 }
 
 const GalleryReadingCard = lazy<
