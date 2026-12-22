@@ -656,6 +656,10 @@ function GalleryWallView({
         subtitle={view === "shelf" ? "My shelf" : undefined}
         visitStats={visitStats}
       />
+      {/* The tabs show it; a screen reader's outline starts here. */}
+      <h1 className="gallery-heading">
+        {view === "shelf" ? "My shelf" : "Community gallery"}
+      </h1>
 
       <div className="gallery-view-tabs">
         <div

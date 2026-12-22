@@ -149,6 +149,8 @@ describe("production entrances (Deployment rationale)", () => {
         expect(resolve(live, released)).toBe(true);
       }
     },
+    // It starts some twenty shells and Git processes.
+    30_000,
   );
 
   it("has no staging job and deploys no environment", () => {
