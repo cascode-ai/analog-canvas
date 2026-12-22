@@ -3,6 +3,7 @@ import { findBuiltInBodies } from "@icm/netlist";
 import {
   convertNetlist,
   decodeSourceContent,
+  findSourceReference,
   isSpectreSource,
   MODEL_TYPE_DESIGNATOR,
   netlistDeclarations,
@@ -70,16 +71,6 @@ export interface ImportEvidence {
   modelTypes?: Readonly<Record<string, string>>;
   /** The caller takes device types itself (an Agent's delivery). */
   givesModelTypes?: boolean;
-}
-
-/** A path as an include names it, relative to the including file. */
-function includedPath(from: string, path: string): string {
-  const parts = [...from.split("/").slice(0, -1), ...path.split("/")];
-  const resolved: string[] = [];
-  for (const part of parts)
-    if (part === "..") resolved.pop();
-    else if (part && part !== ".") resolved.push(part);
-  return resolved.join("/");
 }
 
 /** The device type a call of these ports could be given, by its letter. */
@@ -175,11 +166,12 @@ export function prepareImportSources(
       isSpectreSource(input) ? "spectre" : "spice",
     ),
   }));
+  const paths = inputs.map(({ path }) => path);
   const selected = new Set(
     declared.flatMap(({ input, declarations }) =>
       declarations.includes.map(
         ({ path, section }) =>
-          `${includedPath(input.path, path)}\u0000${section}`,
+          `${findSourceReference(input.path, path, paths).path}\u0000${section}`,
       ),
     ),
   );

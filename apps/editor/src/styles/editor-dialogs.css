@@ -890,6 +890,18 @@
   min-width: 0;
 }
 
+.netlist-entry-choices {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.netlist-entry-choices button {
+  min-height: 36px;
+  padding: 0 0.6rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
 .editor-action-dialog-body > label {
   display: grid;
   gap: var(--icm-space-1);

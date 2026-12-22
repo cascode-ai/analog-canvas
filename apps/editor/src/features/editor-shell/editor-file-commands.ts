@@ -1,3 +1,4 @@
+import { readChosenSources } from "../netlist-export/chosen-sources";
 import { importNetlistSources } from "../netlist-export/netlist-source-import";
 import type { NetlistNamingProfile } from "@icm/netlist";
 import type { CircuitProject, GridRect, SchematicDocument } from "@icm/model";
@@ -45,6 +46,9 @@ import {
   type EditorExportArtifact,
 } from "./editor-export-commands";
 
+/** Every file is the reader's choice: includes resolve among them all. */
+const CHOSEN_FILES = { includeRoot: "workspace" } as const;
+
 const CLIPBOARD_FALLBACK =
   "Clipboard unavailable; select the netlist in the sidebar and copy it";
 
@@ -74,6 +78,8 @@ export interface EditorFileCommandDependencies {
   ) => void;
   showNetlist: (mode: NetlistMode, namingProfile: NetlistNamingProfile) => void;
   setImportReport: (report: ImportReport | null) => void;
+  /** Asks which of several netlists to import; null cancels. */
+  chooseNetlistEntry: (entries: readonly string[]) => Promise<string | null>;
   setSelectionOpen: (open: boolean) => void;
   setStatus: (status: string) => void;
   /** Raise the refresh banner when an on-demand chunk has gone missing. */
@@ -98,6 +104,7 @@ export function createEditorFileCommands({
   replaceActiveProject,
   showNetlist,
   setImportReport,
+  chooseNetlistEntry,
   setSelectionOpen,
   setStatus,
   onChunkLoadFailure,
@@ -341,32 +348,21 @@ export function createEditorFileCommands({
     }
   };
 
-  /** The chosen files and the one entry among them, or null after saying why. */
+  /** The chosen netlist with what it includes, or null after saying why. */
   const readSources = async (files: readonly File[]) => {
     if (files.length === 0) return null;
-    const sourceInputs = await Promise.all(
-      [...files].map(async (file) => ({
-        path: file.webkitRelativePath || file.name,
-        bytes: new Uint8Array(await file.arrayBuffer()),
-      })),
-    );
-    const conventionalEntries = sourceInputs.filter((input) =>
-      /\.(?:cir|sp|spi|scs)$/iu.test(input.path),
-    );
-    const namedCircuitEntries = conventionalEntries.filter((input) =>
-      /^circuit\.(?:spi|scs)$/iu.test(input.path.split("/").at(-1) ?? ""),
-    );
-    const entryCandidates =
-      namedCircuitEntries.length === 1
-        ? namedCircuitEntries
-        : conventionalEntries;
-    if (entryCandidates.length !== 1) {
-      setStatus(
-        `Select one unambiguous .cir, .sp, .spi, or .scs entry and its local include files; found ${entryCandidates.length}`,
-      );
+    const { entries, inputsOf } = await readChosenSources(files);
+    if (!entries.length) {
+      setStatus("Choose a .cir, .sp, .spi or .scs netlist");
       return null;
     }
-    return { sourceInputs, entryCandidates };
+    const entryPath =
+      entries.length === 1 ? entries[0]! : await chooseNetlistEntry(entries);
+    if (entryPath === null) {
+      setStatus("Import cancelled");
+      return null;
+    }
+    return { entryPath, inputs: await inputsOf(entryPath) };
   };
 
   /** Replace the open Project with an imported one, and open its report. */
@@ -413,10 +409,7 @@ export function createEditorFileCommands({
   ): Promise<void> => {
     const sources = await readSources(files);
     if (!sources) return;
-    // readSources returns only with exactly one entry.
-    const [entry] = sources.entryCandidates;
-    if (!entry) return;
-    const entryPath = entry.path;
+    const { entryPath, inputs } = sources;
     setStatus("Importing RNL sources");
     try {
       const { planRnlImport } = await importChunk(
@@ -424,9 +417,10 @@ export function createEditorFileCommands({
         () => import("../netlist-export/rnl-import"),
       );
       const plan = await planRnlImport({
-        inputs: sources.sourceInputs,
+        inputs,
         entryPath,
         runtime: await loadRnlRuntime(),
+        compileOptions: CHOSEN_FILES,
         appearance,
       });
       const report = buildImportReport(
@@ -441,7 +435,7 @@ export function createEditorFileCommands({
       }
       await installImport("Import RNL sources", plan.project, report, {
         entryPath,
-        inputs: sources.sourceInputs,
+        inputs,
       });
     } catch (error) {
       if (error instanceof ChunkLoadError) {
@@ -459,12 +453,12 @@ export function createEditorFileCommands({
   ): Promise<void> => {
     const sources = await readSources(files);
     if (!sources) return;
-    const { sourceInputs, entryCandidates } = sources;
-    const entryPath = entryCandidates[0]!.path;
+    const { entryPath, inputs } = sources;
     setStatus("Importing SPICE sources");
     try {
-      const result = await importNetlistSources(sourceInputs, entryPath, {
+      const result = await importNetlistSources(inputs, entryPath, {
         namingProfile,
+        compileOptions: CHOSEN_FILES,
       });
       const report = buildImportReport(
         entryPath,

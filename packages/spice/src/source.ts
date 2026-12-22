@@ -85,6 +85,28 @@ function resolveInclude(
   return normalized;
 }
 
+/**
+ * The chosen file an include names: the one at that path, else the only one
+ * of its file name, since a file picker gives names without folders. With
+ * several of the name, `sameName` lists them.
+ */
+export function findSourceReference(
+  sourcePath: string,
+  requestedPath: string,
+  paths: Iterable<string>,
+): { path?: string; sameName: string[] } {
+  const chosen = [...paths];
+  const exact = resolveInclude(sourcePath, requestedPath, "");
+  if (exact && chosen.includes(exact)) return { path: exact, sameName: [] };
+  const name = (path: string) => path.split(/[\\/]/u).at(-1);
+  const sameName = chosen.filter(
+    (path) => path !== sourcePath && name(path) === name(requestedPath),
+  );
+  return sameName.length === 1
+    ? { path: sameName[0]!, sameName }
+    : { sameName };
+}
+
 async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest(
     "SHA-256",
@@ -255,11 +277,18 @@ export async function createSourceBundle(
         );
         continue;
       }
-      const resolvedPath = resolveInclude(
-        path,
-        includeStatement.requestedPath,
-        rootDirectory,
-      );
+      // A caller whose every file is the reader's choice may match by name.
+      const chosen =
+        includeRoot === "workspace"
+          ? findSourceReference(
+              path,
+              includeStatement.requestedPath,
+              loaded.files.keys(),
+            )
+          : undefined;
+      const resolvedPath =
+        chosen?.path ??
+        resolveInclude(path, includeStatement.requestedPath, rootDirectory);
       if (!resolvedPath) {
         dependencies.push({
           sourceFileId: source.id,
@@ -301,7 +330,7 @@ export async function createSourceBundle(
             "SPICE_SOURCE_INCLUDE_MISSING",
             "error",
             "source",
-            `Include target was not selected or found: ${includeStatement.requestedPath}`,
+            `Include target was not selected or found: ${includeStatement.requestedPath}${chosen?.sameName.length ? `. Several chosen files have that name: ${chosen.sameName.join(", ")}` : ""}`,
             includeStatement.sourceRef,
           ),
         );

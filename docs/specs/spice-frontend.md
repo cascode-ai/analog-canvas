@@ -48,6 +48,11 @@ adapter.
   and cycles are errors; repeats suppressed; unreachable files excluded; no
   network or simulator search paths. `.lib` elaborates only the named section
   (all text kept).
+- Files a reader or an Agent chose together (`includeRoot: "workspace"`)
+  resolve among them all: by path, else by file name where exactly one other
+  file has it; several of the name are an error that lists them. The editor
+  imports the chosen netlist no other chosen file includes and asks which when
+  several remain; of a folder it reads only what that netlist reaches.
 - An absolute, drive-qualified or URL path names an external library (a
   foundry's models): kept as written, never read, a located warning
   (`SPICE_SOURCE_INCLUDE_EXTERNAL`). A model it would define has no card in

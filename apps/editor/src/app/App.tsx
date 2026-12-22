@@ -207,6 +207,10 @@ import { createAnnotationDragController } from "../features/text-editing/annotat
 import { prepareDocumentFormulaArtifacts } from "../features/text-editing/formula-artifacts";
 import { createEditorFileCommands } from "../features/editor-shell/editor-file-commands";
 import type { ImportReport } from "../features/netlist-export/import-report";
+import {
+  NetlistEntryDialog,
+  type NetlistEntryChoice,
+} from "../features/netlist-export/netlist-entry-dialog";
 import type { RnlImportSource } from "../features/netlist-export/rnl-source-update";
 import { EditorStatusbar } from "../features/editor-shell/editor-statusbar";
 import {
@@ -1028,6 +1032,8 @@ function WorkspaceEditor({
     cameraRuntime.set(next, grid);
   };
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
+  const [netlistEntryChoice, setNetlistEntryChoice] =
+    useState<NetlistEntryChoice | null>(null);
   const [cellManagerOpen, setCellManagerOpen] = useState(false);
   // The Cell definition open in Cell properties; External Circuits keep the
   // Cell Manager dialog above.
@@ -5451,6 +5457,16 @@ function WorkspaceEditor({
       showProjectPanel("netlist");
     },
     setImportReport,
+    chooseNetlistEntry: (entries) =>
+      new Promise((resolve) =>
+        setNetlistEntryChoice({
+          entries,
+          choose: (entry) => {
+            setNetlistEntryChoice(null);
+            resolve(entry);
+          },
+        }),
+      ),
     setSelectionOpen,
     setStatus,
     onChunkLoadFailure: setChunkLoadFailure,
@@ -6230,6 +6246,9 @@ function WorkspaceEditor({
             }}
           />
         </Suspense>
+      ) : null}
+      {netlistEntryChoice ? (
+        <NetlistEntryDialog {...netlistEntryChoice} />
       ) : null}
       {interfaceConfirmation ? (
         <Suspense fallback={<EditorDialogLoading />}>
