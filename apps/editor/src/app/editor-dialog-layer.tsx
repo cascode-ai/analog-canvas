@@ -28,6 +28,7 @@ import {
   LazyPublishGalleryDialog,
   LazyRecentRecoveryDialog,
   LazyReplaceGuardDialog,
+  LazySaveConflictDialog,
   LazySaveSignInDialog,
   LazyVersionHistoryDialog,
 } from "./lazy-editor-dialogs";
@@ -42,6 +43,7 @@ export interface EditorDialogLayerProps {
   recentRecovery: ComponentProps<typeof LazyRecentRecoveryDialog> | null;
   replaceGuard: ComponentProps<typeof LazyReplaceGuardDialog> | null;
   saveSignIn: ComponentProps<typeof LazySaveSignInDialog> | null;
+  saveConflict: ComponentProps<typeof LazySaveConflictDialog> | null;
   search: ComponentProps<typeof LazyProjectSearchDialog> | null;
   insertComponent: ComponentProps<typeof LazyInsertComponentDialog> | null;
   cellManager: ComponentProps<typeof LazyCellManagerDialog> | null;
@@ -93,6 +95,7 @@ export function EditorDialogLayer({
   recentRecovery,
   replaceGuard,
   saveSignIn,
+  saveConflict,
   search,
   insertComponent,
   cellManager,
@@ -126,6 +129,7 @@ export function EditorDialogLayer({
         ) : null}
         {replaceGuard ? <LazyReplaceGuardDialog {...replaceGuard} /> : null}
         {saveSignIn ? <LazySaveSignInDialog {...saveSignIn} /> : null}
+        {saveConflict ? <LazySaveConflictDialog {...saveConflict} /> : null}
         {search ? <LazyProjectSearchDialog {...search} /> : null}
         {insertComponent ? (
           <LazyInsertComponentDialog {...insertComponent} />

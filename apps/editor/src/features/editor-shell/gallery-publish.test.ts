@@ -62,6 +62,15 @@ it("distinguishes a confirmed publication awaiting delivery from an unanswered c
   expect(describe("action-superseded")).toContain("changed since");
 });
 
+it("says what to do when the account or its confirmation no longer fits", () => {
+  const describe = (message: string) =>
+    describePublishOutcome({ status: "rejected", message });
+  expect(describe("account-changed")).toContain("signed in as another account");
+  expect(describe("open-circuit-confirmation-required")).toContain(
+    "date and time",
+  );
+});
+
 describe("canUpdateGalleryPublication", () => {
   const context = (id: string, ownerUserId: string | null) => ({
     id,

@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 
-import { SaveSignInDialog } from "./cloud-save-sign-in";
+import { SaveConflictDialog, SaveSignInDialog } from "./cloud-save-sign-in";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -34,5 +34,29 @@ it("offers a sign-in or the Project file to a signed-out Save (#2161)", async ()
     );
   });
   expect(choices.onClose).toHaveBeenCalledTimes(2);
+  await act(async () => root.unmount());
+});
+
+it("offers a copy or the newer version when a Save met one (#3170)", async () => {
+  const choices = {
+    onSaveCopy: vi.fn(),
+    onOpenNewer: vi.fn(),
+    onClose: vi.fn(),
+  };
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<SaveConflictDialog {...choices} />));
+  for (const [name, chosen] of [
+    ["Save as a copy", choices.onSaveCopy],
+    ["Open the newer version", choices.onOpenNewer],
+    ["Not now", choices.onClose],
+  ] as const) {
+    await act(async () =>
+      [...host.querySelectorAll("button")]
+        .find((button) => button.textContent === name)!
+        .click(),
+    );
+    expect(chosen).toHaveBeenCalledOnce();
+  }
   await act(async () => root.unmount());
 });

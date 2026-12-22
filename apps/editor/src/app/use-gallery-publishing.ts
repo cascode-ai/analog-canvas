@@ -14,7 +14,7 @@ import {
   type SubmissionGateReport,
 } from "@icm/derived";
 import type { CircuitProject } from "@icm/model";
-import type { SessionUser } from "../components/account";
+import { ACCOUNT_CHANGED_EVENT, type SessionUser } from "../components/account";
 import type {
   EditorDocumentController,
   useDocumentController,
@@ -143,17 +143,22 @@ export function useGalleryPublishing({
   useEffect(() => {
     let cancelled = false;
     if (!identity) return;
-    void identity.getSessionUser().then(async (user) => {
-      if (cancelled) return;
-      setPublishSession(user);
-      if (!user) {
-        setCloudProjectsReady(true);
-        return;
-      }
-      await reloadCloudProjects();
-    });
+    const load = () =>
+      void identity.getSessionUser().then(async (user) => {
+        if (cancelled) return;
+        setPublishSession(user);
+        if (!user) {
+          setCloudProjects([]);
+          setCloudProjectsReady(true);
+          return;
+        }
+        await reloadCloudProjects();
+      });
+    load();
+    window.addEventListener(ACCOUNT_CHANGED_EVENT, load);
     return () => {
       cancelled = true;
+      window.removeEventListener(ACCOUNT_CHANGED_EVENT, load);
     };
   }, [identity, reloadCloudProjects]);
 

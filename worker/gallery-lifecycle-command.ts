@@ -1,4 +1,4 @@
-import { confirmed, missing } from "./open-circuit";
+import { confirmed, refused } from "./open-circuit";
 import {
   type DurableObjectStateLike,
   type EntryRow,
@@ -208,7 +208,7 @@ export function lifecycleCommand(
       if (publicationAccountChanged(details.expectedAccountId, user.id))
         return Response.json({ error: "account-changed" }, { status: 409 });
       const grant = confirmed(details, user, id);
-      if (!grant) return missing();
+      if (!grant) return refused(details, user);
       const response = updateEntryDetails(state, {
         grant,
         ...details,

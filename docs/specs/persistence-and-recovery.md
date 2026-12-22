@@ -115,6 +115,9 @@ DELETE /api/projects/:id           explicitly delete one Project
   slot). The first Save of an unbound Project creates one; there is no second
   command that silently duplicates. A revision mismatch or capacity limit
   blocks only that Save; the server never evicts another Project.
+  On a revision mismatch a Save by hand offers a copy (`<name> (copy)`, a new
+  Project) or the newer version in another tab, which leaves the drawing here
+  as an unbound unsaved tab.
 - Summary/open include nullable `galleryEntryId` (private publication
   metadata, preserved by full backups; older backups restore unlinked).
   Save never republishes or takes over a publication; `POST` may carry an

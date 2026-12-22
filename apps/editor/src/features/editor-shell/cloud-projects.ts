@@ -401,6 +401,11 @@ export async function deleteCloudProject(
   }
 }
 
+/** What a Project's copy is called, within the name limit. */
+export function cloudProjectCopyName(name: string): string {
+  return `${name.slice(0, MAX_PROJECT_NAME_LENGTH - " (copy)".length)} (copy)`;
+}
+
 /** Card actions load current content and use the same revision-checked Save API. */
 export async function editShelfProject(
   id: string,
@@ -417,7 +422,7 @@ export async function editShelfProject(
         createIndependentProject(
           project,
           crypto.randomUUID(),
-          `${loaded.project.name.slice(0, MAX_PROJECT_NAME_LENGTH - " (copy)".length)} (copy)`,
+          cloudProjectCopyName(loaded.project.name),
         ),
         null,
         fetchLike,

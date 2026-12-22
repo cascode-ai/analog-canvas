@@ -457,17 +457,21 @@ export function describePublishOutcome(outcome: GalleryPublishOutcome): string {
             ? "This Shelf draft no longer exists or belongs to a different account. Your canvas has not been changed."
             : outcome.message === "invalid-fields"
               ? `Check the fields: a name is required, and the description can be at most ${GALLERY_DESCRIPTION_LIMIT} characters`
-              : outcome.message === "invalid-project"
-                ? "The Project failed strict validation on the server"
-                : outcome.message === "drafting-cover"
-                  ? "A white drafting line or fill covers part of the drawing. Remove it: draw nothing over wires or parts, and a crossing without a dot needs no hop"
-                  : outcome.message === "fix-locked"
-                    ? "Fixing drawings that are not your own opens once you have published 10 circuits of your own"
-                    : outcome.message === "forbidden"
-                      ? "Only the entry's owner or a moderator can update it; an AI account can take over another AI account's circuit with a take-over"
-                      : outcome.message === "take-over-forbidden"
-                        ? "Only an AI account can take over a circuit, and only another AI account's: a person's circuit is never taken over"
-                        : `The gallery rejected the submission (${outcome.message})`;
+              : outcome.message === "account-changed"
+                ? "This browser is now signed in as another account. Publish again to publish as that account"
+                : outcome.message === "open-circuit-confirmation-required"
+                  ? "The CC0 confirmation was not accepted. Check this computer's date and time, then publish again"
+                  : outcome.message === "invalid-project"
+                    ? "The Project failed strict validation on the server"
+                    : outcome.message === "drafting-cover"
+                      ? "A white drafting line or fill covers part of the drawing. Remove it: draw nothing over wires or parts, and a crossing without a dot needs no hop"
+                      : outcome.message === "fix-locked"
+                        ? "Fixing drawings that are not your own opens once you have published 10 circuits of your own"
+                        : outcome.message === "forbidden"
+                          ? "Only the entry's owner or a moderator can update it; an AI account can take over another AI account's circuit with a take-over"
+                          : outcome.message === "take-over-forbidden"
+                            ? "Only an AI account can take over a circuit, and only another AI account's: a person's circuit is never taken over"
+                            : `The gallery rejected the submission (${outcome.message})`;
     case "unreachable":
       return `Could not reach the gallery: ${outcome.message}`;
   }

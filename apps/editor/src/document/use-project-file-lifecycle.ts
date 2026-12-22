@@ -7,6 +7,7 @@ import type {
   NativeSaveOutcome,
 } from "../hosts/native-project-store";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { createEmptyProject, createId } from "@icm/model";
 import type { CircuitProject, GridRect, SchematicDocument } from "@icm/model";
@@ -297,6 +298,8 @@ export function useProjectFileLifecycle({
   const [replaceGuardSaving, setReplaceGuardSaving] = useState(false);
   /** A Save by hand found no account: Sign in to save is open. */
   const [saveSignInOpen, setSaveSignInOpen] = useState(false);
+  /** A Save by hand met a newer Cloud version: its two ways out are open. */
+  const [saveConflictOpen, setSaveConflictOpen] = useState(false);
   const [recoveryDialogOpen, setRecoveryDialogOpen] = useState(false);
   // Offered once: Ignore and Restore are remembered across reloads.
   const [dismissedStartupRecoveries, setDismissedStartupRecoveries] = useState(
@@ -533,6 +536,8 @@ export function useProjectFileLifecycle({
       // Signed out, the person is asked how to keep the work instead of a
       // line in the status bar (#2161).
       if (outcome.status === "signed-out") setSaveSignInOpen(true);
+      // Saved elsewhere since: a copy, or the newer version (#3170).
+      if (outcome.status === "conflict") setSaveConflictOpen(true);
       return outcome;
     });
   }
@@ -1060,10 +1065,12 @@ export function useProjectFileLifecycle({
     projectId: string,
     inTab = false,
     background = false,
+    /** Runs once the Project has been read, just before its tab opens. */
+    beforeOpening?: () => void,
   ): Promise<{ applied: boolean; message?: string }> {
     if (!projectStore)
       return { applied: false, message: "Cloud storage is unavailable" };
-    if (inTab) {
+    if (inTab && !beforeOpening) {
       const existing = selectOpenCloudProject?.(projectId, background);
       if (existing) {
         const applied = await existing;
@@ -1124,6 +1131,7 @@ export function useProjectFileLifecycle({
         savedBaseline: baseline,
       };
       if (inTab && openProjectInTab) {
+        beforeOpening?.();
         if (
           !(await openProjectInTab(
             staged.project,
@@ -1153,6 +1161,34 @@ export function useProjectFileLifecycle({
     }
     await guardDirtyReplacement(`Open Cloud Project ${cloud.name}`, install);
     return { applied };
+  }
+
+  /**
+   * The conflict's newer version, in a tab of its own. This tab keeps its
+   * drawing as an unsaved one that no longer belongs to the Cloud Project.
+   */
+  async function openNewerCloudVersion(): Promise<void> {
+    setSaveConflictOpen(false);
+    const binding = cloudBinding;
+    const baseline = savedProjectBaseline;
+    if (!binding) return;
+    const opened = await openCloudProjectById(binding.id, true, false, () =>
+      // The tab strip keeps the outgoing tab as last rendered.
+      flushSync(() => {
+        setCloudBinding(null);
+        setSavedProjectBaseline(null);
+        setPersistenceState("dirty");
+      }),
+    );
+    if (opened.applied) {
+      setStatus(
+        "Opened the newer version. Your unsaved drawing stays in its own tab.",
+      );
+      return;
+    }
+    setCloudBinding(binding);
+    setSavedProjectBaseline(baseline);
+    setPersistenceState("conflict");
   }
 
   useEffect(() => {
@@ -1286,6 +1322,7 @@ export function useProjectFileLifecycle({
       persistenceChangeRef.current = null;
       setReplaceGuard(null);
       setSaveSignInOpen(false);
+      setSaveConflictOpen(false);
       setRecoveryDialogOpen(false);
       if (session.cloudBinding)
         rememberRecentCloudProject(session.cloudBinding.id);
@@ -1304,6 +1341,9 @@ export function useProjectFileLifecycle({
     replaceGuardSaving,
     saveSignInOpen,
     closeSaveSignIn: () => setSaveSignInOpen(false),
+    saveConflictOpen,
+    closeSaveConflict: () => setSaveConflictOpen(false),
+    openNewerCloudVersion,
     recoveryDialogOpen,
     startupRecovery,
     startupCloudProjectId,

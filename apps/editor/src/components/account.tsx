@@ -139,6 +139,18 @@ export async function readSignedInAccount(
   return session.available ? (session.user?.id ?? null) : undefined;
 }
 
+/**
+ * The server just refused this page's session: signed out, or signed in to
+ * another account from another tab. Reads it again for the whole page.
+ */
+export async function rereadSession(
+  fetchLike: typeof fetch = fetch,
+): Promise<void> {
+  const session = await readSessionUser(fetchLike, true);
+  if (session.available && typeof window !== "undefined")
+    window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
+}
+
 async function readAuthProviders(
   fetchLike: typeof fetch,
 ): Promise<AuthProviders | null> {

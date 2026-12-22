@@ -1383,6 +1383,9 @@ function WorkspaceEditor({
     exportAndContinueReplaceGuard,
     saveSignInOpen,
     closeSaveSignIn,
+    saveConflictOpen,
+    closeSaveConflict,
+    openNewerCloudVersion,
     dismissStartupRecovery,
     createNewProject,
     revertToSavedProjectBaseline,
@@ -6522,6 +6525,10 @@ function WorkspaceEditor({
         exportAndContinueReplaceGuard={exportAndContinueReplaceGuard}
         saveSignInOpen={saveSignInOpen}
         closeSaveSignIn={closeSaveSignIn}
+        saveConflictOpen={saveConflictOpen}
+        closeSaveConflict={closeSaveConflict}
+        openNewerCloudVersion={openNewerCloudVersion}
+        saveProjectToCloud={saveProjectToCloud}
         exportProjectFile={exportProjectFile}
         dismissStartupRecovery={dismissStartupRecovery}
         restoreRecoverySession={restoreRecoverySession}

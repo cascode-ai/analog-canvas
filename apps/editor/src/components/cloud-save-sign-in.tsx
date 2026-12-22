@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 export interface CloudSaveSignInProps {
   /** Opens the page header's sign-in choices (GitHub, Google, email). */
@@ -67,6 +67,80 @@ export function SaveSignInDialog({
   onDownload,
   onClose,
 }: SaveSignInDialogProps) {
+  return (
+    <SaveDialog
+      title="Sign in to save"
+      testId="save-sign-in-dialog"
+      onClose={onClose}
+    >
+      <CloudSaveSignIn
+        onSignIn={onSignIn}
+        onExport={onDownload}
+        exportLabel="Download project file"
+      />
+    </SaveDialog>
+  );
+}
+
+export interface SaveConflictDialogProps {
+  /** Saves this drawing as a new Cloud Project. */
+  onSaveCopy(): void;
+  /** Opens the newer version in a tab beside this drawing. */
+  onOpenNewer(): void;
+  onClose(): void;
+}
+
+/**
+ * File > Save or Ctrl/Cmd+S on a Cloud Project saved elsewhere since it was
+ * opened (#3170). Nothing is overwritten: the drawing becomes a copy, or
+ * stays unsaved in its tab while the newer version opens in another.
+ */
+export function SaveConflictDialog({
+  onSaveCopy,
+  onOpenNewer,
+  onClose,
+}: SaveConflictDialogProps) {
+  return (
+    <SaveDialog
+      title="A newer version was saved elsewhere"
+      testId="save-conflict-dialog"
+      onClose={onClose}
+    >
+      <div className="cloud-save-sign-in">
+        <p role="alert">
+          This Project was saved in another tab or on another device after you
+          opened it here. Your drawing is not saved yet, and nothing was
+          overwritten.
+        </p>
+        <div className="cloud-save-sign-in-actions">
+          <button
+            type="button"
+            className="cloud-save-sign-in-primary"
+            onClick={onSaveCopy}
+          >
+            Save as a copy
+          </button>
+          <button type="button" onClick={onOpenNewer}>
+            Open the newer version
+          </button>
+        </div>
+      </div>
+    </SaveDialog>
+  );
+}
+
+/** A Save that needs a choice; Escape and Not now leave the work unsaved. */
+function SaveDialog({
+  title,
+  testId,
+  onClose,
+  children,
+}: {
+  title: string;
+  testId: string;
+  onClose(): void;
+  children: ReactNode;
+}) {
   const dialog = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() =>
@@ -89,7 +163,7 @@ export function SaveSignInDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="save-sign-in-title"
-        data-testid="save-sign-in-dialog"
+        data-testid={testId}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();
@@ -98,12 +172,8 @@ export function SaveSignInDialog({
         }}
       >
         <div className="replace-guard-copy">
-          <h2 id="save-sign-in-title">Sign in to save</h2>
-          <CloudSaveSignIn
-            onSignIn={onSignIn}
-            onExport={onDownload}
-            exportLabel="Download project file"
-          />
+          <h2 id="save-sign-in-title">{title}</h2>
+          {children}
         </div>
         <div className="replace-guard-actions">
           <button

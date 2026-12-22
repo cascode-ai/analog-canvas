@@ -1,3 +1,5 @@
+import { rereadSession } from "./components/account";
+
 type Pending = {
   dedication?: { time: number };
   fingerprint: string;
@@ -77,18 +79,40 @@ async function prepareOnce(
   }
 }
 
-/** Keep one publication intent across an uncertain reply and a page reload. */
+/** Every Gallery write a person makes. A refused session is read again, so
+ * the page offers sign-in or names the account it now is. */
 export async function galleryPublicationRequest(
   path: string,
   init: RequestInit,
   fetchLike: typeof fetch = fetch,
-  {
-    accountId,
-    onConfirmed,
-  }: {
-    accountId?: string | undefined;
-    onConfirmed?: (replayed: boolean) => void;
-  } = {},
+  options: PublicationRequestOptions = {},
+): Promise<Response> {
+  const response = await sendPublication(path, init, fetchLike, options);
+  if (response.status === 401 || (await isAccountChange(response)))
+    await rereadSession(fetchLike);
+  return response;
+}
+
+async function isAccountChange(response: Response): Promise<boolean> {
+  if (response.status !== 409) return false;
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => null)) as { error?: unknown } | null;
+  return body?.error === "account-changed";
+}
+
+interface PublicationRequestOptions {
+  accountId?: string | undefined;
+  onConfirmed?: (replayed: boolean) => void;
+}
+
+/** Keep one publication intent across an uncertain reply and a page reload. */
+async function sendPublication(
+  path: string,
+  init: RequestInit,
+  fetchLike: typeof fetch,
+  { accountId, onConfirmed }: PublicationRequestOptions,
 ): Promise<Response> {
   const endpoint = `canvas-publication:${init.method ?? "POST"}:${path}`;
   const identity = accountId ? `${endpoint}:account:${accountId}` : endpoint;
