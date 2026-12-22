@@ -8,6 +8,7 @@ import {
   type WallReturn,
   type WallPosition,
 } from "./gallery-wall-return";
+import { galleryFocusEntryId } from "../gallery-focus";
 import { gallerySearchQuery } from "../gallery-search";
 /**
  * What the wall holds and how it loads: the first page and every later one,
@@ -719,7 +720,12 @@ export function useGalleryWall({
       useLanding && preload?.feed
         ? preload.feed
         : loadGalleryWall(fetch, feedQuery);
-    const record = shelfReturn.current ?? takeWallReturn();
+    // A link to one circuit opens the wall afresh: the tab's last wall would
+    // put back the circuit linked before it (#3175).
+    const left = takeWallReturn();
+    const record =
+      shelfReturn.current ??
+      (galleryFocusEntryId(window.location.search) === null ? left : null);
     shelfReturn.current = record; // StrictMode can replay this effect before identity resolves.
     let restored: WallReturn | undefined;
     let confirmedReader: string | undefined;

@@ -622,7 +622,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
               AI
             </span>
           ) : null}
-          {(enlarged ? openedMeasurement?.simVerified : entry.simVerified) ? (
+          {(openedMeasurement ?? entry).simVerified ? (
             <span
               className="gallery-tile-mark gallery-tile-sim"
               data-testid={`gallery-sim-${entry.id}`}
@@ -814,13 +814,15 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             </>
           ) : null}
         </span>
-        {openedMeasurement ? (
-          <GalleryMeasurement data={openedMeasurement} />
-        ) : null}
-        {enlarged && entry.card?.feature && (
-          <span className="gallery-tile-facts">{entry.card.feature}</span>
-        )}
-        {!enlarged && entry.card && (
+        {openedMeasurement?.report ? (
+          <>
+            <GalleryMeasurement data={openedMeasurement} />
+            {entry.card?.feature && (
+              <span className="gallery-tile-facts">{entry.card.feature}</span>
+            )}
+          </>
+        ) : entry.card ? (
+          // The wall's own readings, until the opened card has better (#3175).
           <span className="gallery-tile-facts">
             {entry.card.metrics.length > 0 && (
               <span className="gallery-tile-metrics">
@@ -871,7 +873,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
             )}
             {entry.card.feature && <span>{entry.card.feature}</span>}
           </span>
-        )}
+        ) : null}
         {enlarged && entry.description ? (
           <span
             className="gallery-reading-description"

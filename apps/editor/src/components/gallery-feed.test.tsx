@@ -897,6 +897,20 @@ describe("The Sim mark", () => {
     expect(card("target")).toContain(">11.9664 MHz<");
   });
 
+  it("opens with the wall card's Sim mark and readings, before and without better ones (#3175)", () => {
+    const opened = tile(
+      {
+        ...entry,
+        simVerified: true,
+        card: { source: "measured", metrics: ["UGBW 12 MHz"], conditions: [] },
+        cardReadings: [{ label: "UGBW", value: "12 MHz" }],
+      },
+      true,
+    );
+    expect(opened).toContain(`gallery-sim-${entry.id}`);
+    expect(opened).toContain(">12 MHz<");
+  });
+
   it("opens into the same card, with the rest of the circuit and a way into the editor (#2758)", () => {
     const shown = {
       ...entry,

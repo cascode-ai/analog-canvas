@@ -486,8 +486,9 @@ const otherUnitBoundary = unitBoundary("\\p{L}%°√");
 const authorQuantity = new RegExp(`^${quantityText}$`, "u");
 const latinUnitSpelling = new RegExp(`^${latinUnit}$`, "u");
 const otherUnitSpelling = new RegExp(`^${otherUnit}$`, "u");
+// A number after a slash is the end of a ratio (W/L=4/1 um), not a quantity.
 const printedQuantity = new RegExp(
-  `(?<![A-Za-z0-9_.,+<>≤≥≈~±–—−-])(${quantityText})(?:-|${horizontalSpace}*)(${latinUnit}${latinUnitBoundary}|${otherUnit}${otherUnitBoundary})`,
+  `(?<!/${horizontalSpace}*)(?<![A-Za-z0-9_.,+<>≤≥≈~±–—−-])(${quantityText})(?:-|${horizontalSpace}*)(${latinUnit}${latinUnitBoundary}|${otherUnit}${otherUnitBoundary})`,
   "gu",
 );
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
@@ -549,7 +550,7 @@ function hasQuantity(
   );
   return [...source.matchAll(exact)].some((match) => {
     const before = source.slice(0, match.index);
-    if (/(?:[+<>≤≥≈~±–—-] *|\bto *|(?:^|[^\p{L}\p{N}_])\d+ +)$/u.test(before))
+    if (/(?:[/+<>≤≥≈~±–—-] *|\bto *|(?:^|[^\p{L}\p{N}_])\d+ +)$/u.test(before))
       return false;
     if (!evidence) return true;
     // A short model quote can omit the attribution around a printed quantity.
