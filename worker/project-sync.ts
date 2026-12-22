@@ -230,16 +230,24 @@ async function coordinatedPull(
   env: GalleryEnv,
   foreground: boolean,
 ): Promise<Delivery> {
-  if (env.PROJECT_REGION !== "cn") return pullProjectSync(env, 120_000);
+  if (env.PROJECT_REGION !== "cn") return pullProjectSync(env, "background");
   const token = crypto.randomUUID();
   const lock = await projectStore(env, "sync-create-pull-lock", {
     token,
     foreground,
   });
-  if (!lock.ok || !((await lock.json()) as { acquired?: boolean }).acquired)
-    return { status: "retry", stage: "pull-in-progress" };
+  if (!lock.ok)
+    return {
+      status: "blocked",
+      stage: "local-status",
+      httpStatus: lock.status,
+    };
+  if (!((await lock.json()) as { acquired?: boolean }).acquired)
+    return foreground
+      ? { status: "retry", stage: "pull-in-progress" }
+      : pullProjectSync(env, "busy");
   try {
-    return await pullProjectSync(env, foreground ? 2_000 : 120_000);
+    return await pullProjectSync(env, foreground ? "foreground" : "background");
   } finally {
     await projectStore(env, "sync-create-pull-lock", { token, release: true });
   }
@@ -247,9 +255,9 @@ async function coordinatedPull(
 
 async function pullProjectSync(
   env: GalleryEnv,
-  timeout: number,
+  mode: "background" | "foreground" | "busy",
 ): Promise<Delivery> {
-  const budget = AbortSignal.timeout(timeout);
+  const budget = AbortSignal.timeout(mode === "foreground" ? 2_000 : 120_000);
   if (
     !env.PROJECTS ||
     !env.PROJECT_SYNC_PEER_URL ||
@@ -261,6 +269,15 @@ async function pullProjectSync(
     const localResponse = await projectStore(env, "sync-status", {});
     if (!localResponse.ok)
       return { status: "blocked", stage, httpStatus: localResponse.status };
+    const local = (await localResponse.json()) as ProjectSyncStatus;
+    // A lease can outlive its worker and an event response can take minutes.
+    // Verify restart safety independently, without advancing either cursor.
+    if (env.PROJECT_REGION === "cn" && mode !== "foreground" && local.fenced) {
+      const proof = await reconcileProjectPeer(env);
+      if ("failure" in proof && (mode === "busy" || !proof.retryWithPull))
+        return proof.failure;
+    }
+    if (mode === "busy") return { status: "retry", stage: "pull-in-progress" };
     stage = "peer-pull";
     const response = await fetch(
       new URL("/api/project-sync/pull", peerOrigin(env.PROJECT_SYNC_PEER_URL)),
@@ -273,7 +290,7 @@ async function pullProjectSync(
           Authorization: `Bearer ${env.PROJECT_SYNC_PEER_TOKEN}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ status: await localResponse.json() }),
+        body: JSON.stringify({ status: local }),
       },
     );
     if (!response.ok) return peerFailure(stage, response);
@@ -303,13 +320,21 @@ async function pullProjectSync(
   }
 }
 
-async function deliverProjectSync(env: GalleryEnv): Promise<Delivery> {
+async function reconcileProjectPeer(env: GalleryEnv): Promise<
+  | { failure: Delivery; retryWithPull?: boolean }
+  | {
+      peer: URL;
+      headers: Record<string, string>;
+      remote: ProjectSyncStatus;
+      local: ProjectSyncStatus;
+    }
+> {
   if (
     !env.PROJECTS ||
     !env.PROJECT_SYNC_PEER_URL ||
     !env.PROJECT_SYNC_PEER_TOKEN
   )
-    return { status: "disabled", stage: "configuration" };
+    return { failure: { status: "disabled", stage: "configuration" } };
   let stage = "peer-status";
   try {
     const peer = peerOrigin(env.PROJECT_SYNC_PEER_URL);
@@ -322,18 +347,37 @@ async function deliverProjectSync(env: GalleryEnv): Promise<Delivery> {
       redirect: "manual",
       signal: AbortSignal.timeout(10000),
     });
-    if (!response.ok) return peerFailure(stage, response);
+    if (!response.ok) {
+      const failure = peerFailure(stage, response);
+      return { failure, retryWithPull: failure.status === "retry" };
+    }
     const remote = (await readSyncJson(response, 4096)) as ProjectSyncStatus;
     stage = "local-status";
-    const local = (await (
-      await projectStore(env, "sync-status", {})
-    ).json()) as ProjectSyncStatus;
+    const status = await projectStore(env, "sync-status", {});
+    if (!status.ok)
+      return {
+        failure: { status: "blocked", stage, httpStatus: status.status },
+      };
+    const local = (await status.json()) as ProjectSyncStatus;
     stage = "reconcile";
     const reconciled = await projectStore(env, "sync-reconcile", {
       peer: remote,
     });
-    if (!reconciled.ok)
-      return { status: "blocked", stage, httpStatus: reconciled.status };
+    if (!reconciled.ok) {
+      // A restored peer needs our receipt to persist its own recovery floor.
+      // Only the lease holder can provide it through the normal pull.
+      const receipt = local.received;
+      return {
+        failure: { status: "blocked", stage, httpStatus: reconciled.status },
+        retryWithPull:
+          !!receipt &&
+          remote?.origin === receipt.origin &&
+          remote.epoch === receipt.epoch &&
+          Number.isSafeInteger(remote.sequence) &&
+          remote.sequence >= 0 &&
+          remote.sequence < receipt.sequence,
+      };
+    }
     if (
       !["cn", "overseas"].includes(remote.origin) ||
       remote.origin === local.origin ||
@@ -343,8 +387,22 @@ async function deliverProjectSync(env: GalleryEnv): Promise<Delivery> {
           !Number.isSafeInteger(remote.received.sequence) ||
           remote.received.sequence < 0))
     )
-      return { status: "blocked", stage };
-    stage = "export-event";
+      return { failure: { status: "blocked", stage } };
+    return { peer, headers, remote, local };
+  } catch {
+    return {
+      failure: { status: "retry", stage },
+      retryWithPull: stage === "peer-status",
+    };
+  }
+}
+
+async function deliverProjectSync(env: GalleryEnv): Promise<Delivery> {
+  const proof = await reconcileProjectPeer(env);
+  if ("failure" in proof) return proof.failure;
+  const { peer, headers, remote, local } = proof;
+  let stage = "export-event";
+  try {
     const after = remote.received?.sequence ?? 0;
     const exported = await projectStore(env, "sync-events", { after });
     if (!exported.ok)

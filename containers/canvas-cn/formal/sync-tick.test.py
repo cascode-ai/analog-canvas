@@ -89,6 +89,14 @@ class SyncTickTest(unittest.TestCase):
             ('GET', '/api/project-sync/status', 'Bearer private-peer-test'),
         ])
 
+    def test_busy_pull_reports_the_lease_without_claiming_catch_up(self):
+        self.pump = dict(status='retry', direction='pull', stage='pull-in-progress')
+        result = self.run_tick()
+        report = json.loads(result.stdout)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual((report['reason'], report['direction'], report.get('stage')),
+                         ('retry', 'pull', 'pull-in-progress'))
+
     def test_fast_deliveries_catch_up_in_order_and_stop_at_the_first_retry(self):
         self.deliveries = [
             ({'status': 'sent'}, dict(self.status, pending=2, acknowledged=2)),

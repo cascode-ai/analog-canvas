@@ -128,7 +128,7 @@ def run(args):
     result['acknowledged'] = status['acknowledged']
     if pump.get('direction') in ('pull', 'push'):
         result['direction'] = pump['direction']
-    if pump.get('stage') in ('configuration', 'local-status', 'peer-pull', 'peer-response', 'reconcile',
+    if pump.get('stage') in ('configuration', 'local-status', 'pull-in-progress', 'peer-pull', 'peer-response', 'reconcile',
                              'decode-event', 'receive-event', 'peer-status', 'export-event', 'send-event',
                              'peer-receipt', 'acknowledge'):
         result['stage'] = pump['stage']

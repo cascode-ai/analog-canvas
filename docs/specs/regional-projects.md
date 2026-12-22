@@ -135,10 +135,11 @@ region's writer activates.
   must recover from a newer checkpoint. Keep a rollback that can read that
   floor once compaction starts. Monitor pending count, oldest pending time,
   bytes, delivery status and consecutive failures.
-- Restart fences writes until peer reconciliation. A peer receipt beyond the
-  restored local high-water mark requires recovery from a newer complete state;
-  lowering the peer cursor cannot erase that evidence. The implementation never
-  resets epochs or reconstructs missing acknowledged writes automatically.
+- Restart fences writes until successful peer reconciliation. A cursor below
+  the compacted floor leaves the fence unchanged. A receipt beyond the restored
+  local high-water mark requires a newer complete state. Lowering the peer
+  cursor cannot erase that evidence. Never reset epochs or reconstruct
+  missing acknowledged writes automatically.
 - Source capture emits one existing Project plus its retained history per seed
   call. It queues changed legacy Project IDs transactionally after first
   capture, then seeds their latest state or deletion. Regional live writes
@@ -168,9 +169,12 @@ region's writer activates.
   Each `/run` pulls at most one event, then delivers at most one local event.
   A host tick may repeat successful exchanges serially within a bounded budget.
   Stop on pressure, a fence, stalled progress or an unsuccessful delivery.
-  Pull reconciles peer status and verifies its receipt before acknowledging
-  delivery. A lost pull response is retried from durable receipts; it never
-  permits lowering a recovery fence or exposing an inbound domestic listener.
+  A fenced domestic `/run` requests fresh peer status even while an earlier
+  pull holds the lease. Verification alone leaves both cursors unchanged.
+  A busy pull reports `retry` at `pull-in-progress`. Only the lease holder can
+  fall back to pull when status is unavailable or the peer needs evidence of
+  a rewind. Pull verifies the receipt before acknowledging delivery. Retry a
+  lost reply from durable receipts without exposing an inbound domestic listener.
 
 ## Contract
 

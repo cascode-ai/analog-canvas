@@ -15,6 +15,217 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
+const secret = "isolated-pull-authority-secret-for-test";
+
+function replica(
+  region: "cn" | "overseas",
+  auth: ReturnType<typeof environment>,
+) {
+  const state = sqliteState();
+  let store = new RegionalProjectDO(state, { PROJECT_REGION: region });
+  return {
+    env: {
+      ...auth,
+      PROJECT_SYNC_TOKEN: `${region}-peer`,
+      PROJECT_SYNC_ADMIN_TOKEN: "test-admin",
+      PROJECT_IDENTITY_URL: `${ORIGIN}/api/auth/regional/identities`,
+      PROJECT_IDENTITY_TOKEN: secret,
+      ...(region === "cn"
+        ? {
+            PROJECT_SYNC_PULL: "true",
+            PROJECT_SYNC_PEER_URL: ORIGIN,
+            PROJECT_SYNC_PEER_TOKEN: "overseas-peer",
+          }
+        : {}),
+      PROJECTS: {
+        getByName: () => ({
+          fetch: (url: string, init?: RequestInit) =>
+            store.fetch(new Request(url, init)),
+        }),
+      },
+    },
+    restart: (compress = false, migrateLegacyCounter = false) => {
+      if (migrateLegacyCounter) {
+        for (const event of ["insert", "update", "delete"])
+          state.storage.sql.exec(`DROP TRIGGER project_sync_size_${event}`);
+        state.storage.sql.exec("DROP TABLE project_sync_size");
+      }
+      store = new RegionalProjectDO(state, {
+        PROJECT_REGION: region,
+        PROJECT_SYNC_COMPRESS_JOURNAL: compress ? "true" : "false",
+      });
+    },
+  };
+}
+
+async function restartedDomestic() {
+  const { env: bindings, restart } = replica("cn", environment());
+  const env = { ...bindings, PROJECT_REGION: "cn" as const };
+  const lock = (release: boolean) =>
+    env.PROJECTS.getByName().fetch("https://projects/sync-create-pull-lock", {
+      method: "POST",
+      body: JSON.stringify({ token: "old-pull", release }),
+    });
+  expect(await (await lock(false)).json()).toEqual({ acquired: true });
+  restart();
+  const call = async (path: "run" | "status") =>
+    (
+      await route(
+        env,
+        new Request(`https://cn.test/api/project-sync/${path}`, {
+          method: path === "run" ? "POST" : "GET",
+          headers: {
+            Authorization:
+              path === "run" ? "Bearer test-admin" : "Bearer cn-peer",
+          },
+        }),
+      )
+    ).json();
+  return {
+    run: () => call("run"),
+    status: () => call("status"),
+    release: () => lock(true),
+  };
+}
+
+it("verifies a restarted domestic journal while a previous pull still holds its lease", async () => {
+  const domestic = await restartedDomestic();
+  const peer = {
+    origin: "overseas",
+    epoch: "remote",
+    sequence: 0,
+    received: null,
+  };
+  const requests: Request[] = [];
+  vi.stubGlobal("fetch", async (input: URL, init: RequestInit) => {
+    const request = new Request(input, init);
+    requests.push(request);
+    return Response.json(
+      request.method === "GET" ? peer : { peer, events: [] },
+    );
+  });
+  expect((await domestic.status()).fenced).toBe(true);
+  const busy = {
+    status: "retry",
+    direction: "pull",
+    stage: "pull-in-progress",
+  };
+  expect(await domestic.run()).toEqual(busy);
+  expect(await domestic.status()).toMatchObject({
+    fenced: false,
+    received: null,
+    acknowledged: 0,
+    pending: 0,
+  });
+  expect(await domestic.run()).toEqual(busy);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({
+    method: "GET",
+    url: ORIGIN + "/api/project-sync/status",
+    redirect: "manual",
+  });
+  expect(requests[0]!.headers.get("Authorization")).toBe(
+    "Bearer overseas-peer",
+  );
+  await domestic.release();
+  expect(await domestic.run()).toEqual({ status: "caught-up" });
+});
+
+it("recovers writes before a lost event response without claiming delivery", async () => {
+  const domestic = await restartedDomestic();
+  await domestic.release();
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", async (url: URL) => {
+    calls.push(url.pathname);
+    if (url.pathname.endsWith("/pull")) throw new Error("lost response");
+    return Response.json({
+      origin: "overseas",
+      epoch: "remote",
+      sequence: 1,
+      received: null,
+    });
+  });
+  expect(await domestic.run()).toEqual({
+    status: "retry",
+    direction: "pull",
+    stage: "peer-pull",
+  });
+  expect(await domestic.status()).toMatchObject({
+    fenced: false,
+    received: null,
+    acknowledged: 0,
+  });
+  expect(calls).toEqual(["/api/project-sync/status", "/api/project-sync/pull"]);
+});
+
+it("can reconcile from a normal leased pull during a peer status outage", async () => {
+  const domestic = await restartedDomestic();
+  await domestic.release();
+  const calls: string[] = [];
+  const peer = {
+    origin: "overseas",
+    epoch: "remote",
+    sequence: 0,
+    received: null,
+  };
+  vi.stubGlobal("fetch", async (url: URL) => {
+    calls.push(url.pathname);
+    if (url.pathname.endsWith("/pull"))
+      return Response.json({ peer, events: [] });
+    throw new Error("status unavailable");
+  });
+  expect(await domestic.run()).toMatchObject({
+    status: "retry",
+    stage: "peer-status",
+    direction: "push",
+  });
+  expect(calls).toEqual([
+    "/api/project-sync/status",
+    "/api/project-sync/pull",
+    "/api/project-sync/status",
+  ]);
+  expect(await domestic.status()).toMatchObject({
+    fenced: false,
+    received: null,
+    acknowledged: 0,
+  });
+});
+
+it("keeps a restarted journal fenced across unavailable and contradictory peer evidence", async () => {
+  const domestic = await restartedDomestic();
+  const { epoch } = await domestic.status();
+  const peer = {
+    origin: "overseas",
+    epoch: "remote",
+    sequence: 0,
+    received: null,
+  };
+  const ahead = { origin: "cn", epoch, sequence: 1, hash: "a".repeat(64) };
+  const responses = [
+    Response.redirect("https://untrusted.test/", 302),
+    new Response(" ".repeat(4096) + JSON.stringify(peer)),
+    Response.json({ ...peer, compactedThrough: -1 }),
+    Response.json({ ...peer, sequence: 1, compactedThrough: 1 }),
+    Response.json({ ...peer, received: ahead }),
+    Response.json(peer),
+  ];
+  vi.stubGlobal("fetch", async () => responses.shift());
+  for (const failure of [
+    { status: "blocked", stage: "peer-status", httpStatus: 302 },
+    { status: "retry", stage: "peer-status" },
+    { status: "blocked", stage: "reconcile", httpStatus: 409 },
+    { status: "blocked", stage: "reconcile", httpStatus: 409 },
+    { status: "blocked", stage: "reconcile", httpStatus: 409 },
+    { status: "blocked", stage: "reconcile", httpStatus: 409 },
+  ]) {
+    expect(await domestic.run()).toEqual({ ...failure, direction: "pull" });
+    expect(await domestic.status()).toMatchObject({
+      fenced: true,
+      acknowledged: 0,
+    });
+  }
+});
+
 it.each([
   { losePullReply: false, compressed: false },
   { losePullReply: true, compressed: false },
@@ -22,7 +233,6 @@ it.each([
 ])(
   "synchronizes both ways and recovers restarts (lost reply: $losePullReply, compressed journal: $compressed)",
   async ({ losePullReply, compressed }) => {
-    const secret = "isolated-pull-authority-secret-for-test";
     const config = JSON.stringify({
       origin: ORIGIN,
       clientOrigin: "https://cn.test",
@@ -30,45 +240,8 @@ it.each([
     });
     const auth = environment({ AUTH_REGIONAL_AUTHORITY: config });
     const cookie = await makerOf(auth);
-    const make = (region: "cn" | "overseas") => {
-      const state = sqliteState();
-      let store = new RegionalProjectDO(state, { PROJECT_REGION: region });
-      return {
-        env: {
-          ...auth,
-          PROJECT_SYNC_TOKEN: `${region}-peer`,
-          PROJECT_SYNC_ADMIN_TOKEN: "test-admin",
-          PROJECT_IDENTITY_URL: `${ORIGIN}/api/auth/regional/identities`,
-          PROJECT_IDENTITY_TOKEN: secret,
-          ...(region === "cn"
-            ? {
-                PROJECT_SYNC_PULL: "true",
-                PROJECT_SYNC_PEER_URL: ORIGIN,
-                PROJECT_SYNC_PEER_TOKEN: "overseas-peer",
-              }
-            : {}),
-          PROJECTS: {
-            getByName: () => ({
-              fetch: (url: string, init?: RequestInit) =>
-                store.fetch(new Request(url, init)),
-            }),
-          },
-        },
-        restart: (compress = false, migrateLegacyCounter = false) => {
-          if (migrateLegacyCounter) {
-            for (const event of ["insert", "update", "delete"])
-              state.storage.sql.exec(`DROP TRIGGER project_sync_size_${event}`);
-            state.storage.sql.exec("DROP TABLE project_sync_size");
-          }
-          store = new RegionalProjectDO(state, {
-            PROJECT_REGION: region,
-            PROJECT_SYNC_COMPRESS_JOURNAL: compress ? "true" : "false",
-          });
-        },
-      };
-    };
-    const source = make("overseas"),
-      domestic = make("cn");
+    const source = replica("overseas", auth),
+      domestic = replica("cn", auth);
     const created = await route(
       source.env,
       saveRequest(cookie, "Source draft"),
@@ -76,6 +249,8 @@ it.each([
     expect(created.status).toBe(201);
     const id = (await created.json()).project.id;
     let redirectPeer = true;
+    let rewoundPeer = false;
+    let reportedReceipt: unknown;
     const pushEncodings: (string | null)[] = [];
     vi.stubGlobal(
       "fetch",
@@ -93,7 +268,23 @@ it.each([
         }
         if (new URL(request.url).pathname === "/api/auth/regional/identities")
           return auth.authDurable.fetch(request);
+        if (
+          rewoundPeer &&
+          new URL(request.url).pathname === "/api/project-sync/pull"
+        ) {
+          reportedReceipt = (await request.json()).status.received;
+          return Response.json({ error: "restore-fenced" }, { status: 409 });
+        }
         const response = await route(source.env, request);
+        if (
+          rewoundPeer &&
+          new URL(request.url).pathname === "/api/project-sync/status"
+        )
+          return Response.json({
+            ...(await response.json()),
+            sequence: 0,
+            acknowledged: 0,
+          });
         if (
           new URL(request.url).pathname === "/api/project-sync/pull" &&
           losePullReply
@@ -107,7 +298,7 @@ it.each([
     const report = async () =>
       (
         await route(
-          domestic.env,
+          { ...domestic.env, PROJECT_REGION: "cn" },
           new Request("https://cn.test/api/project-sync/run", {
             method: "POST",
             headers: { Authorization: "Bearer test-admin" },
@@ -186,6 +377,18 @@ it.each([
     expect(await tick()).toBe("sent");
     expect((await open(source.env)).name).toBe("Domestic acknowledged");
     domestic.restart();
+    rewoundPeer = true;
+    expect(await report()).toMatchObject({
+      status: "blocked",
+      direction: "pull",
+      stage: "peer-pull",
+      httpStatus: 409,
+    });
+    expect(reportedReceipt).toEqual(
+      (await journal(domestic.env, "status")).received,
+    );
+    expect((await journal(domestic.env, "status")).fenced).toBe(true);
+    rewoundPeer = false;
     expect(await tick()).toBe("caught-up");
     expect((await open(domestic.env)).name).toBe("Domestic acknowledged");
     expect((await open(source.env)).saveToken).toBe(
@@ -278,20 +481,26 @@ it.each([
         floor: 1,
       });
       const currentPeer = await journal(domestic.env, "status");
-      const stalePull = await route(
-        source.env,
-        new Request(`${ORIGIN}/api/project-sync/pull`, {
-          method: "POST",
-          headers: { Authorization: "Bearer overseas-peer" },
-          body: JSON.stringify({ status: { ...currentPeer, received: null } }),
-        }),
-      );
+      const staleRequest = () =>
+        route(
+          source.env,
+          new Request(`${ORIGIN}/api/project-sync/pull`, {
+            method: "POST",
+            headers: { Authorization: "Bearer overseas-peer" },
+            body: JSON.stringify({
+              status: { ...currentPeer, received: null },
+            }),
+          }),
+        );
+      const stalePull = await staleRequest();
       expect(stalePull.status).toBe(409);
       expect(await stalePull.json()).toMatchObject({
         error: "compacted-cursor",
       });
       expect((await journal(source.env, "status")).fenced).toBe(false);
       source.restart();
+      expect((await staleRequest()).status).toBe(409);
+      expect((await journal(source.env, "status")).fenced).toBe(true);
       domestic.restart();
       expect(await tick()).toBe("caught-up");
       const retry = await route(
@@ -492,5 +701,27 @@ it.each([
       }),
     );
     expect(inflated.status).toBe(413);
+    if (!compressed) {
+      // A valid receipt can still be hashing when the next request proves
+      // this store was restored behind an acknowledged write.
+      const peer = await journal(source.env, "status");
+      const submit = (sequence: number) =>
+        route(
+          domestic.env,
+          new Request(ORIGIN + "/api/project-sync/pull", {
+            method: "POST",
+            headers: { Authorization: "Bearer cn-peer" },
+            body: JSON.stringify({
+              status: { ...peer, received: { ...peer.received, sequence } },
+            }),
+          }),
+        );
+      const [, ahead] = await Promise.all([
+        submit(peer.received.sequence),
+        submit(peer.received.sequence + 1),
+      ]);
+      expect(ahead.status).toBe(409);
+      expect((await journal(domestic.env, "status")).fenced).toBe(true);
+    }
   },
 );

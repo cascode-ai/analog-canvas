@@ -184,6 +184,64 @@ it("leaves each facet's own selection out of its counts", async () => {
   ).toEqual([]);
 });
 
+async function filteredWall() {
+  const { env, ids } = await wall();
+  env.gallerySql.exec(
+    `UPDATE gallery_entries SET verified=1, ai_generated=1,
+       component_count=CASE WHEN id=? THEN 25 ELSE 14 END,
+       parent_entry_id=CASE WHEN id=? THEN ? END,
+       pinned_at=CASE WHEN id=? THEN '2026-12-20' ELSE '2026-12-21' END`,
+    ids["Op amp B"],
+    ids["OTA D"],
+    ids["Op amp A"],
+    ids["Op amp A"],
+  );
+  env.galleryQueries.length = 0;
+  const query =
+    "tier=auto&ai=1&functions=operational-amplifier,ota&implementations=folded-cascode,two-stage&parts=11-20,21-30&subcomponents=0";
+  return { env, query };
+}
+
+function expectMetadataRead(env: Harness, selection: string) {
+  const query = env.galleryQueries.find((q) => q.includes(selection));
+  expect(query).toBeDefined();
+  const reads = env.gallerySql
+    .exec<{ detail: string }>(
+      "EXPLAIN QUERY PLAN " + query,
+      ...Array((query!.match(/\?/gu) ?? []).length).fill(null),
+    )
+    .toArray()
+    .map((row) => row.detail)
+    .filter((step) => /^(SCAN|SEARCH) e /u.test(step));
+  expect(reads).toEqual([expect.stringContaining("COVERING INDEX")]);
+}
+
+it("counts both sides of the subcomponent filter from metadata for combined concepts and sizes", async () => {
+  const { env, query } = await filteredWall();
+  const response = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery?${query}&order=random&seed=wall`),
+  );
+  expect(await response.json()).toMatchObject({
+    total: 2,
+    filterCounts: { subcomponents: 1, topLevel: 2 },
+  });
+  expectMetadataRead(env, "e.parent_entry_id IS NOT NULL THEN");
+});
+
+it("selects matching top-level pins from metadata in most recently pinned order", async () => {
+  const { env, query } = await filteredWall();
+  const response = await route(
+    env,
+    new Request(`${ORIGIN}/api/gallery?${query}&pinned=1`),
+  );
+  expect(await response.json()).toMatchObject({
+    entries: [{ name: "Op amp B" }, { name: "Op amp A" }],
+    nextCursor: null,
+  });
+  expectMetadataRead(env, "e.pinned_at IS NOT NULL");
+});
+
 it("answers a selection of any size with the same bounded request", async () => {
   const { env } = await wall();
   const many = [
