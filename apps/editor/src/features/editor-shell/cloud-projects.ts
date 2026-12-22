@@ -7,7 +7,6 @@ import { ACCOUNT_CHANGED_EVENT } from "../../components/account";
 import {
   PROJECT_NAME_REQUIREMENT,
   ProjectWriteNameSchema,
-  MAX_PROJECT_NAME_LENGTH,
   type CircuitProject,
 } from "@icm/model";
 import {
@@ -16,6 +15,7 @@ import {
   parseProject,
   serializeCompactProject,
 } from "@icm/project-protocol";
+import { projectCopyName } from "../../document/project-copy-name";
 import {
   OFFLINE_FAILURE,
   requestFailureOf,
@@ -401,11 +401,6 @@ export async function deleteCloudProject(
   }
 }
 
-/** What a Project's copy is called, within the name limit. */
-export function cloudProjectCopyName(name: string): string {
-  return `${name.slice(0, MAX_PROJECT_NAME_LENGTH - " (copy)".length)} (copy)`;
-}
-
 /** Card actions load current content and use the same revision-checked Save API. */
 export async function editShelfProject(
   id: string,
@@ -422,7 +417,7 @@ export async function editShelfProject(
         createIndependentProject(
           project,
           crypto.randomUUID(),
-          cloudProjectCopyName(loaded.project.name),
+          projectCopyName(loaded.project.name),
         ),
         null,
         fetchLike,

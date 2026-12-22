@@ -1,7 +1,10 @@
 import { createContext, lazy, Suspense, useEffect, useState } from "react";
 
+import { ACCOUNT_CHANGED_EVENT } from "../account-changed-event";
 import { isDailyAllowanceRefusal } from "../request-failure";
 import { OPEN_SIGN_IN_EVENT } from "./sign-in-request";
+
+export { ACCOUNT_CHANGED_EVENT };
 
 const AccountMenuView = /* @__PURE__ */ lazy(
   () => import("./account-menu-view"),
@@ -389,9 +392,6 @@ export async function signOut(
     return false;
   }
 }
-
-/** Fired on the page after the account changes, so the header reads it again. */
-export const ACCOUNT_CHANGED_EVENT = "icm-account-changed";
 
 /** The first letter a name starts with, for the round mark beside it. */
 export function accountInitial(name: string): string {

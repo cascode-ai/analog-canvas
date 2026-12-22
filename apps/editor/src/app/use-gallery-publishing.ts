@@ -14,7 +14,8 @@ import {
   type SubmissionGateReport,
 } from "@icm/derived";
 import type { CircuitProject } from "@icm/model";
-import { ACCOUNT_CHANGED_EVENT, type SessionUser } from "../components/account";
+import { ACCOUNT_CHANGED_EVENT } from "../account-changed-event";
+import type { SessionUser } from "../components/account";
 import type {
   EditorDocumentController,
   useDocumentController,

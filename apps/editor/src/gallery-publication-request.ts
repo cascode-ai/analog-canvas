@@ -88,7 +88,10 @@ export async function galleryPublicationRequest(
   options: PublicationRequestOptions = {},
 ): Promise<Response> {
   const response = await sendPublication(path, init, fetchLike, options);
-  if (response.status === 401 || (await isAccountChange(response)))
+  if (
+    !import.meta.env?.ICM_DESKTOP &&
+    (response.status === 401 || (await isAccountChange(response)))
+  )
     await rereadSession(fetchLike);
   return response;
 }

@@ -45,7 +45,7 @@ import { arrangeAdvisedLabelEdits } from "../features/editor-shell/publish-label
 import type { projectWithTopologyRoot } from "../features/editor-shell/gallery-topology-project";
 import type { PublishGalleryDraft } from "../features/editor-shell/publish-gallery-dialog";
 import type { useEditorPanels } from "../features/editor-shell/use-editor-panels";
-import { cloudProjectCopyName } from "../features/editor-shell/cloud-projects";
+import { projectCopyName } from "../document/project-copy-name";
 import { loadCloudProjectForCellImport } from "../features/hierarchy/cloud-cell-import";
 import type { createEditorNavigationController } from "../features/hierarchy/editor-navigation-controller";
 import type { createProjectStructureCommands } from "../features/hierarchy/project-structure-commands";
@@ -583,7 +583,7 @@ export function EditorDialogs({
             ? {
                 onSaveCopy: () => {
                   closeSaveConflict();
-                  renameProject(cloudProjectCopyName(project.name));
+                  renameProject(projectCopyName(project.name));
                   void saveProjectToCloud(undefined, true);
                 },
                 onOpenNewer: () => void openNewerCloudVersion(),
