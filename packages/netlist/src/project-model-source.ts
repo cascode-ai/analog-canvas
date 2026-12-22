@@ -34,6 +34,8 @@ export function inspectProjectModelSource(source: ProjectModelSource) {
   })[] = [];
   const deviceModelNames = new Set<string>();
   let current: NativeEntry | undefined;
+  /** The definitions open around `current`: only the outermost is callable. */
+  const around: NativeEntry[] = [];
   const key = (name: string, language = source.language) =>
     language === "spectre" ? name : name.toLowerCase();
   for (const { path, statement } of graph.statements) {
@@ -46,8 +48,11 @@ export function inspectProjectModelSource(source: ProjectModelSource) {
         sourceRef: statement.sourceRef,
       });
     if (statement.kind === "subckt_start") {
-      if (current)
-        fail("Nested model subcircuit declarations are not supported");
+      if (current) {
+        around.push(current);
+        current = statement;
+        continue;
+      }
       if (names.has(key(statement.name, statement.sourceLanguage)))
         fail(`Duplicate model definition ${statement.name}`);
       names.add(key(statement.name, statement.sourceLanguage));
@@ -74,7 +79,7 @@ export function inspectProjectModelSource(source: ProjectModelSource) {
             key(current.name, current.sourceLanguage))
       )
         fail("Model .ends does not match its declaration");
-      current = undefined;
+      current = around.pop();
     } else if (
       statement.kind === "parameter" &&
       source.language === "spectre" &&

@@ -116,8 +116,9 @@ function definedSymbol(
     // A port has one pin (9.2.4); a pin no port prints draws nothing.
     if (!keys.length || keys.some((key) => taken.has(key))) return [];
     for (const key of keys) taken.add(key);
+    // As Analog Canvas draws a pin's name: only one set to show.
     const shown =
-      pin.presentation.showName !== false &&
+      pin.presentation.showName === true &&
       pin.presentation.visibility === "visible";
     const label = pin.presentation.nameContent
       ? rnlTextLines(pin.presentation.nameContent).lines

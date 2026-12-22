@@ -534,11 +534,10 @@ function netlistComparison(
 /**
  * The original as Analog Canvas declares its external definitions now, for
  * comparing only: a definition of a reviewed device (a SKY130 transistor or
- * BJT) that declares no formal parameters takes the ones the reviewed
- * interface gives it, with their defaults. Older Gallery projects lack them,
- * while Canvas's placement and import both declare them today, so the
- * definition read back has them and the electrical comparison sets the two
- * apart. Every call gives the values, so the circuit is the same. The
+ * BJT) takes the formal parameters the reviewed interface gives it, with
+ * their defaults. Older Gallery projects declare none, or those of an earlier
+ * interface, while Canvas's placement and import both declare today's, so the
+ * electrical comparison would set the two apart. Every call gives the values, so the circuit is the same. The
  * definitions brought up this way are listed in the report
  * (`normalizedDefinitions`); RNL_BENCH_KEEP_ORIGINAL_FORMALS=1 turns it off.
  */
@@ -550,19 +549,21 @@ function withReviewedFormals(project: CircuitProject): {
   if (KEEP_ORIGINAL_FORMALS) return { project, normalized };
   const next = structuredClone(project);
   for (const definition of next.externalSubcircuitDefinitions ?? []) {
-    if (definition.implementation || definition.formalParameters.length)
-      continue;
+    if (definition.implementation) continue;
     const reviewed = reviewedExternalBindingForTerminalCount(
       definition.name,
       definition.terminals.length,
     );
     if (!reviewed?.parameters.length) continue;
-    definition.formalParameters = reviewed.parameters.map((parameter) => ({
+    const formals = reviewed.parameters.map((parameter) => ({
       name: parameter.name,
       ...(parameter.targetDefaultValue === undefined
         ? {}
         : { defaultValue: parameter.targetDefaultValue }),
     }));
+    if (JSON.stringify(formals) === JSON.stringify(definition.formalParameters))
+      continue;
+    definition.formalParameters = formals;
     normalized.push(definition.name);
   }
   return { project: normalized.length ? next : project, normalized };

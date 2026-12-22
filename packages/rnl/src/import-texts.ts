@@ -502,6 +502,28 @@ export function importTexts(
       });
       return;
     }
+    // One bound to the switch's own name, which is also its phase, is that
+    // label: it takes the place of the one the import gave the phase.
+    if (
+      instance &&
+      text.key === "name" &&
+      clockedByLabel(instance) &&
+      says?.bind === "name"
+    ) {
+      const given = document.annotations.findIndex(
+        (item) =>
+          item.kind === "instance-label" &&
+          !item.binding &&
+          item.anchor.kind === "object" &&
+          item.anchor.objectId === instance.id &&
+          !!item.content &&
+          flattenRichText(item.content) === shown,
+      );
+      if (given >= 0) {
+        document.annotations.splice(given, 1);
+        labelled.delete(instance.id);
+      }
+    }
     const textRole = namedTextRoleOf(text.id);
     const pushInstanceLabel = (target: Instance, labelId: string) => {
       const binding = {
@@ -696,10 +718,54 @@ export function importTexts(
     const wire = text.attach
       ? model.wires.find((item) => item.id === text.attach)
       : undefined;
-    const hungOn = glyph ? instanceOf(glyph.instanceId) : undefined;
+    // One hung on a part says it shows a net's name, not which net: the one
+    // its text names, first of those on the part's own pins.
+    const netNamedAt = (part: Instance) => {
+      const onPart = new Set(
+        document.nets.flatMap((net) =>
+          net.terminals.some((item) => item.instanceId === part.id)
+            ? [net.id]
+            : [],
+        ),
+      );
+      const nets = document.importReference?.nets ?? [];
+      const names = (item: (typeof nets)[number]) =>
+        isGroundNet(item.id, item)
+          ? ["0", item.name]
+          : [
+              item.name,
+              flattenRichText(
+                labelTextDocument(item.name, document.presentation),
+              ),
+            ];
+      const spells = (item: (typeof nets)[number]) =>
+        names(item).includes(shown) ||
+        spelledFromContent(content, shown, item.name, item.scope, format) !==
+          null;
+      // A label may show its net's name in other capitals (VDD on `vdd`).
+      const folded = (item: (typeof nets)[number]) =>
+        names(item).some((name) => name.toLowerCase() === shown.toLowerCase());
+      const onPins = nets.filter((item) => onPart.has(item.id));
+      return (
+        onPins.find(spells) ??
+        onPins.find(folded) ??
+        nets.find(spells) ??
+        nets.find(folded)
+      )?.id;
+    };
+    const partNet =
+      instance && !text.key && says?.bind === "net"
+        ? netNamedAt(instance)
+        : undefined;
+    const hungOn = glyph
+      ? instanceOf(glyph.instanceId)
+      : partNet
+        ? instance
+        : undefined;
     const netId = text.attach
       ? (netOf(text.attach) ??
         (wire?.nets.length === 1 ? netOf(wire.nets[0]!) : undefined) ??
+        partNet ??
         (hungOn
           ? document.nets.find((net) =>
               net.terminals.some((item) => item.instanceId === hungOn.id),
@@ -893,7 +959,7 @@ export function importTexts(
               binding: { kind: "net-name" as const, netId },
               // The name its claim gives the net, set as the Cell sets names.
               ...(canvasLooks &&
-              shown === name &&
+              matchesNetName &&
               !sameStyledText(
                 labelTextDocument(name, document.presentation),
                 content,

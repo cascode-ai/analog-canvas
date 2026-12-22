@@ -279,7 +279,9 @@ the RNL language and its runtime belong to rnl.
   gm themselves (`label`, a differential one's `formula`); the export
   writes none of its own.
 - Ground, supply and Cell Pin markers are written as `$GROUND`, `$SUPPLY` and
-  `$IO_PORT`, each attached to its net; a Cell Pin on a net that is no port
+  `$IO_PORT`, each attached to its net; a Cell Pin whose symbol variant hides
+  all its artwork, with no wire or label on it, is left out of the drawing; a
+  Cell Pin on a net that is no port
   of its level (the file level) as `$NET_LABEL` drawn with the port's symbol,
   since `$IO_PORT` asserts a port; a Named Ground as `$GROUND` on its own
   net, drawn with `$NAMED_GROUND_SYMBOL`. A glyph's wire ends on its symbol's
@@ -307,7 +309,8 @@ the RNL language and its runtime belong to rnl.
   attached where it hangs (13.3): on the wire of the route it hangs on,
   that wire named for it and the label placed where it stands, since a
   wire has no point to offset from; on the part, glyph or Cell Pin it hangs
-  on, offset from it; else on its net. A net label hung on the junction at
+  on, offset from it; else on its net, as is one hung on a part whose text
+  is its own rather than its net's name. A net label hung on the junction at
   a wire's open end (one wire ends there, or none), where the import hangs a
   `$NET_LABEL`, is that tag: the standard `$NET_LABEL_SYMBOL` on the
   junction, its one-unit lead toward the label, which is its name
@@ -605,7 +608,9 @@ the RNL language and its runtime belong to rnl.
   - labels where RNL shows them: a part's name and values bound to it, a
     Cell Pin's name, a net's name as a net label claiming the net by the
     name it has, or as a power label where the export wrote one, hung on the
-    junction it was drawn at; a label its style hides (`textvisible=false`)
+    junction it was drawn at; a net's name hung on a part as the label of
+    the net it spells, first of those on the part's pins; a label its style
+    hides (`textvisible=false`)
     as that label, hidden; a text a package hides, a glyph's own net name
     hidden (`${p}`) and a standard block's centred `label` as nothing; any
     other text as a drawing text, at its turn to the nearest eighth, anchored to

@@ -47,6 +47,37 @@ describe("native Project model closure", () => {
     });
   });
 
+  it("reads a subcircuit inside another as part of the one around it (#2695)", () => {
+    const text = [
+      ".subckt opa inp inn out",
+      ".subckt stage a b",
+      ".model dm d is=1f",
+      "D1 a b dm",
+      ".ends stage",
+      "X1 inp out stage",
+      ".ends opa",
+    ].join("\n");
+    const source: ProjectModelSource = {
+      id: "nested",
+      revision: 1,
+      language: "spice",
+      entry: "main.lib",
+      dependencies: [],
+      files: [{ path: "main.lib", text }],
+    };
+    const inspected = inspectProjectModelSource(source);
+    expect(inspected.diagnostics).toEqual([]);
+    expect(inspected.entries.map(({ name }) => name)).toEqual(["opa"]);
+    expect(inspected.globalModels).toEqual([]);
+
+    source.files[0]!.text = text.replace("\n.ends opa", "");
+    expect(
+      inspectProjectModelSource(source).diagnostics.map(
+        ({ message }) => message,
+      ),
+    ).toContain("Missing .ends for opa");
+  });
+
   it("separates an unterminated helper line from generated language directives", () => {
     const source: ProjectModelSource = {
       id: "unterminated-helper",
