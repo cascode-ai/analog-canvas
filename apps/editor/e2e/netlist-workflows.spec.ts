@@ -342,7 +342,10 @@ test("copies structural SPICE and Spectre netlists while exposing instance autho
   const primary = page.getByTestId("copy-netlist");
   await expect(primary).toHaveAccessibleName("Copy Netlist");
   await expect(primary).toContainText("Copy Netlist");
-  await expect(primary).toHaveAttribute("title", /Spectre \(\.scs\)/u);
+  await expect(primary).toHaveAttribute(
+    "title",
+    "Copy as-authored SCS netlist",
+  );
   expect(await copyNetlistText(page)).toBe(spectre);
   // The panel's own copy button, beside the code, copies the same netlist.
   await page.evaluate(() => navigator.clipboard.writeText("unchanged"));
