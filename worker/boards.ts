@@ -433,22 +433,22 @@ export async function routeBoardsRequest(
       svgText?: string;
       projectText?: string;
     };
-    let { status, payload } = await callGallery<Drawing>(env, "board-preview", {
-      id: boardId,
-      entryId,
-    });
-    // On the board, and a reference dataset's circuit: its drawing is in its own store.
     const source = gallerySourceOfEntryId(entryId);
-    if (status === 200 && payload.dataset && source)
-      ({ status, payload } = await callGallery<Drawing>(
-        withGalleryStore(env, source),
-        "board-entry-preview",
-        { entryId },
-      ));
-    if (status !== 200 || payload.status !== "public" || !payload.svgText)
-      return json({ error: "not-found" }, 404);
-    const immutable =
-      url.searchParams.get("v") === String(payload.previewRevision);
+    const drawing = async (access: boolean): Promise<Drawing | null> => {
+      let { status, payload } = await callGallery<Drawing>(
+        env,
+        "board-preview",
+        { id: boardId, entryId, access },
+      );
+      // On the board, and a reference dataset's circuit: its drawing is in its own store.
+      if (status === 200 && payload.dataset && source)
+        ({ status, payload } = await callGallery<Drawing>(
+          withGalleryStore(env, source),
+          "board-entry-preview",
+          { entryId, access },
+        ));
+      return status === 200 && payload.status === "public" ? payload : null;
+    };
     const headers = (cacheControl: string) => ({
       "content-type": "image/svg+xml",
       "cache-control": cacheControl,
@@ -458,14 +458,28 @@ export async function routeBoardsRequest(
     });
     // One plain drawing per revision and rule, kept at the edge for the next reader.
     const cache = edgeCache();
-    const key = new Request(
-      `${url.origin}/api/board/preview/${entryId}?v=${encodeURIComponent(String(payload.previewRevision))}&rule=${PLAIN_RULE}`,
-    );
-    const cached = await cache?.match(key).catch(() => undefined);
-    if (cached)
-      return new Response(cached.body, {
-        headers: headers(immutable ? "private, max-age=86400" : "no-store"),
-      });
+    const keyOf = (revision: string | undefined) =>
+      new Request(
+        `${url.origin}/api/board/preview/${entryId}?v=${encodeURIComponent(String(revision))}&rule=${PLAIN_RULE}`,
+      );
+    const readerCache = (revision: string | undefined) =>
+      url.searchParams.get("v") === String(revision)
+        ? "private, max-age=86400"
+        : "no-store";
+    // The small access row first: a kept image needs no drawing from the store.
+    if (cache) {
+      const access = await drawing(true);
+      if (!access) return json({ error: "not-found" }, 404);
+      const cached = await cache
+        .match(keyOf(access.previewRevision))
+        .catch(() => undefined);
+      if (cached)
+        return new Response(cached.body, {
+          headers: headers(readerCache(access.previewRevision)),
+        });
+    }
+    const payload = await drawing(false);
+    if (!payload?.svgText) return json({ error: "not-found" }, 404);
     let svg: string;
     try {
       svg = payload.projectText
@@ -478,14 +492,14 @@ export async function routeBoardsRequest(
     if (cache)
       await cache
         .put(
-          key,
+          keyOf(payload.previewRevision),
           new Response(svg, {
             headers: headers("public, max-age=31536000, immutable"),
           }),
         )
         .catch(() => undefined);
     return new Response(svg, {
-      headers: headers(immutable ? "private, max-age=86400" : "no-store"),
+      headers: headers(readerCache(payload.previewRevision)),
     });
   }
 

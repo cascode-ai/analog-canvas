@@ -951,8 +951,9 @@ export async function routeGalleryRequest(
   if (publishing) return publishing;
   if (segments.length === 2 && segments[1] === "preview.svg") {
     const requestedRevision = url.searchParams.get("v");
+    // A HEAD request answers from the same copies, so it draws nothing twice.
     const previewCache =
-      request.method === "GET"
+      request.method === "GET" || request.method === "HEAD"
         ? runtime.previewCache === undefined
           ? defaultPreviewCache()
           : runtime.previewCache

@@ -15,6 +15,7 @@ import {
 import { gallerySourceOfEntryId } from "./gallery-sources";
 import { classificationOf, type SqlStorage } from "./gallery-store";
 import { CLASSIFICATION_COLUMNS } from "./gallery-store-classification";
+import { previewAccess } from "./gallery-store-entries";
 
 /**
  * The circuit types a board sorts its entries by: the Gallery taxonomy's groups
@@ -860,16 +861,25 @@ export function boardPreview(
   sql: SqlStorage,
   boardId: string,
   entryId: string,
+  access = false,
 ): Response {
   if (!onBoard(sql, boardId, entryId))
     return Response.json({ error: "not-found" }, { status: 404 });
   // A reference dataset's circuit is drawn from its own store (worker/boards.ts).
   if (gallerySourceOfEntryId(entryId)) return Response.json({ dataset: true });
-  return entryPreview(sql, entryId);
+  return entryPreview(sql, entryId, access);
 }
 
-/** An entry's drawing and stored preview, for a board that holds it. */
-export function entryPreview(sql: SqlStorage, entryId: string): Response {
+/**
+ * An entry's drawing and stored preview, for a board that holds it; with
+ * `access` only what decides whether a kept image still answers.
+ */
+export function entryPreview(
+  sql: SqlStorage,
+  entryId: string,
+  access = false,
+): Response {
+  if (access) return previewAccess(sql, entryId);
   const row = sql
     .exec<{
       status: string;

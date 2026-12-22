@@ -516,6 +516,12 @@ describe("gallery submissions", () => {
       },
     );
     expect(await second!.text()).toBe(firstSvg);
+    const head = await routeGalleryRequest(
+      asReader(new Request(previewUrl, { method: "HEAD" })),
+      env,
+      { previewCache: cache },
+    );
+    expect(head?.status).toBe(200);
     expect(cache.putCalls).toHaveLength(1);
     expect(env.galleryQueries.some((query) => query.includes("svg_text"))).toBe(
       false,
