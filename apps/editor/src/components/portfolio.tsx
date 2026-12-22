@@ -507,7 +507,7 @@ function PortfolioCircuits({
       <div className="portfolio-section-head">
         <div>
           <h2>Circuits</h2>
-          <p>Browse the loaded page with a few high-signal filters.</p>
+          <p>Search and filter the circuits on this page.</p>
         </div>
         <span className="portfolio-section-count">
           {shown.toLocaleString()} shown · {total.toLocaleString()} total
@@ -660,10 +660,7 @@ function PortfolioContributions({
       <div className="portfolio-section-head">
         <div>
           <h2>Contributions</h2>
-          <p>
-            Keep the model simple. This profile records Circuit contributions
-            only.
-          </p>
+          <p>Circuits published to this profile.</p>
         </div>
       </div>
       <div className="portfolio-contribution-card">
@@ -696,11 +693,11 @@ function PortfolioContributions({
             ))}
           </div>
           <div className="portfolio-chart-labels">
-            <span>{months[0]?.label}</span>
-            <span>{months[3]?.label}</span>
-            <span>{months[6]?.label}</span>
-            <span>{months[9]?.label}</span>
-            <span>{months[11]?.label}</span>
+            {[0, 3, 6, 9, 11].map((index) => (
+              <span key={index} style={{ gridColumn: index + 1 }}>
+                {months[index]!.label}
+              </span>
+            ))}
           </div>
         </div>
         <aside className="portfolio-contribution-note">
@@ -901,25 +898,30 @@ export default function PortfolioPage({
             <strong>{metric(profile.pins.length)}</strong>
             <span>Pinned</span>
           </div>
-          <div>
-            <strong>
-              {metric(
-                profile.entries.filter((entry) => entry.netlistable).length,
-              )}
-            </strong>
-            <span>Netlistable on page</span>
-          </div>
-          <div>
-            <strong>
-              {metric(
-                profile.entries.reduce(
-                  (sum, entry) => sum + (entry.views ?? 0),
-                  0,
-                ),
-              )}
-            </strong>
-            <span>Views on page</span>
-          </div>
+          {/* Totals only: one page of many would read as one (#3177). */}
+          {profile.entries.length === count(profile, "circuits") ? (
+            <>
+              <div>
+                <strong>
+                  {metric(
+                    profile.entries.filter((entry) => entry.netlistable).length,
+                  )}
+                </strong>
+                <span>With netlist</span>
+              </div>
+              <div>
+                <strong>
+                  {metric(
+                    profile.entries.reduce(
+                      (sum, entry) => sum + (entry.views ?? 0),
+                      0,
+                    ),
+                  )}
+                </strong>
+                <span>Views</span>
+              </div>
+            </>
+          ) : null}
         </div>
       </section>
       {owner && PLACEHOLDER_HANDLE.test(profile.username) && (

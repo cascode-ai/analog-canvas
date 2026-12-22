@@ -405,7 +405,7 @@
 
 .portfolio-stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   gap: 10px;
   margin-top: 22px;
 }
@@ -1086,11 +1086,18 @@
   margin-bottom: 12px;
 }
 
+/* Twelve months, each label under its own bar. */
+.portfolio-bars,
+.portfolio-chart-labels {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+
 .portfolio-bars {
-  display: flex;
+  grid-template-rows: 100%;
   height: 145px;
-  align-items: flex-end;
-  gap: 8px;
+  align-items: end;
+  justify-items: center;
   padding: 8px 3px 0;
   border-bottom: 1px solid var(--icm-border);
   background: repeating-linear-gradient(
@@ -1101,17 +1108,15 @@
 }
 
 .portfolio-bars i {
-  min-width: 8px;
-  max-width: 34px;
-  flex: 1;
+  width: min(34px, 70%);
   border-radius: 5px 5px 0 0;
   background: linear-gradient(#67a8ed, var(--icm-accent));
 }
 
 .portfolio-chart-labels {
-  display: flex;
-  justify-content: space-between;
+  padding: 0 3px;
   margin-top: 6px;
+  text-align: center;
   color: var(--icm-text-muted);
   font-size: 11px;
 }

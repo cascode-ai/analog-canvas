@@ -14,6 +14,9 @@ const entry: PhoneEntry = {
   previewRevision: "a".repeat(64),
   tags: ["amplifier"],
   netlistable: true,
+  simVerified: true,
+  card: { source: "measured", metrics: ["Gain 39.12 dB"], conditions: [] },
+  cardReadings: [{ label: "Gain", value: "39.12 dB" }],
 };
 
 const view = (netlist: Parameters<typeof PhoneCircuitView>[0]["netlist"]) =>
@@ -38,6 +41,10 @@ describe("a phone's circuit page (2026-10-14)", () => {
     );
     expect(page).toContain("amplifier");
     expect(page).toContain('data-testid="phone-show-netlist"');
+    // The marks and readings its tile shows, and its files (#3177).
+    expect(page).toContain(" · Sim");
+    expect(page).toContain(">39.1 dB<");
+    expect(page).toContain("Reproduction package (.zip)");
     // No simulation is offered here any more (#2164).
     expect(page).toContain(
       "To edit or copy this circuit, open its link on a computer or a tablet.",

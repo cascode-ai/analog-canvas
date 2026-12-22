@@ -53,6 +53,31 @@ describe("portfolio navigation", () => {
 });
 
 describe("PortfolioPage contributions", () => {
+  it("counts netlists and views only over all of a profile's circuits (#3177)", () => {
+    const one = profile();
+    const many = { ...one, counts: { ...one.counts!, circuits: 746 } };
+    const markup = renderToStaticMarkup(
+      createElement(PortfolioPage, {
+        profile: many,
+        visitStats: null,
+        page: 0,
+        loadedPage: 0,
+        go: () => undefined,
+        view: "contributions",
+        kind: "all",
+        show: () => undefined,
+        reload: () => undefined,
+        embedded: false,
+      }),
+    );
+    expect(markup).toContain(">746<");
+    expect(markup).not.toContain(">Views<");
+    // Each named month stands in its own bar's column of the chart.
+    expect(markup.match(/grid-column:\d+/gu)).toEqual(
+      [1, 4, 7, 10, 12].map((column) => `grid-column:${column}`),
+    );
+  });
+
   it("renders a single Circuit contribution type", () => {
     const markup = renderToStaticMarkup(
       createElement(PortfolioPage, {
@@ -73,6 +98,7 @@ describe("PortfolioPage contributions", () => {
     expect(markup).not.toContain("Fixes");
     expect(markup).not.toContain("Reviews");
     expect(markup).not.toContain("Reuses");
+    expect(markup).toContain(">Views<");
     expect(markup).toContain("Recent Circuit additions");
   });
 });

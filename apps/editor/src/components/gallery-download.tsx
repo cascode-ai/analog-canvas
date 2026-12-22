@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import type { GalleryFeedEntry } from "../gallery-client";
 import { useDismissDetails } from "./dismiss-details";
+import "./gallery-download.css";
 
 export function GalleryDownload({
   entry,
 }: {
-  entry: GalleryFeedEntry & {
+  entry: Pick<GalleryFeedEntry, "id" | "revisionId"> & {
     publicationRevision?: number;
   };
 }) {
@@ -26,14 +27,13 @@ export function GalleryDownload({
         "/api/gallery/" + encodeURIComponent(entry.id) + "?" + query,
         { credentials: "omit", cache: "no-store" },
       );
-      if (
-        !response.ok ||
-        !response.headers.get("content-disposition")?.startsWith("attachment")
-      )
-        throw Error();
+      // The Worker names the file (worker/gallery-download.ts).
+      const name = /^attachment;.*filename\*=UTF-8''(\S+)/u.exec(
+        response.headers.get("content-disposition") ?? "",
+      )?.[1];
+      if (!response.ok || !name) throw Error();
       const link = document.createElement("a");
-      link.download =
-        format === "zip" ? "reproduction.zip" : "project.icproj.json";
+      link.download = decodeURIComponent(name);
       link.href = URL.createObjectURL(await response.blob());
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);

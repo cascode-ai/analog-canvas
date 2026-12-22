@@ -4,6 +4,8 @@
  * request, and its link to open elsewhere. Neither page loads the editor;
  * someone who wants it anyway opens it for this tab.
  */
+import { GalleryCardFacts } from "./gallery-card-facts";
+import { GalleryDownload } from "./gallery-download";
 import { GalleryShare } from "./gallery-share";
 import { PhoneCircuitTree } from "./gallery-circuit-tree";
 import { useByline, AuthorLink, Fixers, Views } from "./gallery-credit";
@@ -17,7 +19,11 @@ import { use, useEffect, useState } from "react";
 
 import { usePageTitle } from "../app/use-page-title";
 import { isDailyAllowanceRefusal } from "../request-failure";
-import { galleryPreviewUrl, type GalleryRelatedEntry } from "../gallery-client";
+import {
+  galleryPreviewUrl,
+  type GalleryFeedEntry,
+  type GalleryRelatedEntry,
+} from "../gallery-client";
 import { GallerySimulationMaterials } from "./gallery-simulation-materials";
 import { dateLabel } from "../date-label";
 import { gallerySourceOfEntryId } from "../gallery-sources";
@@ -44,6 +50,10 @@ export interface PhoneEntry {
   verified?: boolean;
   netlistable?: boolean;
   aiGenerated?: boolean;
+  simVerified?: boolean;
+  card?: GalleryFeedEntry["card"];
+  cardReadings?: GalleryFeedEntry["cardReadings"];
+  publicationRevision?: number;
   parentEntryId?: string;
   parentEntry?: GalleryRelatedEntry;
   subcomponents?: GalleryRelatedEntry[];
@@ -161,6 +171,7 @@ export function PhoneCircuitView({
         {dataset ? ` · ${dataset.license}` : ""}
         {entry.netlistable ? " · Netlist" : ""}
         {entry.aiGenerated ? " · AI" : ""}
+        {entry.simVerified ? " · Sim" : ""}
         {entry.parentEntryId ? " · Subcomponent" : ""}
       </p>
       <div className="phone-circuit-preview">
@@ -195,6 +206,9 @@ export function PhoneCircuitView({
         />
       </div>
       <GalleryShare entry={entry} credit={credit} />
+      {entry.card ? (
+        <GalleryCardFacts card={entry.card} readings={entry.cardReadings} />
+      ) : null}
       {entry.description ? (
         <p className="phone-circuit-description">{entry.description}</p>
       ) : null}
@@ -243,6 +257,7 @@ export function PhoneCircuitView({
       <PhoneFeedback key={entry.id} entry={entry} />
       <div className="phone-circuit-actions">
         <CiteLink entry={entry} />
+        <GalleryDownload entry={entry} />
         <a href="/">Back to the Gallery</a>
         {netlist === null ? (
           <button

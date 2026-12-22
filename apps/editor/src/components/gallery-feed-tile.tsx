@@ -24,6 +24,7 @@ import {
   GalleryMeasurement,
   useOpenedMeasurement,
 } from "./gallery-measurement";
+import { GalleryCardFacts } from "./gallery-card-facts";
 import { TilePreview } from "./tile-preview";
 import { GalleryVerifiedBadge } from "./gallery-verified-badge";
 import { pushReadingEntry } from "./gallery-reading-entry";
@@ -39,10 +40,6 @@ import type { PendingGalleryFlags } from "./use-gallery-presentation-flags";
 import { galleryTagGroup } from "../gallery-taxonomy";
 import { galleryTagLabel } from "../gallery-tag-label";
 import { dateLabel } from "../date-label";
-import {
-  galleryCardReading,
-  galleryCardReadingValue,
-} from "../gallery-card-reading";
 import { galleryOriginTagMark } from "../gallery-origin-tags";
 import { AddFeedback, TalkIcon } from "./gallery-feedback-button";
 import { useFeedbackCounts } from "./gallery-card-feedback-counts";
@@ -221,12 +218,6 @@ const PlatformClassification = galleryPart(
   () => import("./gallery-platform-classification"),
   { failed: null },
 );
-
-const sourceLabels = {
-  target: "Design target",
-  measured: "Simulated",
-  author: "From description",
-} as const;
 
 interface GalleryWallTileProps {
   entry: GalleryFeedEntry;
@@ -823,56 +814,7 @@ export function GalleryWallTile(props: GalleryWallTileProps) {
           </>
         ) : entry.card ? (
           // The wall's own readings, until the opened card has better (#3175).
-          <span className="gallery-tile-facts">
-            {entry.card.metrics.length > 0 && (
-              <span className="gallery-tile-metrics">
-                {entry.card.metrics.map((metric, index) => {
-                  const reading = entry.cardReadings?.[index];
-                  const shown = reading && galleryCardReading(reading);
-                  return (
-                    <span
-                      key={index}
-                      className="gallery-tile-metric"
-                      title={[metric, ...(reading?.conditions ?? [])].join(
-                        " · ",
-                      )}
-                    >
-                      <span className="gallery-tile-metric-label">
-                        {shown?.label ?? metric}
-                      </span>
-                      {shown && (
-                        <>
-                          {" "}
-                          <span className="gallery-tile-metric-value">
-                            {/* A design target reads as its author set it. */}
-                            {entry.card?.source === "measured"
-                              ? galleryCardReadingValue(shown.value)
-                              : shown.value}
-                          </span>
-                        </>
-                      )}
-                    </span>
-                  );
-                })}
-                <small className="gallery-tile-source">
-                  {sourceLabels[entry.card.source]}
-                </small>
-              </span>
-            )}
-            {entry.card.conditions.length > 0 &&
-              (entry.card.source === "author" || entry.cardReadings) && (
-                <span>{entry.card.conditions.join(" · ")}</span>
-              )}
-            {entry.cardReadings?.map((reading, index) =>
-              reading.conditions?.length ? (
-                <span key={index}>
-                  {galleryCardReading(reading).label} (
-                  {reading.conditions.join(" · ")})
-                </span>
-              ) : null,
-            )}
-            {entry.card.feature && <span>{entry.card.feature}</span>}
-          </span>
+          <GalleryCardFacts card={entry.card} readings={entry.cardReadings} />
         ) : null}
         {enlarged && entry.description ? (
           <span

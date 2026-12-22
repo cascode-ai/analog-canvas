@@ -95,6 +95,10 @@ it("downloads one exact public revision with its authored Spec and resolved AC i
   const { get, entry, id } = await published(true, "* note:\n");
   const response = await get("?artifact=zip&revisionId=" + entry.revisionId);
   expect(response.headers.get("content-type")).toBe("application/zip");
+  // Several saved circuits stay apart by title and id (#3177).
+  expect(response.headers.get("content-disposition")).toBe(
+    `attachment; filename="${id}.zip"; filename*=UTF-8''OTA-${id}.zip`,
+  );
   const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
   const read = (name: string) => strFromU8(files[name]!);
   expect(read("CITATION.cff")).toContain("/g/" + id + "/r/" + entry.revisionId);

@@ -5,6 +5,7 @@ import {
   hasSignIn,
   type AccountMenuViewProps,
 } from "./account";
+import { useDismissDetails } from "./dismiss-details";
 import { GitHubMark, GoogleMark } from "./provider-marks";
 import { OPEN_SIGN_IN_EVENT, takeSignInRequest } from "./sign-in-request";
 import { SITE_PRIVACY_PATH } from "./site-resource-links";
@@ -27,6 +28,7 @@ export default function AccountMenuView({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const signIn = useRef<HTMLDetailsElement | null>(null);
+  useDismissDetails(signIn);
   const { providers, user } = state;
 
   // An invitation to sign in anywhere on the page opens these choices, also

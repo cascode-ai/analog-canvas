@@ -1430,7 +1430,10 @@ test("Download saves the displayed revision and reports a withdrawn package", as
     )
       return route.fulfill({ status: 409 });
     return route.fulfill({
-      headers: { "content-disposition": "attachment" },
+      headers: {
+        "content-disposition":
+          "attachment; filename=\"g-ring.icproj.json\"; filename*=UTF-8''Ring-g-ring.icproj.json",
+      },
       body: serializeProject(galleryResistorProject()),
     });
   });
@@ -1440,7 +1443,9 @@ test("Download saves the displayed revision and reports a withdrawn package", as
   await reading.getByText("Download", { exact: true }).click();
   const downloaded = page.waitForEvent("download");
   await reading.getByText("Project (.json)").click();
-  expect((await downloaded).suggestedFilename()).toBe("project.icproj.json");
+  expect((await downloaded).suggestedFilename()).toBe(
+    "Ring-g-ring.icproj.json",
+  );
   await reading.getByText("Reproduction package (.zip)").click();
   await expect(reading.getByRole("alert")).toContainText(
     "Download unavailable",

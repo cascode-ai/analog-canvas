@@ -1638,6 +1638,20 @@
   .app-chrome-main .app-action-primary {
     padding-inline: 8px;
   }
+
+  /* A menu opens from the window's edge, under the header: from its own
+     button it would run off the other edge. */
+  .app-chrome-main {
+    position: relative;
+  }
+
+  .app-chrome-main .command-menu {
+    position: static;
+  }
+
+  .app-chrome-main .command-popover {
+    left: var(--icm-space-2);
+  }
 }
 
 /* The menus keep their names; only the arrows after them go. */

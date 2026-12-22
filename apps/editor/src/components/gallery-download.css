@@ -1,0 +1,37 @@
+.gallery-download {
+  position: relative;
+  font-size: 13px;
+  color: var(--icm-accent);
+}
+.gallery-download summary {
+  cursor: pointer;
+  padding: 7px;
+  font-weight: 600;
+}
+/* The choices open over the words above, which keep their place. */
+.gallery-download-choices {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: max-content;
+  padding: 4px;
+  border: 1px solid var(--icm-border);
+  border-radius: 8px;
+  background: var(--icm-surface);
+  box-shadow: 0 4px 20px rgb(0 0 0 / 12%);
+}
+.gallery-download button,
+.gallery-download span {
+  display: block;
+  padding: 6px;
+  max-width: 240px;
+}
+.gallery-download button {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.gallery-download button:hover {
+  text-decoration: underline;
+}

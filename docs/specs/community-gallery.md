@@ -539,7 +539,8 @@ A phone (`(max-width: 700px) and (pointer: coarse)`,
 `apps/editor/src/phone-viewing.ts`) browses the Gallery and views circuits;
 drawing needs a computer or a tablet. `/g/<id>` shows the circuit's preview,
 Feedback with the same reading and posting rules as the opened tile,
-facts, description, tags, its SPICE netlist on request and the card’s sharing actions.
+facts, marks and readings, description, tags, its SPICE netlist on request
+and the card’s sharing and download actions.
 `/editor` says to draw on a computer or a tablet and links the Gallery.
 Neither loads the editor or preloads it. "Open the editor anyway" opens it for that tab
 (`icm.phone-editor` in sessionStorage).
@@ -846,6 +847,7 @@ aiGenerated,netlistable,simulatable}`; `simulatable`: it carries a
 ## Public downloads
 
 - On the expanded card choose Download → Project (.json) or Reproduction package (.zip).
+  Files are named by the circuit's title and id.
   Agents use the same anonymous GET at `/api/gallery/<entryId>?artifact=project&revisionId=<revisionId>`
   or `artifact=zip`. Use the complete identifiers from a Gallery read.
   MCP gallery_circuits read exposes relative downloads paths for confirmed revisions.
