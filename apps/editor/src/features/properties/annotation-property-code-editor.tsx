@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { PropertyJsonEditorAdapter } from "./component-property-json-editor";
 import type { PropertyResult } from "./annotation-property-code";
+import { samePropertyCode } from "./component-property-fields";
 import {
   itemPropertyCode,
   type ItemPropertyIdentity,
@@ -84,11 +85,9 @@ export function AnnotationPropertyCodeEditor<T>({
       setRejected(true);
       return;
     }
-    applied.current =
-      JSON.stringify(JSON.parse(source)) ===
-      JSON.stringify(JSON.parse(canonical))
-        ? canonical
-        : source;
+    // The text is rewritten only where the edit was changed, as by the grid.
+    // A colour is left as typed: its closing quote may still be to come.
+    applied.current = samePropertyCode(source, canonical) ? canonical : source;
   };
   const copyDraft = async () => {
     try {

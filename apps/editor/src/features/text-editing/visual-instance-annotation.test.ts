@@ -309,6 +309,71 @@ describe("one visual annotation, one electrical authority", () => {
     ).toBe(true);
   });
 
+  it("says how long a part's name may be and keeps what was typed (#3163)", () => {
+    expect(commit(fixture(), text(`R${"x".repeat(127)}`))).toMatchObject({
+      kind: "update",
+    });
+    expect(commit(fixture(), text(`R${"x".repeat(128)}`))).toEqual({
+      kind: "blocked",
+      message:
+        "A part's name can have at most 128 characters; this one has 129",
+    });
+  });
+
+  it("exchanges two names once each label shows the other's (#3162)", () => {
+    const before = secondResistor(fixture());
+    before.annotations.push({
+      ...structuredClone(before.annotations[0]!),
+      id: "visual-2",
+      binding: { kind: "instance-reference", instanceId: "device-2" },
+      anchor: {
+        kind: "object",
+        objectId: "device-2",
+        localOffset: { x: 40, y: -20 },
+        fallbackPosition: { x: 140, y: 80 },
+      },
+    });
+    const rename = (document: SchematicDocument, at: number, to: string) =>
+      proposeTextEditingCommit(
+        document,
+        updateTextEditingSession(
+          createTextEditingSession(
+            { owner: "annotation", object: document.annotations[at]! },
+            document,
+          ),
+          { content: text(to) },
+        ),
+      );
+    const applied = (
+      document: SchematicDocument,
+      proposal: ReturnType<typeof rename>,
+    ) => {
+      if (proposal.kind !== "update") throw new Error(proposal.kind);
+      return apply(document, [...(proposal.beforeEdits ?? []), proposal.edit]);
+    };
+    const first = rename(before, 0, "R2");
+    expect(first).toMatchObject({ aliasFor: "R1" });
+    const between = applied(before, first);
+    // A third name is no exchange: it stays an alias or renames as before.
+    expect(rename(between, 1, "R7")).not.toHaveProperty("exchanged");
+
+    const second = rename(between, 1, "R1");
+    expect(second).toMatchObject({ exchanged: ["R2", "R1"] });
+    const after = applied(between, second);
+    expect(after.instances.map((item) => item.reference)).toEqual(["R2", "R1"]);
+    expect(after.annotations.map((item) => item.binding)).toEqual([
+      { kind: "instance-reference", instanceId: "device-1" },
+      { kind: "instance-reference", instanceId: "device-2" },
+    ]);
+    expect(
+      after.annotations.map((item) =>
+        flattenRichText(resolveAnnotationText(after, item)),
+      ),
+    ).toEqual(["R2", "R1"]);
+    // One edit, so one Undo gives both names back.
+    expect(after.revision).toBe(between.revision + 1);
+  });
+
   it("draws an automatic alias typed as a name the way a name is drawn", () => {
     const proposal = commit(fixture(), text("Φ2"));
     if (proposal.kind !== "update") throw new Error(proposal.kind);

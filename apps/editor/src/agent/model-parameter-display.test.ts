@@ -190,10 +190,10 @@ describe("bound parameters through the editor", () => {
         unset: ["SIZE"],
       },
     ]);
-    expect(controller.document.annotations[0]!.visible).toBe(false);
-    expect(
-      renderDocumentSvg(controller.document, controller.resolver),
-    ).not.toContain("SIZE = 7");
+    // Emptied, it draws nothing, the declared default least of all.
+    const emptied = renderDocumentSvg(controller.document, controller.resolver);
+    expect(emptied).not.toContain("{size}");
+    expect(emptied).not.toContain("SIZE");
   });
 
   it("shares Properties, Agent, edited labels and exported text without changing electrical values", async () => {

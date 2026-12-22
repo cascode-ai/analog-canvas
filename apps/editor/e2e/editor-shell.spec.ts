@@ -429,6 +429,9 @@ test("PDF writes styled Chinese with embedded bold and oblique faces", async ({
   );
   expect(pdf).toMatch(/^%PDF-/u);
   expect(pdf.length).toBeLessThan(100_000);
+  // Every font the file lists is one it embeds (#3163).
+  expect(pdf).toContain("/FontFile2");
+  expect(pdf).not.toMatch(/\/Subtype\s*\/Type1\b/u);
 });
 
 test("right-drag frames a region and fits the camera to it transiently", async ({

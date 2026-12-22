@@ -275,9 +275,16 @@ export function refreshInstanceValueAnnotation(
             resolver,
           )
         : displayableInstanceValue(instance, resolver);
-      if (next.kind !== "displayable") {
-        writableDraftRow(draft, draft.annotations, annotation, index).visible =
-          false;
+      // An empty value draws nothing and stays switched on: it is often only
+      // on its way to the next one (#3181). One the part no longer has hides.
+      if (next.kind === "undisplayable") {
+        if (next.undeclared)
+          writableDraftRow(
+            draft,
+            draft.annotations,
+            annotation,
+            index,
+          ).visible = false;
       } else if (annotation.formatOverride) {
         const writable = writableDraftRow(
           draft,

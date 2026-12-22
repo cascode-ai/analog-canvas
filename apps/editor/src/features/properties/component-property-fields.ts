@@ -223,6 +223,19 @@ export function colorToRgb(value: string): [number, number, number] {
   ) as [number, number, number];
 }
 
+/** Whether two property texts say the same, a colour as #RRGGBB or as RGB. */
+export function samePropertyCode(left: string, right: string): boolean {
+  const canonical = (source: string) =>
+    JSON.stringify(
+      JSON.parse(source, (_key, value: unknown) =>
+        typeof value === "string" && HEX_COLOR_PATTERN.test(value)
+          ? colorToRgb(value)
+          : value,
+      ),
+    );
+  return canonical(left) === canonical(right);
+}
+
 /** RGB is an editor notation; persisted instance colors stay #RRGGBB. */
 export function parseCanvasColor(
   value: unknown,

@@ -131,6 +131,8 @@ and [browser flow](../../apps/editor/e2e/drawing-style.spec.ts) cover this lifec
   objectives, except that a label's spot, where the editor chooses it, avoids
   the label findings ([names and labels](names-and-labels.md#batch-operations)).
   Diagnostics never mutate geometry.
+- **Check and Save** counts observations apart from errors and warnings, as in
+  `No errors · 3 observations`, and says no issues were found only without any.
 - Covered: unplaced/unresolved symbols, symbol/label overlap (free text by
   word ink; polarity marks excluded), labels and a symbol's shown pin names
   overlapping each other (a pin name reads `X1.VDD` and belongs to its part),

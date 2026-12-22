@@ -238,7 +238,7 @@ describe("magnetic parameter display", () => {
     document = show(show(document, { k: false }), { k: true });
     expect(document.annotations).toEqual([annotation]);
   });
-  it("updates live text, hides cleared values and rejects showing an empty parameter", () => {
+  it("updates live text, draws nothing for a cleared value and rejects showing an empty parameter", () => {
     let document = show(fixture(), { k: true, lp: true });
     document = apply(document, [
       {
@@ -261,7 +261,13 @@ describe("magnetic parameter display", () => {
     ]);
     expect(
       instanceParameterVisibility(document, document.instances[0]!),
-    ).toMatchObject({ k: false, lp: true });
+    ).toMatchObject({ k: true, lp: true });
+    expect(
+      flattenRichText(
+        resolveAnnotationText(document, document.annotations[0]!),
+      ).trim(),
+    ).toBe("");
+    document = show(document, { k: false });
     expect(() => show(document, { k: true })).toThrow("Set K");
   });
   it.each(["xfmr", "tcoil"])(

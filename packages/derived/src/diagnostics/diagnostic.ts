@@ -5,6 +5,7 @@ import {
 } from "../connectivity-index.js";
 import { directObjectLocator, type ObjectLocator } from "../object-locator.js";
 import type { VisualDiagnostic } from "../visual.js";
+import { diagnoseLabelClearance } from "../label-clearance.js";
 import { diagnoseVisualQuality } from "../visual.js";
 import type {
   CircuitProject,
@@ -213,7 +214,7 @@ function collectDiagnosticEvidence(
   const visual = (wanted.includes("visual") ? documents : []).flatMap(
     (document) => {
       const documentIndex = index.documents.get(document.id);
-      const findings = diagnoseVisualQuality(document, resolver, {
+      const quality = diagnoseVisualQuality(document, resolver, {
         ...(documentIndex
           ? {
               routingGeometry: documentIndex.routingGeometry,
@@ -224,6 +225,11 @@ function collectDiagnosticEvidence(
             }
           : {}),
       });
+      // Labels and notes a wire or a part runs through. The Agent asks for
+      // one Cell and adds these itself.
+      const findings = target
+        ? quality
+        : [...quality, ...diagnoseLabelClearance(document, resolver)];
       visualByDocument.set(document.id, findings);
       return findings.map((diagnostic) =>
         adaptVisualDiagnostic(diagnostic, document.id, index),

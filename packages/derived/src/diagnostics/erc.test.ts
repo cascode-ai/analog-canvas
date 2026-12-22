@@ -2013,6 +2013,34 @@ describe("ERC engine", () => {
     );
   });
 
+  it("refuses a MOS width or length of zero or less, not an expression (#3163)", () => {
+    const project = emptyProject();
+    const findings = (w: string, l: string, symbolId = "nmos") => {
+      project.documents[0]!.instances = [
+        {
+          id: "M1",
+          symbolId,
+          reference: "M1",
+          placement: {
+            position: { x: 0, y: 0 },
+            rotation: 0,
+            mirror: "none",
+          },
+          netlist: { parameters: { w, l } },
+        },
+      ];
+      return run(project)
+        .filter((item) => item.code === "ERC_INVALID_DEVICE_PARAMETER")
+        .map((item) => item.message);
+    };
+    expect(findings("-3u", "0")).toEqual([
+      'Instance M1 parameter w is "-3u"; a MOS width or length must be above zero',
+      'Instance M1 parameter l is "0"; a MOS width or length must be above zero',
+    ]);
+    expect(findings("3u", "150n")).toEqual([]);
+    expect(findings("{-1*wn}", "{lmin}", "pmos")).toEqual([]);
+  });
+
   it("explains a stored value with an upper-case M before its unit (#1409)", () => {
     const project = emptyProject();
     project.documents[0]!.instances = [

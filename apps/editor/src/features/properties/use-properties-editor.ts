@@ -869,6 +869,10 @@ export function usePropertiesEditor(options: UsePropertiesEditorOptions) {
       options.setStatus(
         `Showing ${flattenRichText(textEditing.content).trim()} as a display alias; the netlist name stays ${proposal.aliasFor}`,
       );
+    } else if (proposal.kind === "update" && proposal.exchanged) {
+      options.setStatus(
+        `Exchanged the names ${proposal.exchanged.join(" and ")}, in the netlist too`,
+      );
     } else if (proposal.kind === "update" && pinAlias) {
       const pin = options.document.netlist?.terminals.find(
         (terminal) => terminal.id === textEditing.cellPinTerminalId,

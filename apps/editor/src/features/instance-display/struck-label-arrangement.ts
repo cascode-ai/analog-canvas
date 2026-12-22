@@ -305,12 +305,23 @@ const GEOMETRY_EDITS = new Set<SchematicEdit["kind"]>([
   "set_route_path",
 ]);
 
-/**
- * `edits`, then the label moves their result calls for: a part moved or
- * changed by typing, in Properties or by an Agent, redraws its stretched
- * wires (#1344), and labels those wires newly strike move clear (#1366).
- * Edits that move nothing are returned as they are.
- */
+/** Whether an edit shows a part's label that was hidden or did not exist. */
+function showsPartLabel(
+  document: SchematicDocument,
+  edit: SchematicEdit,
+): boolean {
+  if (edit.kind !== "upsert_schematic_annotation") return false;
+  const { annotation } = edit;
+  if (
+    annotation.visible === false ||
+    !annotation.binding ||
+    !("instanceId" in annotation.binding)
+  )
+    return false;
+  const before = document.annotations.find((item) => item.id === annotation.id);
+  return !before || before.visible === false;
+}
+
 function instanceHasNoRoutingOrJunctions(
   document: SchematicDocument,
   instanceId: string,
@@ -337,12 +348,24 @@ function instanceHasNoRoutingOrJunctions(
   return true;
 }
 
+/**
+ * `edits`, then the label moves their result calls for: a part moved or
+ * changed by typing, in Properties or by an Agent, redraws its stretched
+ * wires (#1344), and labels those wires newly strike move clear (#1366). So
+ * does a name or value switched on where a wire runs (#3161). Other edits are
+ * returned as they are.
+ */
 export function withStruckLabelsArranged(
   document: SchematicDocument,
   resolver: SymbolResolver,
   edits: readonly SchematicEdit[],
 ): SchematicEdit[] {
-  if (!edits.some((edit) => GEOMETRY_EDITS.has(edit.kind))) return [...edits];
+  if (
+    !edits.some(
+      (edit) => GEOMETRY_EDITS.has(edit.kind) || showsPartLabel(document, edit),
+    )
+  )
+    return [...edits];
   if (
     edits.length === 1 &&
     edits[0]?.kind === "move_instance" &&

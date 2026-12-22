@@ -85,6 +85,7 @@ describe("editor statusbar", () => {
     checkStatus?: import("../../app/project-check").ProjectCheckStatus;
     errorCount: number;
     warningCount: number;
+    observationCount?: number;
     onOpen(): void;
   }) {
     return renderToStaticMarkup(
@@ -132,6 +133,19 @@ describe("editor statusbar", () => {
       expect(markup).toContain(text);
     },
   );
+  it("does not call a drawing with observations free of issues", () => {
+    const badge = (observationCount: number) =>
+      statusbarWithIssues({
+        errorCount: 0,
+        warningCount: 0,
+        observationCount,
+        onOpen: vi.fn(),
+      });
+    expect(badge(3)).toContain("No errors · 3 observations");
+    expect(badge(1)).toContain("No errors · 1 observation<");
+    expect(badge(3)).not.toContain("No issues found");
+    expect(badge(0)).toContain("No issues found");
+  });
   it.each(["unchecked", "checking", "stale", "failed"] as const)(
     "does not present %s evidence as a current verdict",
     (checkStatus) => {

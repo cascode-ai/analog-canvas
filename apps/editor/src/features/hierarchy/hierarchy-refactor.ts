@@ -498,6 +498,7 @@ export function selectionCellPins(
   const parts = selectableParts(parent, instanceIds);
   const names =
     deriveProjectNetNameProjection(project).byDocumentId.get(parentId);
+  const logical = resolveDocumentLogicalNets(parent);
   const order = new Map(parent.nets.map((net, index) => [net.id, index]));
   const used = new Set<string>();
   const moving = partsClipboard(project, parent, parts);
@@ -507,10 +508,12 @@ export function selectionCellPins(
     .map((net) => ({ netId: net.insideNetIds[0]!, ...net }))
     .sort((a, b) => order.get(a.netId)! - order.get(b.netId)!)
     .map(({ netId }) => {
-      const spelled = (names?.get(netId)?.preferredSpelling ?? "").replace(
-        /[^A-Za-z0-9_]/gu,
-        "_",
-      );
+      // A second supply marker's Net has its name from the first one's.
+      const spelled = (
+        names?.get(netId)?.preferredSpelling ??
+        logical.byBaseNetId.get(netId)?.name ??
+        ""
+      ).replace(/[^A-Za-z0-9_]/gu, "_");
       const base = /^[A-Za-z_]/u.test(spelled)
         ? spelled
         : `n${order.get(netId)! + 1}`;
