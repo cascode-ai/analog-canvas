@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { sqliteState } from "./gallery.test-support";
 import { RegionalProjectDO } from "./regional-projects";
-import { watchRegionalPulls } from "./regional-watchdog";
+import { watchProjectJournal, watchRegionalPulls } from "./regional-watchdog";
 
 afterEach(() => vi.useRealTimers());
 const MINUTE = 60_000;
@@ -85,4 +85,69 @@ it("watches nothing in the private region or without mail configuration", async 
     ),
   ).toBeNull();
   expect(resend).not.toHaveBeenCalled();
+});
+
+it("mails the Owner daily while the Project journal is nearly full, and again once it refills", async () => {
+  const sqlite = sqliteState();
+  const source = new RegionalProjectDO(sqlite, {
+    PROJECT_REGION: "overseas",
+    PROJECT_SYNC_MAX_BYTES: 1000,
+  });
+  const fill = (bytes: number) => {
+    sqlite.storage.sql.exec("DELETE FROM project_sync_payloads");
+    sqlite.storage.sql.exec(
+      "INSERT INTO project_sync_payloads VALUES ('head',0,?)",
+      "x".repeat(bytes),
+    );
+  };
+  const subjects: string[] = [];
+  let mailUp = true;
+  const resend = vi.fn(async (_url: unknown, init?: RequestInit) => {
+    if (!mailUp) return new Response("down", { status: 503 });
+    subjects.push(JSON.parse(String(init?.body)).subject);
+    return Response.json({ id: "sent" });
+  }) as unknown as typeof fetch;
+  const env = {
+    PROJECT_REGION: "overseas",
+    PROJECT_SYNC_TOKEN: "peer",
+    RESEND_API_KEY: "key",
+    AUTH_EMAIL_FROM: "alerts@example.test",
+    ADMIN_EMAILS: "owner@example.test",
+    PROJECTS: {
+      getByName: () => ({
+        fetch: (url: string, init?: RequestInit) =>
+          source.fetch(new Request(url, init)),
+      }),
+    },
+  };
+  // Right after a deploy the store can still run the release before.
+  const older = {
+    getByName: () => ({
+      fetch: async () => Response.json({ error: "not-found" }, { status: 404 }),
+    }),
+  };
+  expect(
+    await watchProjectJournal({ ...env, PROJECTS: older }, 0, resend),
+  ).toBe(false);
+  expect(resend).not.toHaveBeenCalled();
+  const tick = (hours: number) =>
+    watchProjectJournal(env, hours * 60 * MINUTE, resend);
+  fill(799);
+  expect(await tick(0)).toBe(false);
+  fill(850);
+  mailUp = false;
+  expect(await tick(1)).toBe(false);
+  mailUp = true;
+  expect(await tick(2)).toBe(true);
+  expect(await tick(25)).toBe(false);
+  expect(await tick(26)).toBe(true);
+  fill(10);
+  expect(await tick(27)).toBe(false);
+  fill(990);
+  expect(await tick(28)).toBe(true);
+  expect(subjects).toEqual([
+    "Analog Canvas Project journal 85% full",
+    "Analog Canvas Project journal 85% full",
+    "Analog Canvas Project journal 99% full",
+  ]);
 });

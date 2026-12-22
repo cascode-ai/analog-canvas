@@ -438,7 +438,7 @@ it.each([
       for (const env of [source.env, domestic.env]) {
         const start = await journal(env, "status");
         expect(start).toMatchObject({
-          journalLimitBytes: 64 * 1024 * 1024,
+          journalLimitBytes: 1024 ** 3,
           journalReader: 1,
         });
         const wrongCheckpoint = {
