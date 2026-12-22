@@ -10,7 +10,6 @@ import { describe, expect, it } from "vitest";
 import {
   NetTraceSection,
   ProjectDiagnosticsSection,
-  SelectionInspectorDetails,
   summarizeVisualDiagnostics,
 } from "./selection-inspector-details";
 
@@ -61,47 +60,6 @@ describe("selection inspector details", () => {
       observations: [observation],
       blockingCount: 1,
     });
-  });
-
-  it("renders an explicitly historical import report without duplicating live visual findings", () => {
-    const markup = renderToStaticMarkup(
-      <SelectionInspectorDetails
-        snapshot={{
-          selected: "route-1",
-          internalRouteCount: 1,
-          revision: 4,
-          sourceStatus: "generated",
-          documentCount: 2,
-          activeDocumentId: "document-main",
-          activeInstanceCount: 3,
-          projectInstanceCount: 5,
-          netCount: 2,
-          tool: "pointer",
-          flightlineCount: 0,
-          crossingCount: 1,
-          annotationCount: 2,
-          status: "Selected route-1",
-        }}
-        importReport={{
-          entryPath: "circuit.spi",
-          diagnostics: [
-            {
-              code: "SPICE_NOTE",
-              severity: "info",
-              stage: "import",
-              message: "Imported",
-            },
-          ],
-        }}
-      />,
-    );
-
-    expect(markup).toContain("SPICE Import Report");
-    expect(markup).toContain("Historical messages captured while importing");
-    expect(markup).toContain("circuit.spi");
-    expect(markup).toContain("SPICE_NOTE");
-    expect(markup).not.toContain("BROKEN_ROUTE");
-    expect(markup).not.toContain("CROWDED_LABEL");
   });
 
   it("renders revision-stamped actionable findings and hides observations by default", () => {

@@ -12,44 +12,15 @@ import type {
   VisualDiagnostic,
 } from "@icm/derived";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { SpiceDiagnostic } from "@icm/spice";
 
-import type { EditorTool } from "../../interaction/interaction-state";
 import { DiagnosticList } from "./selection-inspector-details-list";
 import { NetTraceHopList } from "./net-trace-hop-list";
-
-export interface SelectionInspectorSnapshot {
-  selected: string;
-  internalRouteCount: number;
-  revision: number;
-  sourceStatus: string;
-  documentCount: number;
-  activeDocumentId: string;
-  activeInstanceCount: number;
-  projectInstanceCount: number;
-  netCount: number;
-  tool: EditorTool;
-  flightlineCount: number;
-  crossingCount: number;
-  annotationCount: number;
-  status: string;
-}
 
 export interface VisualDiagnosticSummary {
   all: readonly VisualDiagnostic[];
   structural: readonly VisualDiagnostic[];
   observations: readonly VisualDiagnostic[];
   blockingCount: number;
-}
-
-export interface SelectionInspectorDetailsProps {
-  snapshot: SelectionInspectorSnapshot;
-  importReport: SpiceImportReport | null;
-}
-
-export interface SpiceImportReport {
-  entryPath: string;
-  diagnostics: readonly SpiceDiagnostic[];
 }
 
 export function summarizeVisualDiagnostics(
@@ -67,71 +38,6 @@ export function summarizeVisualDiagnostics(
       hasBlockingVisualDiagnostics([diagnostic]),
     ).length,
   };
-}
-
-export function SelectionInspectorDetails({
-  snapshot,
-  importReport,
-}: SelectionInspectorDetailsProps) {
-  return (
-    <>
-      <dl className="inspector">
-        <dt>Selected</dt>
-        <dd>{snapshot.selected}</dd>
-        <dt>Internal routes</dt>
-        <dd data-testid="selected-internal-route-count">
-          {snapshot.internalRouteCount}
-        </dd>
-        <dt>Revision</dt>
-        <dd data-testid="revision">{snapshot.revision}</dd>
-        <dt>Source status</dt>
-        <dd data-testid="source-status">{snapshot.sourceStatus}</dd>
-        <dt>Documents</dt>
-        <dd data-testid="document-count">{snapshot.documentCount}</dd>
-        <dt>Current Document</dt>
-        <dd data-testid="active-document-id">{snapshot.activeDocumentId}</dd>
-        <dt>Document instances</dt>
-        <dd data-testid="active-instance-count">
-          {snapshot.activeInstanceCount}
-        </dd>
-        <dt>Instances</dt>
-        <dd data-testid="instance-count">{snapshot.projectInstanceCount}</dd>
-        <dt>Nets</dt>
-        <dd data-testid="net-count">{snapshot.netCount}</dd>
-        <dt>Tool</dt>
-        <dd data-testid="active-tool">{snapshot.tool}</dd>
-        <dt>Flightlines</dt>
-        <dd data-testid="flightline-count">{snapshot.flightlineCount}</dd>
-        <dt>Crossings</dt>
-        <dd data-testid="crossing-count">{snapshot.crossingCount}</dd>
-        <dt>Annotations</dt>
-        <dd data-testid="annotation-count">{snapshot.annotationCount}</dd>
-        <dt>Status</dt>
-        <dd aria-live="polite">{snapshot.status}</dd>
-      </dl>
-      <section aria-label="SPICE import report" className="diagnostics">
-        <h2>SPICE Import Report</h2>
-        <p data-testid="import-report-lifecycle">
-          Historical messages captured while importing{" "}
-          {importReport?.entryPath ?? "the current source"}; they are not
-          current ERC results.
-        </p>
-        {!importReport || importReport.diagnostics.length === 0 ? (
-          <p>No import messages</p>
-        ) : null}
-        <ul data-testid="import-report-diagnostics">
-          {importReport?.diagnostics.map((diagnostic, index) => (
-            <li
-              key={`${diagnostic.code}-${index}`}
-              data-severity={diagnostic.severity}
-            >
-              <strong>{diagnostic.code}</strong>: {diagnostic.message}
-            </li>
-          ))}
-        </ul>
-      </section>
-    </>
-  );
 }
 
 export interface ProjectDiagnosticsSectionProps {

@@ -28,8 +28,9 @@ import {
 import {
   NetTraceSection,
   ProjectDiagnosticsSection,
-  SelectionInspectorDetails,
 } from "../features/selection/selection-inspector-details";
+import type { ImportReport } from "../features/netlist-export/import-report";
+import { ImportReportSection } from "../features/netlist-export/import-report-section";
 import {
   LazyAgentPropertiesSection,
   // Selection-only editors load when their Properties section is opened.
@@ -87,7 +88,7 @@ export interface EditorPropertiesDockProps {
   annotationActions: ComponentProps<typeof AnnotationActionsSection>;
   diagnostics: ComponentProps<typeof ProjectDiagnosticsSection>;
   netTrace: ComponentProps<typeof NetTraceSection> | null;
-  importReview: ComponentProps<typeof SelectionInspectorDetails> | null;
+  importReport: ImportReport | null;
   agent: ComponentProps<typeof LazyAgentPropertiesSection> | null;
 }
 
@@ -121,7 +122,7 @@ export function EditorPropertiesDock({
   annotationActions,
   diagnostics,
   netTrace,
-  importReview,
+  importReport,
   agent,
 }: EditorPropertiesDockProps) {
   // Defer mounting heavy lazy editors (e.g. CodeMirror) until the Properties
@@ -300,11 +301,8 @@ export function EditorPropertiesDock({
               ) : null}
               <ProjectDiagnosticsSection {...diagnostics} />
               {netTrace ? <NetTraceSection {...netTrace} /> : null}
-              {importReview ? (
-                <section className="import-review" aria-label="Import Review">
-                  <h2>Import Review</h2>
-                  <SelectionInspectorDetails {...importReview} />
-                </section>
+              {importReport ? (
+                <ImportReportSection report={importReport} />
               ) : null}
               <Suspense fallback={null}>
                 {agent ? <LazyAgentPropertiesSection {...agent} /> : null}

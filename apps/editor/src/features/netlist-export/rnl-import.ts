@@ -37,11 +37,15 @@ import { withImportedInstanceDisplays } from "../instance-display/imported-insta
 import { givenModelTypesUsed, isSpectreSource } from "./convert-import-sources";
 import {
   importNetlistSources,
+  type CompiledNetlistSources,
   type NetlistImportPolicy,
 } from "./netlist-source-import";
 import type { RnlRuntime } from "./rnl-runtime";
 
-export type RnlImportPlan =
+export type RnlImportPlan = {
+  /** The compiled files, which say where each finding stands. */
+  source?: Pick<CompiledNetlistSources, "compiled" | "prepared">;
+} & (
   | {
       status: "ready";
       project: CircuitProject;
@@ -57,7 +61,8 @@ export type RnlImportPlan =
       message: string;
       diagnostics: SpiceDiagnostic[];
       ledger?: StatementLedger;
-    };
+    }
+);
 
 /** An RNL finding as the import report lists findings. */
 const reported = (item: RnlImportDiagnostic): SpiceDiagnostic => ({
@@ -532,6 +537,7 @@ async function buildImportPlan({
         imported.diagnostics.find((item) => item.severity === "error")
           ?.message ?? "SPICE import failed",
       diagnostics: imported.diagnostics,
+      source: imported,
       ledger: imported.ledger,
     };
   const modelTypesUsed = givenModelTypesUsed(modelTypes, imported.project, [
@@ -615,6 +621,7 @@ async function buildImportPlan({
         ...diagnostics,
         ...(await layoutHints(runtime, inputs, entryPath, dialect, snapshot)),
       ],
+      source: imported,
       ledger: imported.ledger,
       drawing:
         appearanceFinding || read?.diagnostics.length ? "partial" : "preserved",
@@ -629,6 +636,7 @@ async function buildImportPlan({
     status: "ready",
     project: undrawn,
     diagnostics,
+    source: imported,
     ledger: imported.ledger,
     drawing: "discarded",
     modelTypesUsed,

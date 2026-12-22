@@ -702,7 +702,7 @@ function importInstance(
           spectre,
           givesModelTypes,
         ) ??
-          `Unsupported SPICE device ${instance.name} (${targetDescription(instance, symbolMappings)}): the approved Razavi catalog has no symbol. Add and review a Razavi symbol mapping before importing.`,
+          `Import cannot draw ${instance.name} (${instance.target.kind === "primitive" ? instance.target.family.replaceAll("-", " ") : targetDescription(instance, symbolMappings).replace(/^[^:]*:/u, "")}). Replace or remove it, then import again.`,
         instance.sourceRef,
       ),
     );
@@ -2168,15 +2168,26 @@ export function importCompileResult(
       successful: !hasErrors,
     };
   } catch (error) {
-    const diagnostics = [
-      ...result.diagnostics,
-      diagnostic(
-        "SPICE_IMPORT_INVALID_PROJECT",
-        "error",
-        "import",
-        error instanceof Error ? error.message : String(error),
-      ),
-    ];
+    // A schema failure's own message is JSON; say its findings.
+    const issues = (error as { issues?: { message: string }[] } | null)?.issues;
+    // After an error located in the source, this only repeats it.
+    const diagnostics = result.diagnostics.some(
+      ({ severity }) => severity === "error",
+    )
+      ? result.diagnostics
+      : [
+          ...result.diagnostics,
+          diagnostic(
+            "SPICE_IMPORT_INVALID_PROJECT",
+            "error",
+            "import",
+            issues?.length
+              ? [...new Set(issues.map(({ message }) => message))].join("; ")
+              : error instanceof Error
+                ? error.message
+                : String(error),
+          ),
+        ];
     return { ...result, project: null, diagnostics, successful: false };
   }
 }

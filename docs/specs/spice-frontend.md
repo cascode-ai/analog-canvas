@@ -37,6 +37,12 @@ adapter.
   statement where it is. Each import reports it as `SPICE_IMPORT_COVERAGE`:
   each fate's count and where statements went unresolved or were refused (a
   warning when any did).
+- The editor lists the findings in Properties under **Import report**: errors,
+  then warnings, each with its file and line, then the statements kept out of
+  the drawing. An import with none shows no report.
+- An entry file's first line is its title; one that reads as a numbered part
+  warns (`SPICE_SYNTAX_TITLE_IS_PART`). An included file's first line is read
+  as any other.
 - `.include` (or `.inc`), `.incpslt` and `.lib file section` share one sandboxed resolver:
   relative to the including file; root-escaping paths denied; missing targets
   and cycles are errors; repeats suppressed; unreachable files excluded; no

@@ -205,10 +205,8 @@ import {
 import { EditorCanvasSurface } from "../canvas/editor-canvas-surface";
 import { createAnnotationDragController } from "../features/text-editing/annotation-drag-controller";
 import { prepareDocumentFormulaArtifacts } from "../features/text-editing/formula-artifacts";
-import {
-  createEditorFileCommands,
-  type SpiceImportReport,
-} from "../features/editor-shell/editor-file-commands";
+import { createEditorFileCommands } from "../features/editor-shell/editor-file-commands";
+import type { ImportReport } from "../features/netlist-export/import-report";
 import type { RnlImportSource } from "../features/netlist-export/rnl-source-update";
 import { EditorStatusbar } from "../features/editor-shell/editor-statusbar";
 import {
@@ -1029,10 +1027,7 @@ function WorkspaceEditor({
   ): void => {
     cameraRuntime.set(next, grid);
   };
-  const [importReport, setImportReport] = useState<SpiceImportReport | null>(
-    null,
-  );
-  const [importReviewOpen, setImportReviewOpen] = useState(false);
+  const [importReport, setImportReport] = useState<ImportReport | null>(null);
   const [cellManagerOpen, setCellManagerOpen] = useState(false);
   // The Cell definition open in Cell properties; External Circuits keep the
   // Cell Manager dialog above.
@@ -1457,7 +1452,6 @@ function WorkspaceEditor({
       browserAgentFileHost?.clear();
       setAgentFileCandidate(null);
       setImportReport(null);
-      setImportReviewOpen(false);
       setGalleryEntryContext(null);
       const nextDocument = replaceProject(nextProject);
       rnlImports.current.delete(editorDocumentController);
@@ -4577,7 +4571,6 @@ function WorkspaceEditor({
   function openProperties(): void {
     setProjectPanel(null);
     setDocumentSettingsOpen(false);
-    setImportReviewOpen(false);
     if (compactLayout && leftPanelMode === "objects")
       setCompactLibraryPanelOpen(false);
     setSelectionOpen(true);
@@ -4588,7 +4581,6 @@ function WorkspaceEditor({
 
   function closeProperties(): void {
     setSelectionOpen(false);
-    setImportReviewOpen(false);
   }
 
   function showProjectPanel(mode: EditorProjectPanelMode): void {
@@ -4599,7 +4591,6 @@ function WorkspaceEditor({
     setDocumentSettingsOpen(false);
     setProjectPanel(mode);
     setSelectionOpen(false);
-    setImportReviewOpen(false);
     if (compactLayout) setCompactLibraryPanelOpen(false);
   }
 
@@ -4681,7 +4672,6 @@ function WorkspaceEditor({
   function inspectInstance(instanceId: string): void {
     setSelectedEndpoint(null);
     updateInstanceSelection(instanceId, false);
-    setImportReviewOpen(false);
     setSelectionOpen(true);
     setStatus(`Properties for ${instanceId}`);
   }
@@ -5461,7 +5451,6 @@ function WorkspaceEditor({
       showProjectPanel("netlist");
     },
     setImportReport,
-    setImportReviewOpen,
     setSelectionOpen,
     setStatus,
     onChunkLoadFailure: setChunkLoadFailure,
@@ -5894,7 +5883,6 @@ function WorkspaceEditor({
     cameraRuntime,
     setViewBox,
     setImportReport,
-    setImportReviewOpen,
     setCanvasContextMenu,
     setNetlistPreflightOpen,
     projectPanel,
@@ -7145,7 +7133,6 @@ function WorkspaceEditor({
                 if (!selectionOpen && compactLayout)
                   setCompactLibraryPanelOpen(false);
                 setSelectionOpen((current) => !current);
-                if (selectionOpen) setImportReviewOpen(false);
               }}
               summary={selectionShelfSummary}
               hasInspectableSelection={hasInspectableSelection}
@@ -8070,35 +8057,7 @@ function WorkspaceEditor({
                     }
                   : null
               }
-              importReview={
-                importReviewOpen
-                  ? {
-                      snapshot: {
-                        selected:
-                          selectedIds.length > 0
-                            ? selectedIds.join(", ")
-                            : (selectedRouteId ??
-                              selectedAnnotationId ??
-                              "None"),
-                        internalRouteCount:
-                          internalSelection.internalRoutes.length,
-                        revision: document.revision,
-                        sourceStatus: document.sourceStatus,
-                        documentCount: project.documents.length,
-                        activeDocumentId: document.id,
-                        activeInstanceCount: document.instances.length,
-                        projectInstanceCount,
-                        netCount: document.nets.length,
-                        tool,
-                        flightlineCount: flightlines.length,
-                        crossingCount: crossings.length,
-                        annotationCount: document.annotations.length,
-                        status,
-                      },
-                      importReport,
-                    }
-                  : null
-              }
+              importReport={importReport}
               agent={
                 publicAgentUiEnabled &&
                 agentSession &&

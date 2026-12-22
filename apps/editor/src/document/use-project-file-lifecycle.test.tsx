@@ -146,7 +146,6 @@ async function mount(
       replaceActiveProject: file.replaceActiveProject,
       showNetlist: () => {},
       setImportReport: () => {},
-      setImportReviewOpen: () => {},
       setSelectionOpen: () => {},
       setStatus: (message) => statuses.push(message),
     });

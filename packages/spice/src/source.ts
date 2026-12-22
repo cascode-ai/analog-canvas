@@ -217,7 +217,9 @@ export async function createSourceBundle(
     visited.add(path);
     active.push(path);
     files.push(source);
-    const syntax = parseSpiceSource(source);
+    const syntax = parseSpiceSource(source, {
+      titleLine: path === normalizedEntry || "included",
+    });
     syntaxFiles.push(syntax);
     diagnostics.push(...syntax.diagnostics);
     for (const statement of syntax.statements) {

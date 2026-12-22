@@ -2,7 +2,6 @@ import { importNetlistSources } from "../netlist-export/netlist-source-import";
 import type { NetlistNamingProfile } from "@icm/netlist";
 import type { CircuitProject, GridRect, SchematicDocument } from "@icm/model";
 import type { RnlAppearance } from "@icm/rnl";
-import type { SpiceDiagnostic } from "@icm/spice";
 import type { SymbolResolver } from "@icm/symbols";
 import {
   createFormalExportSource,
@@ -12,6 +11,10 @@ import {
 import { NETLIST_DRAFT_EXPORT_MESSAGE } from "./edit-blockers";
 import type { EditorExportDelivery } from "../../hosts/export-delivery";
 
+import {
+  buildImportReport,
+  type ImportReport,
+} from "../netlist-export/import-report";
 import { withImportedInstanceDisplays } from "../instance-display/imported-instance-displays";
 import {
   netlistModeParts,
@@ -45,11 +48,6 @@ import {
 const CLIPBOARD_FALLBACK =
   "Clipboard unavailable; select the netlist in the sidebar and copy it";
 
-export interface SpiceImportReport {
-  entryPath: string;
-  diagnostics: SpiceDiagnostic[];
-}
-
 export interface EditorFileCommandDependencies {
   project: CircuitProject;
   document: SchematicDocument;
@@ -75,8 +73,7 @@ export interface EditorFileCommandDependencies {
     options: { source: "spice-import" },
   ) => void;
   showNetlist: (mode: NetlistMode, namingProfile: NetlistNamingProfile) => void;
-  setImportReport: (report: SpiceImportReport | null) => void;
-  setImportReviewOpen: (open: boolean) => void;
+  setImportReport: (report: ImportReport | null) => void;
   setSelectionOpen: (open: boolean) => void;
   setStatus: (status: string) => void;
   /** Raise the refresh banner when an on-demand chunk has gone missing. */
@@ -101,7 +98,6 @@ export function createEditorFileCommands({
   replaceActiveProject,
   showNetlist,
   setImportReport,
-  setImportReviewOpen,
   setSelectionOpen,
   setStatus,
   onChunkLoadFailure,
@@ -377,7 +373,7 @@ export function createEditorFileCommands({
   const installImport = async (
     label: string,
     importedProject: CircuitProject,
-    report: SpiceImportReport,
+    report: ImportReport,
     rnlSource?: Omit<RnlImportSource, "project">,
   ) => {
     const instanceCount = importedProject.documents.reduce(
@@ -390,8 +386,9 @@ export function createEditorFileCommands({
       });
       if (rnlSource)
         onRnlSourceImported?.({ ...rnlSource, project: importedProject });
-      setImportReport(report);
-      setImportReviewOpen(true);
+      setImportReport(
+        report.findings.length || report.keptOut.length ? report : null,
+      );
       setSelectionOpen(true);
       const documents = importedProject.documents.length;
       setStatus(
@@ -401,11 +398,13 @@ export function createEditorFileCommands({
   };
 
   /** Show an import that failed, with its findings. */
-  const reportFailedImport = (report: SpiceImportReport, message: string) => {
+  const reportFailedImport = (report: ImportReport, fallback: string) => {
     setImportReport(report);
-    setImportReviewOpen(true);
     setSelectionOpen(true);
-    setStatus(message);
+    const [first] = report.findings;
+    setStatus(
+      first ? `${first.at ? `${first.at}: ` : ""}${first.text}` : fallback,
+    );
   };
 
   const importRnlFiles = async (
@@ -430,7 +429,12 @@ export function createEditorFileCommands({
         runtime: await loadRnlRuntime(),
         appearance,
       });
-      const report = { entryPath, diagnostics: plan.diagnostics };
+      const report = buildImportReport(
+        entryPath,
+        plan.diagnostics,
+        plan.source,
+        plan.ledger,
+      );
       if (plan.status === "failed") {
         reportFailedImport(report, plan.message);
         return;
@@ -456,31 +460,26 @@ export function createEditorFileCommands({
     const sources = await readSources(files);
     if (!sources) return;
     const { sourceInputs, entryCandidates } = sources;
+    const entryPath = entryCandidates[0]!.path;
     setStatus("Importing SPICE sources");
     try {
-      const result = await importNetlistSources(
-        sourceInputs,
-        entryCandidates[0]!.path,
-        { namingProfile },
+      const result = await importNetlistSources(sourceInputs, entryPath, {
+        namingProfile,
+      });
+      const report = buildImportReport(
+        entryPath,
+        result.diagnostics,
+        result,
+        result.ledger,
       );
-      const nextImportReport: SpiceImportReport = {
-        entryPath: entryCandidates[0]!.path,
-        diagnostics: result.diagnostics,
-      };
       if (result.status !== "imported") {
-        const firstError = result.diagnostics.find(
-          (item) => item.severity === "error",
-        );
-        reportFailedImport(
-          nextImportReport,
-          firstError?.message ?? "SPICE import failed",
-        );
+        reportFailedImport(report, "SPICE import failed");
         return;
       }
       await installImport(
         "Import SPICE sources",
         withImportedInstanceDisplays(result.project),
-        nextImportReport,
+        report,
       );
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "SPICE import failed");
