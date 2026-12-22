@@ -1206,7 +1206,8 @@ it("excludes a thesis title even when the model quotes only the rate line", () =
 });
 
 it("does not read the end of a ratio as a quantity (#3175)", () => {
-  const description = "Example W/L=4/1 um (NMOS), 10 um / 2 um (PMOS), 1.8 V.";
+  const description =
+    "Example W/L=4/1 um (NMOS), 10 um / 2 um (PMOS), 54 dB gain.";
   const reading = (label: string, value: string, unit: string) => ({
     source: "author",
     label,
@@ -1220,11 +1221,11 @@ it("does not read the end of a ratio as a quantity (#3175)", () => {
       readings: [
         reading("NMOS W/L", "1", "um"),
         reading("PMOS W/L", "2", "um"),
-        reading("Supply", "1.8", "V"),
+        reading("Gain", "54", "dB"),
       ],
     },
   );
-  expect(result?.card?.metrics).toEqual(["Supply 1.8 V"]);
+  expect(result?.card?.metrics).toEqual(["Gain 54 dB"]);
 });
 
 it.each([
@@ -1297,7 +1298,7 @@ it("repairs saved author cards on both public surfaces without changing the publ
     digest,
     id,
   );
-  sql.exec("DELETE FROM data_migrations WHERE id='2026-12-22-author-ratio'");
+  sql.exec("DELETE FROM data_migrations WHERE id='2026-12-22-author-metrics'");
   const detail = async () =>
     (
       await route(
@@ -1407,3 +1408,50 @@ it.each([
   );
   expect(result?.card?.metrics ?? []).toEqual(valid ? ["Rate 100 MS/s"] : []);
 });
+
+it.each([
+  // What the circuit is given, not what it achieves.
+  ["VDD", "1.8", "V", null],
+  ["Supply voltage", "1.8", "V", null],
+  ["Load capacitance", "50", "fF", null],
+  ["Process", "0.18", "µm", null],
+  ["Width", "3", "um", null],
+  // A unit the named metric cannot have.
+  ["Gain", "1.8", "V", null],
+  ["Bandwidth", "27", "C", null],
+  ["Phase margin", "3", "um", null],
+  ["Power consumption", "136", "µA", null],
+  // A number read with the word after it.
+  ["Resolution", "1.65", "and", null],
+  ["PAE", "3", "rd", null],
+  ["Attenuation at cutoff", "3", "dB", "3 dB"],
+  ["Gain", "40", "mV/fC", "40 mV/fC"],
+  ["Gain", "2", "V/V", "2 V/V"],
+  ["Phase margin", "61", "°", "61°"],
+  ["Bandwidth", "50", "MHz-Bandwidth", "50 MHz"],
+  ["Noise", "40", "nV/√", "40 nV/√Hz"],
+  ["Resolution", "12", "bit", "12 bit"],
+  ["Pulse width", "20", "ns", "20 ns"],
+  ["Load current", "100", "mA", "100 mA"],
+  ["Напряжение", "5", "В", "5 В"],
+])(
+  "shows %s %s %s as a figure only when it is one",
+  (label, value, unit, shown) => {
+    const quote = `It states ${value}${unit === "°" ? "" : " "}${unit} here.`;
+    const checked = checkedGalleryCard(
+      { publication: "Op amp", description: quote, structured: [] },
+      { readings: [{ source: "author", label, value, unit, quote }] },
+    );
+    expect(checked?.card?.metrics ?? []).toEqual(
+      shown ? [`${label} ${shown}`] : [],
+    );
+    // The saved selection keeps the author's own spelling, so it checks again.
+    if (shown)
+      expect(
+        checkedGalleryCard(
+          { publication: "Op amp", description: quote, structured: [] },
+          checked!.proof,
+        )?.card,
+      ).toEqual(checked!.card);
+  },
+);

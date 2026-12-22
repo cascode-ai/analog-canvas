@@ -5,6 +5,7 @@ import {
   type GalleryCardProjection,
   type GallerySimulationReading,
 } from "./gallery-card";
+import { galleryAuthorMetricUnit } from "./gallery-card-metric";
 import { GALLERY_MAX_DESCRIPTION_LENGTH, isRecord } from "./gallery-store";
 import { gallerySourceOfEntryId, galleryStoreName } from "./gallery-sources";
 import type { GalleryNamespaceLike } from "./gallery-store";
@@ -148,7 +149,9 @@ When no structured reading qualifies, choose IDs from authorEvidence. Each ID po
 unchanged printed quantity in its quoted sentence. Decide from the quoted context which
 quantities are the circuit's own metrics. For a residue stage, prefer the stage's gain error,
 offset and settling. For an ADC, prefer both resolution and sample rate when stated. For an
-op amp, prefer gain, unity-gain frequency and phase margin when stated. Compare a described
+op amp, prefer gain, unity-gain frequency and phase margin when stated. A supply voltage, a
+load, a device size and a process node are never metrics, even when nothing else is stated.
+Compare a described
 nominal result ahead of a sweep of corners. Use a short label without a number.
 If a test preamble introduces multiple selected results, include its explicitly linked load,
 supply, corner and temperature on each selected result. In conditions prefer the IDs of the
@@ -685,6 +688,7 @@ export function checkedGalleryCard(
             !item.quote.includes(condition) || /[\r\n]/u.test(condition),
         ) ||
         /\d|[\r\n]/u.test(item.label) ||
+        !galleryAuthorMetricUnit(item.label, item.unit) ||
         seen.has(item.label.toLowerCase())
       )
         return [];
@@ -711,12 +715,10 @@ export function checkedGalleryCard(
     const individual = item.conditions.filter(
       (condition) => !conditions.includes(condition),
     );
+    const unit = galleryAuthorMetricUnit(item.label, item.unit) ?? item.unit;
     return {
       label: item.label,
-      value:
-        item.value +
-        (item.unit === "%" || item.unit === "°" ? "" : " ") +
-        item.unit,
+      value: item.value + (unit === "%" || unit === "°" ? "" : " ") + unit,
       ...(individual.length ? { conditions: individual } : {}),
     };
   });
