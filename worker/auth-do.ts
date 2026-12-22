@@ -1940,9 +1940,9 @@ export class AuthDO {
     )
       return noStoreJson({ error: "devices-delete-failed" }, 503);
     // Its likes, bookmarks and reviews in the reference datasets' stores, and
-    // the last two in the community's. With a regional authority the
-    // coordinated deletion does this in both regions.
-    if (!this.regional && !(await purgeAccountResources(this.env, user.id)))
+    // the last two in the community's. An account the regions coordinate never
+    // comes here: that deletion does this in both.
+    if (!(await purgeAccountResources(this.env, user.id)))
       return noStoreJson({ error: "gallery-delete-failed" }, 503);
     this.sql.exec("DELETE FROM sessions WHERE user_id = ?", user.id);
     this.sql.exec("DELETE FROM owner_tokens WHERE user_id = ?", user.id);
