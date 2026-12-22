@@ -4,7 +4,7 @@ import {
   type SpiceSourceInput,
 } from "@icm/spice";
 
-const ENTRY = /\.(?:cir|sp|spi|scs)$/iu;
+const ENTRY = /\.(?:cir|ckt|sp|spi|net|cdl|scs)$/iu;
 const fileName = (path: string) => path.split("/").at(-1) ?? path;
 
 /**

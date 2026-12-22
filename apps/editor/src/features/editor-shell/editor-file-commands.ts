@@ -353,7 +353,7 @@ export function createEditorFileCommands({
     if (files.length === 0) return null;
     const { entries, inputsOf } = await readChosenSources(files);
     if (!entries.length) {
-      setStatus("Choose a .cir, .sp, .spi or .scs netlist");
+      setStatus("Choose a .cir, .sp, .spi, .cdl or .scs netlist");
       return null;
     }
     const entryPath =
