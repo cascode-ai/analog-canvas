@@ -94,7 +94,12 @@ export interface GalleryPublicationRecord {
   author?: string;
   /** The reference image asked for with it could not be saved. */
   referenceFailed?: boolean;
+  /** The entry is off the wall, and the update left it so. */
+  hidden?: HiddenEntryStatus;
 }
+
+/** An updated entry no one but its owner and curators can open. */
+export type HiddenEntryStatus = "recycled" | "rejected";
 
 export async function loadGalleryPublicationContext(
   id: string,
@@ -227,6 +232,7 @@ export type GalleryPublishOutcome =
       author?: string;
       /** What became of each tag sent, when the Gallery wrote them (#2756). */
       tagResolutions?: GalleryTagResolution[];
+      hidden?: HiddenEntryStatus;
     }
   | { status: "gate-failed"; failures: readonly SubmissionGateFailure[] }
   | { status: "unauthorized" }
@@ -357,6 +363,7 @@ async function sendGalleryProject(
       ownerUserId?: unknown;
       author?: unknown;
       tagResolutions?: unknown;
+      status?: unknown;
     } | null;
     const previewRevision =
       typeof payload?.previewRevision === "string" &&
@@ -374,6 +381,9 @@ async function sendGalleryProject(
         : {}),
       ...(isTagResolutions(payload?.tagResolutions)
         ? { tagResolutions: payload.tagResolutions }
+        : {}),
+      ...(payload?.status === "recycled" || payload?.status === "rejected"
+        ? { hidden: payload.status }
         : {}),
     };
   }

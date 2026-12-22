@@ -1,9 +1,13 @@
 import { useEffect, useRef } from "react";
 
+import type { HiddenEntryStatus } from "./gallery-publish";
+
 export interface GalleryPublishedNoticeState {
   id: string;
   name: string;
   updated: boolean;
+  /** Updated while withdrawn or rejected: it is on no wall yet. */
+  hidden?: HiddenEntryStatus;
 }
 
 /**
@@ -34,17 +38,20 @@ export function GalleryPublishedNotice({
         <span className="gallery-published-notice-mark" aria-hidden="true">
           ✓
         </span>{" "}
-        {notice.updated
-          ? `Updated “${notice.name}” in the Gallery`
-          : `Published “${notice.name}” to the Gallery`}{" "}
-        Find public entries under All circuits, even when absent from Verified.
+        {notice.hidden === "recycled"
+          ? `Saved “${notice.name}”. It is withdrawn, so the Gallery does not show it until it is restored.`
+          : notice.hidden === "rejected"
+            ? `Saved “${notice.name}”. The Gallery does not show it until the Owner restores it.`
+            : `${notice.updated ? `Updated “${notice.name}” in the Gallery.` : `Published “${notice.name}” to the Gallery.`} Find it under All circuits if it is not in Verified.`}
       </span>
       <a
-        href={`/?entry=${encodeURIComponent(notice.id)}`}
+        href={
+          notice.hidden ? "/mine" : `/?entry=${encodeURIComponent(notice.id)}`
+        }
         target="_blank"
         rel="noreferrer"
       >
-        View in Gallery
+        {notice.hidden ? "See your circuits" : "View in Gallery"}
       </a>
       <button
         type="button"

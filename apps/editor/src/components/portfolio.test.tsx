@@ -201,6 +201,28 @@ describe("a profile longer than one page", () => {
     expect(latest()).toBe("Latest publishedDec 20");
   });
 
+  it.each([true, false])(
+    "offers pins to the profile's owner alone (%s)",
+    (mine) => {
+      const markup = renderToStaticMarkup(
+        createElement(PortfolioPage, {
+          profile: { ...profile(), pins: [], mine },
+          visitStats: null,
+          page: 0,
+          loadedPage: 0,
+          go: () => undefined,
+          view: "overview",
+          show: () => undefined,
+          reload: () => undefined,
+          embedded: false,
+        }),
+      );
+      expect(markup).toContain("No pinned circuits");
+      expect(markup.includes("Customize pins")).toBe(mine);
+      expect(markup.includes("Pin up to six circuits")).toBe(mine);
+    },
+  );
+
   it("leaves the newest date out when the loaded circuits cannot tell it", () => {
     const pinned = profile();
     const markup = (counts: number) =>

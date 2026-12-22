@@ -1516,7 +1516,7 @@ test("a member withdraws their own entry from its tile, then restores or deletes
   await expect(page.getByTestId(`gallery-tile-${mine.id}`)).toHaveCount(0);
   await expect(page.getByTestId(`gallery-tile-${theirs.id}`)).toBeVisible();
   await expect(page.getByTestId("gallery-owner-notice")).toContainText(
-    "Restore it from My submissions",
+    "Restore it in your account, under Profile › Manage",
   );
 
   await page.goto("/mine");

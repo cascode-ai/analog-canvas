@@ -6711,7 +6711,16 @@ function WorkspaceEditor({
               onDelete={deleteShelfProject}
               onOpen={(id) =>
                 guardRef.current?.(() => {
-                  void openCloudProjectById(id, true);
+                  void openCloudProjectById(id, true).then(({ applied }) => {
+                    // The Shelf keeps plain keys; the drawing just opened
+                    // takes them, so I inserts a part at once (#3171).
+                    if (applied)
+                      window.document
+                        .querySelector<SVGSVGElement>(
+                          '[data-testid="schematic-canvas"]',
+                        )
+                        ?.focus({ preventScroll: true });
+                  });
                 })
               }
             />

@@ -140,15 +140,17 @@ export async function readSignedInAccount(
 }
 
 /**
- * The server just refused this page's session: signed out, or signed in to
- * another account from another tab. Reads it again for the whole page.
+ * The page's session is another now: signed in here, or signed out or into
+ * another account from another tab. Reads it again for the whole page;
+ * false when it could not be read.
  */
 export async function rereadSession(
   fetchLike: typeof fetch = fetch,
-): Promise<void> {
+): Promise<boolean> {
   const session = await readSessionUser(fetchLike, true);
   if (session.available && typeof window !== "undefined")
     window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT));
+  return session.available;
 }
 
 async function readAuthProviders(
@@ -472,8 +474,10 @@ export function AccountMenu({
         onEmailVerify={async (email, code) => {
           const result = await verifyEmailCode(email, code);
           // Signed in: the page starts over with the session, as a GitHub or
-          // Google sign-in returns to a freshly loaded page.
-          if (result.ok) window.location.reload();
+          // Google sign-in returns to a freshly loaded page. An open drawing
+          // stays as it is, and the browser asks nothing about leaving (#3171).
+          if (result.ok && !(inEditor && (await rereadSession())))
+            window.location.reload();
           return result;
         }}
         onReturnToOwner={() => {

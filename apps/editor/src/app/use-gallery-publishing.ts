@@ -430,6 +430,7 @@ export function useGalleryPublicationRecord({
       ownerUserId,
       author,
       referenceFailed,
+      hidden,
     }: GalleryPublicationRecord,
     sessionId: string,
     by: "person" | "agent",
@@ -486,13 +487,15 @@ export function useGalleryPublicationRecord({
           ? `The Agent updated "${name}" in the gallery`
           : `The Agent published "${name}" to the gallery`
         : (updated
-            ? `Updated "${name}" in the gallery`
+            ? hidden
+              ? `Saved "${name}"; it is still not shown in the gallery`
+              : `Updated "${name}" in the gallery`
             : `Published "${name}" to the gallery`) +
             (referenceFailed
               ? "; the reference image could not be saved (the card's ⋯ › Reference image… attaches it)"
               : ""),
     );
-    setPublishedNotice({ id, name, updated });
+    setPublishedNotice({ id, name, updated, ...(hidden ? { hidden } : {}) });
     return true;
   }
   recordGalleryPublicationRef.current = recordGalleryPublication;

@@ -484,6 +484,7 @@ export function PublishGalleryDialog({
           ? {}
           : { previewRevision: outcome.previewRevision }),
         ...(referenceFailed ? { referenceFailed } : {}),
+        ...(outcome.hidden ? { hidden: outcome.hidden } : {}),
       });
       return;
     }

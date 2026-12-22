@@ -306,6 +306,19 @@ describe("publishProjectToGallery", () => {
     }
   });
 
+  it.each(["recycled", "rejected"])(
+    "says an updated entry is still off the wall (%s)",
+    async (status) => {
+      expect(
+        await publishProjectToGallery(
+          project,
+          { name: "N", description: "", tags: [], aiGenerated: false },
+          fetchReturning(200, { id: "e", status }),
+        ),
+      ).toEqual({ status: "published", id: "e", hidden: status });
+    },
+  );
+
   it("reads a 422 as the quality gates, not as a refusal", async () => {
     const outcome = await publishProjectToGallery(
       project,

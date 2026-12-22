@@ -520,7 +520,7 @@ export function RejectEntryDialog({
       <h2 id="gallery-reject-title">Reject “{entry.name}”</h2>
       <p>
         The circuit will leave the Gallery immediately. The submitter will see
-        this reason in My submissions and, if you choose, by email.
+        this reason in their account and, if you choose, by email.
       </p>
       <form
         onSubmit={(event) => {
