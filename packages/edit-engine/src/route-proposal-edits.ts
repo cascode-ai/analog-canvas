@@ -2,7 +2,8 @@
 // geometry that collapsed to a direct contact.
 import type { SegmentMode } from "./route-geometry-edit.js";
 import type { Point, SchematicDocument } from "@icm/model";
-import { routeEnd } from "@icm/model";
+import { flattenRichText, routeEnd } from "@icm/model";
+import { resolveAnnotationText } from "@icm/derived";
 import type { SchematicEdit } from "./transaction.js";
 import { routeHasExternalOwner } from "./direct-contact-route-normalization.js";
 import { rebuildRoutePath } from "./route-leg-mutation.js";
@@ -26,8 +27,22 @@ export function routeEdits(
         route.presentation === "power-rail" ||
         routeHasExternalOwner(document, route.id)
       ) {
+        const label = document.annotations.find(
+          ({ anchor }) =>
+            (anchor.kind === "route" && anchor.routeId === route.id) ||
+            (anchor.kind === "object" && anchor.objectId === route.id),
+        );
+        const text =
+          label &&
+          flattenRichText(resolveAnnotationText(document, label)).trim();
         throw new Error(
-          `Route ${route.id} cannot collapse while external presentation owns its geometry`,
+          `This would leave no wire for ${
+            text
+              ? `the label "${text}"`
+              : route.presentation === "power-rail"
+                ? "its Power Rail"
+                : "what is attached to it"
+          } (${label?.id ?? route.id}). Leave the parts apart, or remove it first.`,
         );
       }
       return { kind: "remove_route_geometry" as const, routeId: route.id };

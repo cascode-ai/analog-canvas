@@ -134,7 +134,15 @@ function editDistance(left: string, right: string): number {
   return previous[right.length]!;
 }
 
-/** "freq" means "frequency"; "widht" means "width". Nothing far off. */
+/** The words a one-letter MOS size is known by. */
+const SPELLED_OUT: Readonly<Record<string, string>> = {
+  width: "w",
+  length: "l",
+  fingers: "nf",
+  multiplier: "m",
+};
+
+/** "freq" means "frequency"; "widht" means "width", or `w`. Nothing far off. */
 function closestName(
   name: string,
   known: readonly string[],
@@ -145,8 +153,15 @@ function closestName(
   );
   if (folded.length >= 2 && prefixed.length === 1) return prefixed[0];
   let best: { name: string; distance: number } | undefined;
-  for (const candidate of known) {
-    const distance = editDistance(folded, candidate.toLowerCase());
+  const spelled = Object.entries(SPELLED_OUT).flatMap(([word, short]) => {
+    const name = known.find((item) => item.toLowerCase() === short);
+    return name ? [{ word, name }] : [];
+  });
+  for (const { word, name: candidate } of [
+    ...known.map((item) => ({ word: item.toLowerCase(), name: item })),
+    ...spelled,
+  ]) {
+    const distance = editDistance(folded, word);
     if (distance <= 2 && distance < (best?.distance ?? Infinity))
       best = { name: candidate, distance };
   }

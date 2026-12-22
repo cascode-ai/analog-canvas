@@ -16,6 +16,7 @@ import {
   createRootCell,
   openHierarchyDefinition,
   openEditor,
+  expectStatus,
   placeComponentAt,
   readAgentClaim,
 } from "./editor-fixtures.js";
@@ -918,6 +919,47 @@ test("keeps one paired working copy through Cell switches, a render crash, refre
   expect(sessionCreates).toBe(1);
 });
 
+test("an Agent's edit in another Cell leaves the person's drag, and one in the open Cell ends it and says so", async ({
+  page,
+  baseURL,
+}) => {
+  await openEditor(page);
+  const { session, agent } = await pairAgent(page, baseURL!);
+  const top = session.documentIds[0]!;
+  await createRootCell(page, "Other");
+  const other = await page.getByTestId("active-document-id").innerText();
+  await openHierarchyDefinition(page, /Top/u);
+  await placeComponentAt(page, "resistor", { x: 300, y: 230 });
+  const canvas = (await page.getByTestId("schematic-canvas").boundingBox())!;
+  const revision = async (id: string) => {
+    const reply = await agent.snapshot(crypto.randomUUID(), id);
+    return "revision" in reply ? reply.revision! : Number.NaN;
+  };
+  const dragWhile = async (edit: ReturnType<typeof placeResistor>) => {
+    await page.mouse.move(canvas.x + 300, canvas.y + 230);
+    await page.mouse.down();
+    await page.mouse.move(canvas.x + 360, canvas.y + 270, { steps: 5 });
+    expect(await agent.circuit(edit)).toMatchObject({ ok: true });
+    await page.mouse.move(canvas.x + 400, canvas.y + 290, { steps: 3 });
+    await page.mouse.up();
+  };
+
+  const placed = await revision(top);
+  await dragWhile(placeResistor(other, "other-cell", "other-R"));
+  await expect.poll(() => revision(top)).toBe(placed + 1);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => revision(top)).toBe(placed + 2);
+
+  await dragWhile(
+    placeResistor(top, "open-cell", "open-R", {
+      expectedRevision: placed + 2,
+      x: 600,
+    }),
+  );
+  await expectStatus(page, "Drag cancelled: the drawing changed.");
+  expect(await revision(top)).toBe(placed + 3);
+});
+
 test("publishing by hand notes what an Agent drew, opened or had approved, leaving the AI mark to the person", async ({
   page,
   baseURL,
@@ -1434,7 +1476,7 @@ test("copies a working handoff through the normal local dev relay", async ({
   await expect(panel).toBeVisible();
   const { claimCode } = await readAgentClaim(panel);
   await panel.getByTestId("agent-copy-instructions").click();
-  await expect(panel.getByLabel("Connection setup copied")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Copied" })).toBeVisible();
   const handoff = await page.evaluate(() => navigator.clipboard.readText());
   // Windows clipboard text uses CRLF; textarea values use LF on every OS.
   expect(handoff.replaceAll("\r\n", "\n")).toBe(

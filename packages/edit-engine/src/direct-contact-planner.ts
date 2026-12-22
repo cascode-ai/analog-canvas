@@ -118,7 +118,7 @@ export function planDirectEndpointConnection(
   ) {
     return {
       ok: false,
-      message: "Cannot directly connect Nets with incompatible power domains",
+      message: `Cannot directly connect Nets with incompatible power domains: ${fromLogical?.name ?? fromNetId} and ${toLogical?.name ?? toNetId}`,
       relatedNetIds,
     };
   }

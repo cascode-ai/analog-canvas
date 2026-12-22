@@ -402,13 +402,15 @@ export abstract class AgentSessionTransactions extends AgentSessionResources {
         this.cache.clear();
         this.knownRevisions.clear();
       } else {
-        this.cache.markDirty(entry.documentId, response.revision);
+        // Undo and redo change the Cell of the newest edit, whichever was named.
+        const documentId = response.diff.documentId;
+        this.cache.markDirty(documentId, response.revision);
         if (
           entry.sessionId === this.session?.sessionId &&
           entry.contextRevision === this.http.contextRevision
         ) {
           this.rememberRevision({
-            documentId: entry.documentId,
+            documentId,
             revision: response.revision,
             structureRevision: entry.structureRevision,
             projectId: entry.projectId,

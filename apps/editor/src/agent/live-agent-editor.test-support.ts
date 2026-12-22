@@ -1,5 +1,6 @@
 import {
   AgentSessionScopeSchema,
+  agentDocumentRoster,
   createAgentCircuitService,
   parseAgentFileResourceRequest,
   parseAgentProjectResourceRequest,
@@ -155,7 +156,10 @@ export function liveAgentEditor(options: LiveAgentEditorOptions = {}) {
       connectorExpiresAt: Number.MAX_SAFE_INTEGER,
       scopes: [...scopes],
       projectId: controller.project.id,
-      documentIds: controller.project.documents.map((item) => item.id),
+      documentIds: agentDocumentRoster(
+        controller.project,
+        controller.document.id,
+      ),
     }),
     ...options.relay,
     circuit: async ({ request }) => {

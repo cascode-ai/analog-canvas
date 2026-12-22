@@ -134,6 +134,13 @@ export class AgentSessionClient extends AgentSessionTransactions {
     this.connection.apply("resume-started");
     try {
       await this.status({ refresh: true });
+      // Connecting again starts in the Cell now open, not the one before it.
+      if (
+        !this.boundWorkspace &&
+        this.session &&
+        this.observation?.sessionId === this.session.sessionId
+      )
+        this.session.documentIds = [...this.observation.documentIds];
       return await this.establishContext(
         "resumed",
         startedAt,

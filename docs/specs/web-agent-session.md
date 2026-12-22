@@ -258,6 +258,10 @@ issue?}`, signed with Ed25519 over `deviceTokenProofText`
 - A session binds the browser workspace, scopes, expiry and editor secret.
   Project identity and Cell roster come from the authenticated heartbeat, not
   a second authorization; `projectSessionId` in old records is metadata.
+- The roster's first `documentIds` entry is an Agent's default Cell: the one
+  open in the editor, else the top Cell. The relay keeps the editor's order. A
+  client takes the default when it connects and keeps it through Cell switches
+  and token renewal.
 - Each host registration publishes `contextRevision`, reported by claim,
   resume and status and in `x-agent-context` on Snapshot responses. The
   answering editor identifies its working copy in `x-agent-workspace` on
@@ -265,7 +269,7 @@ issue?}`, signed with Ed25519 over `deviceTokenProofText`
   Project-bound requests send it; relay and browser reject stale context
   without revoking. A request keeps its original context through forwarding;
   never replay a write against a newly selected Project. Cell switches keep
-  context. Readiness waits for the matching heartbeat ack.
+  context and are no activity. Readiness waits for the matching heartbeat ack.
 - Reconnect credentials live in the tab's sessionStorage; refresh, Project
   switches and Gallery return keep the pairing. In the Gallery the roster is
   empty and circuit operations return `NO_ACTIVE_PROJECT`. Manual pause stays

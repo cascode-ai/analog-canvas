@@ -53,6 +53,12 @@ alone. An editor page loaded before it could plan lists answers
 `EDITOR_OUTDATED`: reload and retry. `circuit_view` `focus` never edits (scope
 `editor.semantic-control`).
 
+A call without `documentId` works in the default Cell, the same for every
+tool: `connect` takes the Cell open in the editor, else the top Cell, and its
+`context` names it. It stays while the person opens other Cells. Connecting
+again, `bind-workspace` or another Project in the tab chooses it anew: read
+`get_context`. Name `documentId` to work in another Cell.
+
 Choose [batch mode](../shared/authoring.md#batches-and-limits) on focused Circuit tools or `apply_actions`. Default `mode:"all"` commits edits together as one Undo step or refuses them all. `apply_actions` keeps every action family (Cell structure, reset,
 history). A refusal names its action as `actions[i] (kind): …` with
 `actionIndex` and `actionKind`; `ACTION_COMPILE_FAILED` also lists every

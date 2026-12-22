@@ -1,7 +1,8 @@
 /* Connect Agent panel (WP-WA5): a self-contained, fixed-centered dialog. */
 .agent-panel {
   position: fixed;
-  z-index: 32;
+  /* Over the canvas's floating panels, under the dialogs it opens. */
+  z-index: 79;
   inset: 0;
   display: grid;
   place-items: center;

@@ -368,8 +368,9 @@ export class AgentSessionMachine {
     return this.internals.projectSessionId;
   }
 
+  /** The editor's order: its first Cell is an Agent's default. */
   get documentIds(): string[] {
-    return [...this.internals.documentIds].sort();
+    return [...this.internals.documentIds];
   }
 
   get scopes(): AgentSessionScope[] {
@@ -782,7 +783,7 @@ export class AgentSessionMachine {
   ): boolean {
     if (projectId !== this.internals.projectId || documentIds.length === 0)
       return false;
-    const next = [...new Set(documentIds)].sort();
+    const next = [...new Set(documentIds)];
     if (JSON.stringify(next) === JSON.stringify(this.documentIds)) return false;
     this.internals.documentIds = new Set(next);
     return true;

@@ -920,5 +920,26 @@ describe("BrowserAgentProjectHost", () => {
         format: "spice",
       }),
     ).resolves.toMatchObject({ ok: true, applied: false });
+    const lines = read.netlist.text.split("\n");
+    const at = lines.findIndex((line) => line.startsWith(".ends"));
+    lines.splice(at, 0, "R9 a b 1k");
+    await expect(
+      host.handle({
+        apiVersion: AGENT_API_VERSION,
+        requestId: "netlist-add-line",
+        operation: "replace-netlist",
+        netlist: lines.join("\n"),
+        expectedStructureRevision: read.structureRevision,
+        format: "spice",
+      }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: "NETLIST_EDIT_INVALID",
+        message: expect.stringMatching(
+          new RegExp(`^Line ${at + 1} changes more than a value`, "u"),
+        ),
+      },
+    });
   });
 });

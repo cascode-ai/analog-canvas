@@ -30,7 +30,7 @@ test.describe("first connection handoff", () => {
     await page.getByTestId("agent-copy-instructions").click();
     await expect(
       page.getByTestId("agent-copy-instructions"),
-    ).toHaveAccessibleName("Connection setup copied");
+    ).toHaveAccessibleName("Copied");
     const handoff = await page.evaluate(() => navigator.clipboard.readText());
     const origin = /^Connect to Analog Canvas at (.+)\.$/mu.exec(handoff)?.[1];
     expect(origin).toBe(new URL(page.url()).origin);

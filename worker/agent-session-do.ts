@@ -768,6 +768,11 @@ export class AgentSessionDO {
       control.data.sessionId === machine.sessionId &&
       control.data.kind === "heartbeat"
     ) {
+      const known = machine.documentIds;
+      const rosterChanged =
+        control.data.documentIds !== undefined &&
+        (known.length !== control.data.documentIds.length ||
+          control.data.documentIds.some((id) => !known.includes(id)));
       if (
         control.data.contextRevision &&
         control.data.projectId &&
@@ -776,11 +781,6 @@ export class AgentSessionDO {
         const contextChanged =
           machine.contextRevision !== control.data.contextRevision ||
           machine.projectId !== control.data.projectId;
-        const rosterChanged =
-          machine.documentIds.length !== control.data.documentIds.length ||
-          control.data.documentIds.some(
-            (id) => !machine.documentIds.includes(id),
-          );
         if (contextChanged || rosterChanged) {
           machine.bindContext(
             control.data.contextRevision,
@@ -802,7 +802,8 @@ export class AgentSessionDO {
           control.data.documentIds,
         )
       ) {
-        machine.recordActivity(Date.now());
+        // Opening another Cell only reorders the roster: looking is no edit.
+        if (rosterChanged) machine.recordActivity(Date.now());
         await this.persist();
       }
       socket.send(
@@ -2721,10 +2722,11 @@ export class AgentSessionDO {
         allowedOrigin,
         headers,
       );
+    const cells = machine.documentIds;
     return jsonResponse(
       errorBody(
         "TOKEN_SCOPE_INSUFFICIENT",
-        `Document ${documentId} is outside the authorized session: it is not a Cell of the Project the editor tab has open. Call connect() to resume onto the tab's current Project and use its documentIds.`,
+        `"${documentId}" is not the ID of a Cell of the Project the editor tab has open. Its Cell IDs: ${cells.slice(0, 20).join(", ")}${cells.length > 20 ? ` and ${cells.length - 20} more` : ""}. Call connect() to resume onto a Project opened since.`,
       ),
       403,
       allowedOrigin,

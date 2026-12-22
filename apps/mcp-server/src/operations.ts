@@ -88,6 +88,7 @@ import {
   importFile,
   openGalleryEntry,
   openLocalFile,
+  renderPng,
 } from "./file-operations.js";
 import { compactSchema } from "./compact-schema.js";
 import { reviewDelivery } from "./review-delivery.js";
@@ -1120,7 +1121,9 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           ? {
               contextUnavailable: report.contextUnavailable,
               nextAction:
-                "Keep this pairing. Read get_context with refresh:true before editing.",
+                report.contextUnavailable === "EDITOR_OFFLINE"
+                  ? "The editor page is not connected. Read get_context with refresh:true once it is back. If the person closed it, ask for a new connection message."
+                  : "Keep this pairing. Read get_context with refresh:true before editing.",
             }
           : {}),
         context: report.context,
@@ -1474,6 +1477,13 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     },
     handle: async (args, session) => {
       const parsed = NetlistCodeArgs.parse(args);
+      const named = parsed.documentId ?? parsed.rootDocumentId;
+      // An RNL file without a Cell named holds the whole Project.
+      const documentId =
+        named ??
+        (parsed.action === "read" && parsed.rnl
+          ? undefined
+          : await session.client.resolveDocumentId());
       if (parsed.action === "read") {
         const result = await session.client.projectResource({
           apiVersion: AGENT_API_VERSION,
@@ -1486,9 +1496,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
             ? { namingProfile: parsed.namingProfile }
             : {}),
           ...(parsed.portCase ? { portCase: parsed.portCase } : {}),
-          ...((parsed.documentId ?? parsed.rootDocumentId)
-            ? { documentId: parsed.documentId ?? parsed.rootDocumentId }
-            : {}),
+          ...(documentId ? { documentId } : {}),
         });
         return result.ok && result.operation === "read-netlist"
           ? { ...result, exportStatus: result.netlist.status }
@@ -1509,9 +1517,7 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
           ? { namingProfile: parsed.namingProfile }
           : {}),
         ...(parsed.portCase ? { portCase: parsed.portCase } : {}),
-        ...((parsed.documentId ?? parsed.rootDocumentId)
-          ? { documentId: parsed.documentId ?? parsed.rootDocumentId }
-          : {}),
+        ...(documentId ? { documentId } : {}),
       });
     },
   },
@@ -2258,12 +2264,20 @@ const ORIGINAL_TOOLS: readonly ToolEntry[] = [
     },
     handle: async (args, session) => {
       const parsed = RenderArgs.parse(args);
+      const documentId = await session.client.resolveDocumentId(
+        parsed.documentId,
+      );
       const response = await session.client.render({
         ...(parsed.mode ? { mode: parsed.mode } : {}),
         ...(parsed.bounds ? { bounds: parsed.bounds } : {}),
-        ...(parsed.documentId ? { documentId: parsed.documentId } : {}),
+        documentId,
       });
-      return response;
+      return response.artifact.mode === "formal"
+        ? {
+            ...response,
+            png: await renderPng(session.client, documentId, parsed.bounds),
+          }
+        : response;
     },
   },
 ];

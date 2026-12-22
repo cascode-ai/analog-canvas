@@ -25,6 +25,7 @@ import { componentPropertyCodeValue } from "../features/properties/component-pro
 import { planComponentPropertyCodeEdits } from "../features/properties/component-property-code-edits";
 import { planMosBulkDefaultUpdate } from "../features/component-insert/mos-bulk-defaults";
 import { BrowserAgentHost } from "./browser-agent-host";
+import { personEdits } from "./live-agent-editor.test-support";
 
 /** An Agent session over the live editor controller, as MCP reaches it. */
 async function session(
@@ -528,6 +529,57 @@ describe("Agent property actions are planned as Apply in Properties", () => {
     expect(await refuse(set({ "spice.model": "nch" }))).toContain("spice.*");
     expect(await refuse(set({ madeUp: "1" }))).toContain("Unknown parameter");
     expect(await refuse(set({ nf: "two" }))).toContain("finite decimal number");
+  });
+
+  it("refuses a MOS parameter its reviewed model does not take, and removes one it holds (#3179)", async () => {
+    const { controller, apply, refuse, instance } = await session();
+    const target = { kind: "instance", reference: "M1" };
+    await apply([
+      { ...place("nmos", "M1", 100), parameters: { w: "10u", l: "1u" } },
+      { kind: "set-model", target, model: "sky130_fd_pr__nfet_01v8" },
+    ]);
+    const set = (values: Record<string, string>) => [
+      { kind: "set-property", target, set: values },
+    ];
+    expect(await refuse(set({ width: "20u" }))).toContain(
+      'Unknown parameter "width" for nmos; did you mean "w"?',
+    );
+    expect(await refuse(set({ Lenght: "3u" }))).toContain('did you mean "l"?');
+    expect(instance("M1").netlist?.parameters).toMatchObject({ w: "10u" });
+    // Layout arguments the wrapper takes though Properties does not list them.
+    await apply(set({ ad: "1.5", sa: "0.3", mult: "2" }));
+    // One a person typed in Properties, or an import brought, can go.
+    personEdits(controller, [
+      {
+        kind: "patch_instance_netlist_parameters",
+        instanceId: instance("M1").id,
+        set: { width: "20u" },
+        unset: [],
+      },
+    ]);
+    await apply([{ kind: "set-property", target, unset: ["width"] }]);
+    expect(instance("M1").netlist?.parameters).not.toHaveProperty("width");
+  });
+
+  it("shows labels by Reference, and names the parts it does not find (#3179)", async () => {
+    const { controller, apply, refuse } = await session();
+    await apply([
+      { ...place("resistor", "R1", 100), id: "part-a" },
+      { ...place("resistor", "R2", 200), id: "part-b" },
+    ]);
+    const display = (...instanceIds: string[]) => [
+      { kind: "set-instance-display", instanceIds, showValue: true },
+    ];
+    const before = controller.document.revision;
+    const message = await refuse(display("R1", "R7", "part-z"));
+    expect(message).toContain('"R7", "part-z"');
+    expect(controller.document.revision).toBe(before);
+    await apply(display("R1", "part-b"));
+    expect(
+      controller.document.annotations.filter(
+        (item) => item.kind === "instance-value" && item.visible !== false,
+      ),
+    ).toHaveLength(2);
   });
 
   it("checks a resistor bound to a reviewed SKY130 model against that model", async () => {

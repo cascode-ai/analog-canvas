@@ -1,7 +1,7 @@
 import { toolMode } from "./tool-mode.js";
 import type { OperationSession } from "./operation-session.js";
 import { AgentSessionError } from "@icm/agent-client";
-import { executeOperation, ToolFailure } from "./operations.js";
+import { executeOperation, hasOperation, ToolFailure } from "./operations.js";
 import { entryResult, incompleteEdit } from "./entry-result.js";
 import { listToolDefinitions } from "./tool-discovery.js";
 import { readResourceContent } from "./resources.js";
@@ -39,7 +39,9 @@ export function httpCommandFailureMessage(error: unknown): string {
 
 /** No-argument commands must not wait for an open terminal/pipe to close. */
 export function httpCommandReadsStdin(command: string): boolean {
-  return command !== "list-tools" && command !== "batch";
+  return (
+    hasOperation(command) || command === "circuit" || command === "resource"
+  );
 }
 
 export interface HttpCliArguments {

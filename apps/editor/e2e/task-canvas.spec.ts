@@ -1502,7 +1502,7 @@ test("opens and reuses only the Canvas authorized for each Agent task", async ({
   await sourcePage.getByTestId("open-agent").click();
   const copy = sourcePage.getByTestId("agent-copy-instructions");
   await copy.click();
-  await expect(copy).toHaveAccessibleName("Connection setup copied");
+  await expect(copy).toHaveAccessibleName("Copied");
   const taskTool = await sourcePage.evaluate(async () => {
     const handoff = await navigator.clipboard.readText();
     return /New Web task\? Use (\w+) and keep taskRef/u.exec(handoff)?.[1];
