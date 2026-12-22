@@ -1,8 +1,8 @@
+import { readChosenSources } from "../netlist-export/chosen-sources";
 import { importNetlistSources } from "../netlist-export/netlist-source-import";
 import type { NetlistNamingProfile } from "@icm/netlist";
 import type { CircuitProject, GridRect, SchematicDocument } from "@icm/model";
 import type { RnlAppearance } from "@icm/rnl";
-import type { SpiceDiagnostic } from "@icm/spice";
 import type { SymbolResolver } from "@icm/symbols";
 import {
   createFormalExportSource,
@@ -12,6 +12,10 @@ import {
 import { NETLIST_DRAFT_EXPORT_MESSAGE } from "./edit-blockers";
 import type { EditorExportDelivery } from "../../hosts/export-delivery";
 
+import {
+  buildImportReport,
+  type ImportReport,
+} from "../netlist-export/import-report";
 import { withImportedInstanceDisplays } from "../instance-display/imported-instance-displays";
 import {
   netlistModeParts,
@@ -42,13 +46,11 @@ import {
   type EditorExportArtifact,
 } from "./editor-export-commands";
 
+/** Every file is the reader's choice: includes resolve among them all. */
+const CHOSEN_FILES = { includeRoot: "workspace" } as const;
+
 const CLIPBOARD_FALLBACK =
   "Clipboard unavailable; select the netlist in the sidebar and copy it";
-
-export interface SpiceImportReport {
-  entryPath: string;
-  diagnostics: SpiceDiagnostic[];
-}
 
 export interface EditorFileCommandDependencies {
   project: CircuitProject;
@@ -75,8 +77,9 @@ export interface EditorFileCommandDependencies {
     options: { source: "spice-import" },
   ) => void;
   showNetlist: (mode: NetlistMode, namingProfile: NetlistNamingProfile) => void;
-  setImportReport: (report: SpiceImportReport | null) => void;
-  setImportReviewOpen: (open: boolean) => void;
+  setImportReport: (report: ImportReport | null) => void;
+  /** Asks which of several netlists to import; null cancels. */
+  chooseNetlistEntry: (entries: readonly string[]) => Promise<string | null>;
   setSelectionOpen: (open: boolean) => void;
   setStatus: (status: string) => void;
   /** Raise the refresh banner when an on-demand chunk has gone missing. */
@@ -101,7 +104,7 @@ export function createEditorFileCommands({
   replaceActiveProject,
   showNetlist,
   setImportReport,
-  setImportReviewOpen,
+  chooseNetlistEntry,
   setSelectionOpen,
   setStatus,
   onChunkLoadFailure,
@@ -345,39 +348,28 @@ export function createEditorFileCommands({
     }
   };
 
-  /** The chosen files and the one entry among them, or null after saying why. */
+  /** The chosen netlist with what it includes, or null after saying why. */
   const readSources = async (files: readonly File[]) => {
     if (files.length === 0) return null;
-    const sourceInputs = await Promise.all(
-      [...files].map(async (file) => ({
-        path: file.webkitRelativePath || file.name,
-        bytes: new Uint8Array(await file.arrayBuffer()),
-      })),
-    );
-    const conventionalEntries = sourceInputs.filter((input) =>
-      /\.(?:cir|sp|spi|scs)$/iu.test(input.path),
-    );
-    const namedCircuitEntries = conventionalEntries.filter((input) =>
-      /^circuit\.(?:spi|scs)$/iu.test(input.path.split("/").at(-1) ?? ""),
-    );
-    const entryCandidates =
-      namedCircuitEntries.length === 1
-        ? namedCircuitEntries
-        : conventionalEntries;
-    if (entryCandidates.length !== 1) {
-      setStatus(
-        `Select one unambiguous .cir, .sp, .spi, or .scs entry and its local include files; found ${entryCandidates.length}`,
-      );
+    const { entries, inputsOf } = await readChosenSources(files);
+    if (!entries.length) {
+      setStatus("Choose a .cir, .sp, .spi or .scs netlist");
       return null;
     }
-    return { sourceInputs, entryCandidates };
+    const entryPath =
+      entries.length === 1 ? entries[0]! : await chooseNetlistEntry(entries);
+    if (entryPath === null) {
+      setStatus("Import cancelled");
+      return null;
+    }
+    return { entryPath, inputs: await inputsOf(entryPath) };
   };
 
   /** Replace the open Project with an imported one, and open its report. */
   const installImport = async (
     label: string,
     importedProject: CircuitProject,
-    report: SpiceImportReport,
+    report: ImportReport,
     rnlSource?: Omit<RnlImportSource, "project">,
   ) => {
     const instanceCount = importedProject.documents.reduce(
@@ -390,8 +382,9 @@ export function createEditorFileCommands({
       });
       if (rnlSource)
         onRnlSourceImported?.({ ...rnlSource, project: importedProject });
-      setImportReport(report);
-      setImportReviewOpen(true);
+      setImportReport(
+        report.findings.length || report.keptOut.length ? report : null,
+      );
       setSelectionOpen(true);
       const documents = importedProject.documents.length;
       setStatus(
@@ -401,11 +394,13 @@ export function createEditorFileCommands({
   };
 
   /** Show an import that failed, with its findings. */
-  const reportFailedImport = (report: SpiceImportReport, message: string) => {
+  const reportFailedImport = (report: ImportReport, fallback: string) => {
     setImportReport(report);
-    setImportReviewOpen(true);
     setSelectionOpen(true);
-    setStatus(message);
+    const [first] = report.findings;
+    setStatus(
+      first ? `${first.at ? `${first.at}: ` : ""}${first.text}` : fallback,
+    );
   };
 
   const importRnlFiles = async (
@@ -414,10 +409,7 @@ export function createEditorFileCommands({
   ): Promise<void> => {
     const sources = await readSources(files);
     if (!sources) return;
-    // readSources returns only with exactly one entry.
-    const [entry] = sources.entryCandidates;
-    if (!entry) return;
-    const entryPath = entry.path;
+    const { entryPath, inputs } = sources;
     setStatus("Importing RNL sources");
     try {
       const { planRnlImport } = await importChunk(
@@ -425,19 +417,25 @@ export function createEditorFileCommands({
         () => import("../netlist-export/rnl-import"),
       );
       const plan = await planRnlImport({
-        inputs: sources.sourceInputs,
+        inputs,
         entryPath,
         runtime: await loadRnlRuntime(),
+        compileOptions: CHOSEN_FILES,
         appearance,
       });
-      const report = { entryPath, diagnostics: plan.diagnostics };
+      const report = buildImportReport(
+        entryPath,
+        plan.diagnostics,
+        plan.source,
+        plan.ledger,
+      );
       if (plan.status === "failed") {
         reportFailedImport(report, plan.message);
         return;
       }
       await installImport("Import RNL sources", plan.project, report, {
         entryPath,
-        inputs: sources.sourceInputs,
+        inputs,
       });
     } catch (error) {
       if (error instanceof ChunkLoadError) {
@@ -455,32 +453,27 @@ export function createEditorFileCommands({
   ): Promise<void> => {
     const sources = await readSources(files);
     if (!sources) return;
-    const { sourceInputs, entryCandidates } = sources;
+    const { entryPath, inputs } = sources;
     setStatus("Importing SPICE sources");
     try {
-      const result = await importNetlistSources(
-        sourceInputs,
-        entryCandidates[0]!.path,
-        { namingProfile },
+      const result = await importNetlistSources(inputs, entryPath, {
+        namingProfile,
+        compileOptions: CHOSEN_FILES,
+      });
+      const report = buildImportReport(
+        entryPath,
+        result.diagnostics,
+        result,
+        result.ledger,
       );
-      const nextImportReport: SpiceImportReport = {
-        entryPath: entryCandidates[0]!.path,
-        diagnostics: result.diagnostics,
-      };
       if (result.status !== "imported") {
-        const firstError = result.diagnostics.find(
-          (item) => item.severity === "error",
-        );
-        reportFailedImport(
-          nextImportReport,
-          firstError?.message ?? "SPICE import failed",
-        );
+        reportFailedImport(report, "SPICE import failed");
         return;
       }
       await installImport(
         "Import SPICE sources",
         withImportedInstanceDisplays(result.project),
-        nextImportReport,
+        report,
       );
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "SPICE import failed");

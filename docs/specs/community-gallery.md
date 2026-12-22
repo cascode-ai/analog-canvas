@@ -492,7 +492,8 @@ diagrams`.
   blank editor. The pages the app serves are listed in
   `apps/editor/src/page-routes.ts`; the Worker answers any other path (not
   `/api/*`, a file or a Worker page) with 404 and a small page home.
-- Hosted Production/preview always uses Gallery, never bundled examples;
+- Hosted Production/preview always uses Gallery, never bundled examples
+  (except a simulation example opened by its `/editor?example=` address);
   loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) use Examples and request no
   Gallery data; `dev:replica` uses its mirror.
 - Every drawing shows Project Info floating over the canvas's bottom-right
@@ -501,7 +502,7 @@ diagrams`.
   (or a review's details) it starts folded to its title bar and unfolds when
   one arrives; a fold or unfold by hand, or opening it from the status bar or
   the File menu (which unfolds it), holds from then on. A dock opening under
-  it moves it aside, and Fit View keeps the drawing clear of it while it is
+  it moves it aside, a maximized Simulation panel hides it, and Fit View keeps the drawing clear of it while it is
   open beside the docks. Closing it is
   remembered in this browser; Project Info in the status bar or the File menu
   opens it again. At phone widths (640 px and less) it starts closed and

@@ -17,6 +17,8 @@ export interface WaveformTrace {
   readonly id: string;
   readonly vectorName: string;
   readonly label: string;
+  /** A Net of the drawing, not a node only the simulator has. */
+  readonly drawn?: boolean;
   readonly unit: string | null;
   readonly group: WaveformSignalGroup;
   readonly pane: WaveformPane;
@@ -159,6 +161,11 @@ function displayLabel(
   return `${direct} (${vectorName})`;
 }
 
+const isDrawn = (
+  vectorName: string,
+  signalNames?: Readonly<Record<string, string>>,
+) => displayLabel(vectorName, signalNames) !== vectorName;
+
 /** Floor for 20*log10(|H|) when magnitude is zero so Bode charts stay finite. */
 const DB_FLOOR = -240;
 
@@ -207,6 +214,7 @@ function fromTransient(
       id: `tran-${index}:${probe.name}`,
       vectorName: probe.name,
       label: displayLabel(probe.name, signalNames),
+      drawn: isDrawn(probe.name, signalNames),
       unit: probe.unit,
       group: classifySignalGroup(probe.name, probe.quantity),
       pane: "primary",
@@ -234,6 +242,7 @@ function fromDcSweep(
       id: `dc-${index}:${probe.name}`,
       vectorName: probe.name,
       label: displayLabel(probe.name, signalNames),
+      drawn: isDrawn(probe.name, signalNames),
       unit: probe.unit,
       group: classifySignalGroup(probe.name, probe.quantity),
       pane: "primary",
@@ -252,6 +261,7 @@ function fromAc(
   analysis.probes.forEach((probe, probeIndex) => {
     const color = WAVEFORM_PALETTE[probeIndex % WAVEFORM_PALETTE.length]!;
     const baseLabel = displayLabel(probe.name, signalNames);
+    const drawn = isDrawn(probe.name, signalNames);
     const magDb = probe.real.map((re, i) =>
       complexMagnitudeDb(re, probe.imag[i] ?? 0),
     );
@@ -263,6 +273,7 @@ function fromAc(
       id: `ac-${index}:${probe.name}:mag`,
       vectorName: probe.name,
       label: `${baseLabel} · Mag`,
+      drawn,
       unit: "dB",
       group: "ac-magnitude",
       pane: "primary",
@@ -273,6 +284,7 @@ function fromAc(
       id: `ac-${index}:${probe.name}:phase`,
       vectorName: probe.name,
       label: `${baseLabel} · Phase`,
+      drawn,
       unit: "°",
       group: "ac-phase",
       pane: "phase",
@@ -336,6 +348,7 @@ function fromNoise(
       id: `noise-${index}:${probe.name}`,
       vectorName: probe.name,
       label: displayLabel(probe.name, signalNames),
+      drawn: isDrawn(probe.name, signalNames),
       unit: probe.unit,
       group: "noise",
       pane: "primary",
@@ -380,7 +393,13 @@ export function extractWaveformDatasets(
       datasets.push(fromNoise(analysis, index, signalNames));
     }
   });
-  return datasets;
+  // A sweep writes one plot per step, all under the simulator's one name.
+  return datasets.map((dataset) => {
+    const same = datasets.filter(({ title }) => title === dataset.title);
+    return same.length > 1
+      ? { ...dataset, title: `${dataset.title} ${same.indexOf(dataset) + 1}` }
+      : dataset;
+  });
 }
 
 /** Parse a raw ASCII ngspice file directly into plottable waveform datasets. */

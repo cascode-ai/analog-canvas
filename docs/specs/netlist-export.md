@@ -392,15 +392,17 @@ TD={td}`, Spectre `T1 (p1 n1 p2 n2) tline z0=z0 td=td`; defaults `z0` =
   `GENERIC_DEPLETION_MOS_MODEL`), carried in a run's SPICE deck too; Spectre
   `model NMOS_DEP bsim4 type=n vth0=-1` (`PMOS_DEP` `type=p vth0=1`).
 - A same-name model in the imported SPICE suppresses the ordinary stand-in; one in
-  a folder's files only for that folder's runs. A netlist handed out prints the
-  imported files' top-level cards its parts call, as written, after the Cells
+  a folder's files only for that folder's runs. A netlist handed out and a
+  run's `circuit.spice` print the
+  imported files' top-level cards their parts call, as written, after the Cells
   (`* Models of the imported files`; Spectre keeps a Spectre file's own
   statements, and a SPICE card goes in Spectre as the converter writes it). A
   card inside an imported subcircuit is that Cell's alone: it prints inside
   the Cell when the Cell's own parts call it, and there takes the place of a
   file's card of its name. So the netlist never calls a model it read but no
   longer defines. A stand-in a Cell carries, or a card a Project model source
-  declares, prints there instead. Cards in a `.lib` section or a `.control` block are neither the
+  declares, prints there instead. A run leaves out a name its folder's files
+  define, card or function, and a reviewed PDK device's. Cards in a `.lib` section or a `.control` block are neither the
   file's nor a Cell's. The files' `.func` definitions follow the same scopes:
   SPICE prints those the netlist calls, and those they call, as written, inside
   the Cell or after the Cells (`* Functions of the imported files`); of two of
@@ -437,8 +439,8 @@ TD={td}`, Spectre `T1 (p1 n1 p2 n2) tline z0=z0 td=td`; defaults `z0` =
   Simulation-folder model cards retain their precedence in the run's deck.
 - A netlist handed out keeps an external reference without a card
   (information `IMPORTED_MODEL_EXTERNAL`, each part with its source location).
-  A run whose files, Project model sources and reviewed tables define none of
-  them refuses (`IMPORTED_MODEL_MISSING`); it warns instead when a file of the
+  A run whose files, imported cards, Project model sources and reviewed tables
+  define none of them refuses (`IMPORTED_MODEL_MISSING`); it warns instead when a file of the
   run includes another file (`.include`, `.lib FILE SECTION`, Spectre
   `include`) this check cannot read. Neither kind, nor a part whose target was
   changed in Canvas, raises `ERC_MISSING_MODEL`: the reader's library holds its

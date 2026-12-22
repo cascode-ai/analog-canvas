@@ -113,8 +113,11 @@ describe("SimulationWaveformViewer (#2693)", () => {
       setInputValue.call(filterInput, "i(v1)");
       filterInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(container.textContent).toContain("i(v1)");
-    expect(container.textContent).not.toContain("v(out)");
+    const picker = container.querySelector(
+      '[aria-label="Waveform signal picker"]',
+    )!;
+    expect(picker.textContent).toContain("i(v1)");
+    expect(picker.textContent).not.toContain("v(out)");
     act(() => {
       setInputValue.call(filterInput, "");
       filterInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -193,5 +196,48 @@ describe("SimulationWaveformViewer (#2693)", () => {
     )!;
     expect(acReadout.textContent).toContain("dB/dec");
     expect(acReadout.textContent).toContain("Δφ");
+  });
+
+  it("numbers a sweep's plots and ticks the drawing's Nets, each with its cursor reading", () => {
+    const step = (value: number) => ({
+      analysis: "dc" as const,
+      plotName: "DC transfer characteristic",
+      sweep: {
+        name: "v(v-sweep)",
+        quantity: "voltage" as const,
+        unit: "V",
+        values: [0, 1],
+      },
+      probes: ["v(in)", "v(m.xm1.mfet#body)", "v(m.xm1.mfet#dbody)"]
+        .concat(["v(m.xm1.mfet#sbody)", "v(out)"])
+        .map((name) => ({
+          name,
+          quantity: "voltage" as const,
+          unit: "V",
+          value: [0, value],
+        })),
+    });
+    const datasets = extractWaveformDatasets(
+      { schemaVersion: 1, analyses: [step(1), step(2)] },
+      { "v(in)": "in", "v(out)": "out" },
+    );
+    expect(datasets.map(({ title }) => title)).toEqual([
+      "DC transfer characteristic 1",
+      "DC transfer characteristic 2",
+    ]);
+    const { container } = mountViewer(
+      <SimulationWaveformViewer datasets={datasets} resetKey="run-1" />,
+    );
+    const ticked = [
+      ...container.querySelectorAll<HTMLInputElement>(
+        'input[type="checkbox"]:checked',
+      ),
+    ].map((input) => input.closest("label")!.textContent);
+    expect(ticked).toEqual(["in (v(in))", "out (v(out))"]);
+    const readout = container.querySelector(
+      '[data-testid="waveform-cursor-readout"]',
+    )!.textContent;
+    expect(readout).toContain("in (v(in))");
+    expect(readout).toContain("out (v(out))");
   });
 });

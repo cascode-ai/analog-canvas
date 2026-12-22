@@ -295,6 +295,21 @@ export function FileCommandMenu({
             tabIndex={0}
             onKeyDown={activateFileLabel}
           >
+            SPICE / SCS folder…
+            <input
+              data-testid="spice-folder"
+              type="file"
+              {...{ webkitdirectory: "" }}
+              onChange={(event) =>
+                onImportSpice(takeChosenFiles(event.currentTarget))
+              }
+            />
+          </label>
+          <label
+            className="file-import"
+            tabIndex={0}
+            onKeyDown={activateFileLabel}
+          >
             Cadence SPICE (`!` globals)…
             <input
               data-testid="cadence-spice-files"

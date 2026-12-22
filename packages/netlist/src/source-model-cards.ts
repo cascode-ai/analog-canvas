@@ -11,6 +11,12 @@ import type { DesignNetlistCell, DesignNetlistIR } from "./ir.js";
 import type { NetlistFormat } from "./net-name-codec.js";
 import { inspectProjectModelSource } from "./project-model-source.js";
 
+/** Names the reader of a netlist defines itself, folded: they print nowhere. */
+interface DefinedElsewhere {
+  model?(name: string): boolean;
+  function?(name: string): boolean;
+}
+
 /** Statements of one kind by the name they define, as the file writes them. */
 type Cards = Map<string, string>;
 
@@ -201,10 +207,11 @@ function modelsCalled(cell: DesignNetlistCell): Set<string> {
  * they print inside it, whatever the file or another Cell declares under the
  * name.
  */
-export function addCellModelCards(
+function addCellModelCards(
   project: Pick<CircuitProject, "source" | "documents">,
   ir: DesignNetlistIR,
   format: NetlistFormat,
+  elsewhere: DefinedElsewhere,
 ): void {
   const files = new Map(
     (project.source?.files ?? []).map((file) => [file.id, file]),
@@ -219,6 +226,7 @@ export function addCellModelCards(
     const file = source && files.get(source.sourceRef.fileId);
     if (!source || !file) continue;
     const called = modelsCalled(cell);
+    for (const name of called) if (elsewhere.model?.(name)) called.delete(name);
     if (!called.size) continue;
     const native = format === "spectre" && file.originalContent !== undefined;
     const read =
@@ -243,11 +251,12 @@ export function addCellModelCards(
  * the ideal switch, `addCellModelCards`) or a Project model source declares is
  * printed there instead.
  */
-export function sourceModelCards(
+function sourceModelCards(
   project: Pick<CircuitProject, "source">,
   ir: DesignNetlistIR,
   sources: readonly ProjectModelSource[],
   format: NetlistFormat,
+  elsewhere: DefinedElsewhere,
 ): { name: string; card: string }[] {
   const called = new Set(ir.cells.flatMap((cell) => [...modelsCalled(cell)]));
   for (const name of [
@@ -264,6 +273,7 @@ export function sourceModelCards(
     }),
   ])
     called.delete(name.toLowerCase());
+  for (const name of called) if (elsewhere.model?.(name)) called.delete(name);
   const printed: { name: string; card: string }[] = [];
   for (const file of project.source?.files ?? []) {
     const { cards, print } = fileCards(file, format);
@@ -331,13 +341,17 @@ function declaredFunctions(
  * calls, each with those it calls in turn. A Cell calls its own ahead of a
  * file's of the name.
  */
-export function addSourceFunctions(
+function addSourceFunctions(
   project: Pick<CircuitProject, "source" | "documents">,
   ir: DesignNetlistIR,
   sources: readonly ProjectModelSource[],
   modelCards: readonly { card: string }[],
+  elsewhere: DefinedElsewhere,
 ): string[] {
   const { file, own } = declaredFunctions(project, sources);
+  for (const cards of [file, ...own.values()])
+    for (const name of cards.keys())
+      if (elsewhere.function?.(name)) cards.delete(name);
   /** Marks what a text calls, looking through the scopes nearest first. */
   const mark = (
     text: string,
@@ -391,4 +405,51 @@ export function functionInModelCard(
         if (file.has(name) || (cards !== modelCards && own.get(id)?.has(name)))
           return { cellId: id, model, name };
   return undefined;
+}
+
+export interface ImportedDeclarations {
+  functions: string[];
+  models: { name: string; card: string }[];
+}
+
+/**
+ * The imported files' model cards and functions a netlist calls, for a
+ * netlist handed out and a run's deck alike. A Cell's own go into the IR, to
+ * print inside it; the files' top-level ones are answered.
+ */
+export function addImportedDeclarations(
+  project: Pick<CircuitProject, "source" | "documents">,
+  ir: DesignNetlistIR,
+  sources: readonly ProjectModelSource[],
+  format: NetlistFormat,
+  elsewhere: DefinedElsewhere = {},
+): ImportedDeclarations {
+  addCellModelCards(project, ir, format, elsewhere);
+  const models = sourceModelCards(project, ir, sources, format, elsewhere);
+  return {
+    models,
+    // Spectre has no form for a `.func`; a value that calls one is refused.
+    functions:
+      format === "spice"
+        ? addSourceFunctions(project, ir, sources, models, elsewhere)
+        : [],
+  };
+}
+
+/** The top-level imported declarations, as they follow the printed Cells. */
+export function printImportedDeclarations(
+  format: NetlistFormat,
+  { functions, models }: ImportedDeclarations,
+): string {
+  const block = (title: string, lines: readonly string[]) =>
+    lines.length
+      ? `\n${format === "spice" ? "*" : "//"} ${title} of the imported files\n${lines.join("\n")}\n`
+      : "";
+  return (
+    block("Functions", functions) +
+    block(
+      "Models",
+      models.map(({ card }) => card),
+    )
+  );
 }

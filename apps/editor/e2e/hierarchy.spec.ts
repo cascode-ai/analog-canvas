@@ -733,9 +733,7 @@ test("copies a legacy interface-only model as a structural call until its native
   await openProjectFile(page, serializeProject(project), "legacy.icproj.json");
   const netlist = await showNetlistPanel(page);
   const warning = netlist.getByTestId("netlist-issue");
-  await expect(warning).toContainText(
-    "Legacy declaration legacy_gain has no Project-owned implementation",
-  );
+  await expect(warning).toContainText("legacy_gain has no netlist of its own");
   await expect(warning.locator(".netlist-issue-target")).toHaveText("X1");
   await expect(netlist.getByTestId("copy-netlist-panel")).toBeEnabled();
   const structural = await copyNetlistText(page, "spice");

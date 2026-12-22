@@ -37,11 +37,22 @@ adapter.
   statement where it is. Each import reports it as `SPICE_IMPORT_COVERAGE`:
   each fate's count and where statements went unresolved or were refused (a
   warning when any did).
+- The editor lists the findings in Properties under **Import report**: errors,
+  then warnings, each with its file and line, then the statements kept out of
+  the drawing. An import with none shows no report.
+- An entry file's first line is its title; one that reads as a numbered part
+  warns (`SPICE_SYNTAX_TITLE_IS_PART`). An included file's first line is read
+  as any other.
 - `.include` (or `.inc`), `.incpslt` and `.lib file section` share one sandboxed resolver:
   relative to the including file; root-escaping paths denied; missing targets
   and cycles are errors; repeats suppressed; unreachable files excluded; no
   network or simulator search paths. `.lib` elaborates only the named section
   (all text kept).
+- Files a reader or an Agent chose together (`includeRoot: "workspace"`)
+  resolve among them all: by path, else by file name where exactly one other
+  file has it; several of the name are an error that lists them. The editor
+  imports the chosen netlist no other chosen file includes and asks which when
+  several remain; of a folder it reads only what that netlist reaches.
 - An absolute, drive-qualified or URL path names an external library (a
   foundry's models): kept as written, never read, a located warning
   (`SPICE_SOURCE_INCLUDE_EXTERNAL`). A model it would define has no card in
@@ -123,7 +134,9 @@ revision; it never silently changes `ngspice-46-core`.
   dialect, it compiles to what the source compiled to, and imports again to
   the same Instances, values and connections. A rewrite that cannot show this
   is not made.
-- File-level `.param` assignments are the flat top Cell's parameters. In a
+- File-level `.param` assignments are the flat top Cell's parameters; a
+  Spectre export declares those another Cell reads at the file level, since a
+  Spectre subcircuit reads only its own and the file's. In a
   file of subcircuits alone, each Cell takes those it reads, and those they
   read, as its own defaults, through the functions it calls too. One that would change meaning there, or that a
   called model's card reads, is named by `SPICE_IMPORT_FILE_PARAMETER_LOST`.

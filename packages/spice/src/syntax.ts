@@ -1176,9 +1176,30 @@ function parseLogicalLine(line: LogicalLine): {
   return parseInstance(fields, line);
 }
 
+/**
+ * Whether a title line reads as a numbered part (`R1 a b 1k`), not as words
+ * that happen to parse as one (`R2R ladder DAC core`).
+ */
+function readsAsPart(line: LogicalLine): boolean {
+  const { statement } = parseLogicalLine(line);
+  return (
+    statement.kind === "instance" &&
+    /^[a-z]\w*\d$/iu.test(statement.name) &&
+    (!/^[rclvi]/iu.test(statement.name) ||
+      /^[-+.\d{'"]|=|^(?:dc|ac|pulse|sin|pwl)\b/iu.test(
+        splitSpiceFields(line.text)[3] ?? "",
+      ))
+  );
+}
+
+/**
+ * `titleLine` says what line 1 is: SPICE takes an entry file's as the title,
+ * and an included file's as any other line. An included file that opens with
+ * words keeps them as a title.
+ */
 export function parseSpiceSource(
   source: SpiceSourceFile,
-  options: { titleLine?: boolean } = {},
+  options: { titleLine?: boolean | "included" } = {},
 ): SpiceSyntaxFile {
   const logicalLines = buildLogicalLines(source);
   const statements: SpiceStatement[] = [];
@@ -1190,8 +1211,22 @@ export function parseSpiceSource(
     if (
       options.titleLine !== false &&
       line.physicalLines[0] === 1 &&
-      !keyword.startsWith(".")
+      !keyword.startsWith(".") &&
+      !(
+        options.titleLine === "included" &&
+        parseLogicalLine(line).statement.kind === "instance"
+      )
     ) {
+      if (options.titleLine !== "included" && readsAsPart(line))
+        diagnostics.push(
+          diagnostic(
+            "SPICE_SYNTAX_TITLE_IS_PART",
+            "warning",
+            "syntax",
+            `Line 1 is the netlist's title, so ${fields[0]} is not read. To keep it, put a title or comment line above it.`,
+            line.sourceRef,
+          ),
+        );
       statements.push({
         kind: "directive",
         name: "title",

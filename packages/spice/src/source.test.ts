@@ -53,6 +53,44 @@ describe("SPICE SourceBundle", () => {
     ]);
   });
 
+  it("warns where the title line is a part, not where it is words", async () => {
+    const titled = async (title: string) =>
+      (
+        await createSourceBundle(
+          [input("a.sp", `${title}\nR2 b 0 2k\n`)],
+          "a.sp",
+        )
+      ).diagnostics.map(({ code }) => code);
+    for (const part of ["R1 a b 1k", "M1 d g 0 0 nch w=1u", "V1 a 0 DC 1"])
+      expect(await titled(part)).toEqual(["SPICE_SYNTAX_TITLE_IS_PART"]);
+    for (const words of [
+      "RC low-pass filter",
+      "R2R ladder DAC core",
+      "MOSFET amplifier with current mirror load",
+      "* R1 a b 1k",
+    ])
+      expect(await titled(words)).toEqual([]);
+  });
+
+  it("reads an included file's first line, which is no title", async () => {
+    const bundle = await createSourceBundle(
+      [
+        input("a.sp", "* a\n.include caps.inc\n.include notes.inc\n"),
+        input("caps.inc", "C1 a 0 1p\nC2 b 0 1p\n"),
+        input("notes.inc", "Shared parts\nC3 b 0 1p\n"),
+      ],
+      "a.sp",
+    );
+    expect(bundle.diagnostics).toEqual([]);
+    expect(
+      bundle.syntaxFiles.flatMap(({ statements }) =>
+        statements.flatMap((item) =>
+          item.kind === "instance" ? [item.name] : [],
+        ),
+      ),
+    ).toEqual(["C1", "C2", "C3"]);
+  });
+
   it("reports missing, cyclic, and root-escaping includes", async () => {
     const missing = await createSourceBundle(
       [input("circuit.spi", ".include absent.inc\n")],

@@ -121,7 +121,7 @@ const checkReport = (page: Page) =>
 const netlistAlert = (page: Page) =>
   page.getByRole("region", { name: "Live netlist" }).getByRole("alert");
 
-test("keeps rejected SPICE import diagnostics in a historical report", async ({
+test("shows why a SPICE import was refused until another Project opens", async ({
   page,
 }) => {
   await page.goto("/editor");
@@ -141,23 +141,21 @@ test("keeps rejected SPICE import diagnostics in a historical report", async ({
     ),
   });
 
-  await expectStatus(page, "approved Razavi catalog has no symbol");
+  const message = "Import cannot draw Z1";
+  await expectStatus(page, `mesfet.spi:2: ${message}`);
   const telemetry = page.getByTestId("editor-test-telemetry");
   await expect(telemetry.getByTestId("document-count")).toHaveText("1");
   await expect(telemetry.getByTestId("instance-count")).toHaveText("0");
-  await expect(page.getByTestId("import-report-lifecycle")).toContainText(
-    "they are not current ERC results",
-  );
-  await expect(page.getByTestId("import-report-diagnostics")).toContainText(
-    "approved Razavi catalog has no symbol",
-  );
+  const report = page.getByTestId("import-report");
+  await expect(report.getByText(message)).toBeVisible();
+  await expect(report.getByText("mesfet.spi:2")).toBeVisible();
   await expect(page.getByTestId("project-diagnostics")).not.toContainText(
-    "approved Razavi catalog has no symbol",
+    message,
   );
 
   const replacement = createEmptyProject("replacement", "Replacement");
   await openProjectFile(page, serializeProject(replacement));
-  await expect(page.getByTestId("import-report-lifecycle")).toHaveCount(0);
+  await expect(report).toHaveCount(0);
 });
 
 test("imports a parameterized hierarchy and re-exports its structural semantics", async ({
@@ -181,7 +179,7 @@ X2 OUT IN EXT_MASTER l=1u nf=4
   await expectStatus(page, "Imported 2 Documents");
   await showNetlistPanel(page);
   await expect(page.getByTestId("netlist-issues")).toContainText(
-    "Legacy declaration EXT_MASTER has no Project-owned implementation",
+    "EXT_MASTER has no netlist of its own",
   );
   await expect(page.getByTestId("copy-netlist-panel")).toBeDisabled();
   const manager = await openExternalCircuit(page, "EXT_MASTER");
@@ -344,7 +342,10 @@ test("copies structural SPICE and Spectre netlists while exposing instance autho
   const primary = page.getByTestId("copy-netlist");
   await expect(primary).toHaveAccessibleName("Copy Netlist");
   await expect(primary).toContainText("Copy Netlist");
-  await expect(primary).toHaveAttribute("title", /Spectre \(\.scs\)/u);
+  await expect(primary).toHaveAttribute(
+    "title",
+    "Copy as-authored SCS netlist",
+  );
   expect(await copyNetlistText(page)).toBe(spectre);
   // The panel's own copy button, beside the code, copies the same netlist.
   await page.evaluate(() => navigator.clipboard.writeText("unchanged"));
@@ -1456,9 +1457,8 @@ test("keeps the netlist live and selectable when clipboard access fails", async 
     mimeType: "text/plain",
     buffer: Buffer.from("\n.subckt live a b\nR1 a b 2k\n.ends live\n"),
   });
-  await expect(
-    page.getByRole("region", { name: "Import Review", exact: true }),
-  ).toBeVisible();
+  await expectStatus(page, "Imported 1 Document");
+  await expect(page.getByTestId("import-report")).toHaveCount(0);
   await page.getByTestId("netlist-panel-toggle").click();
   await expect(code).toContainText(/R1 a b 2k/iu);
   await expect(code).not.toContainText(".subckt dut");

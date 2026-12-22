@@ -16,10 +16,9 @@ import {
 import { designNodeLocations } from "./node-location.js";
 import type { NetlistPortCase } from "./net-name-codec.js";
 import {
-  addCellModelCards,
-  addSourceFunctions,
+  addImportedDeclarations,
   functionInModelCard,
-  sourceModelCards,
+  printImportedDeclarations,
 } from "./source-model-cards.js";
 
 import type { DesignNetlistLocations } from "./printed-netlist.js";
@@ -360,11 +359,10 @@ export function createDesignNetlistExport(
   // question, and `unfinishedDrawingDiagnostics` is how a caller asks it.
   const deadEnds = deadEndNodeDiagnostics(project, ir, analysis.diagnostics);
   if (options.portCase) applyPortCase(ir, options.portCase);
-  addCellModelCards(project, ir, format);
-  const cards = sourceModelCards(project, ir, models.sources, format);
+  const imported = addImportedDeclarations(project, ir, models.sources, format);
   const unwritable =
     format === "spectre"
-      ? functionInModelCard(project, ir, models.sources, cards)
+      ? functionInModelCard(project, ir, models.sources, imported.models)
       : undefined;
   if (unwritable)
     return {
@@ -386,10 +384,6 @@ export function createDesignNetlistExport(
         },
       ],
     };
-  const functions =
-    format === "spice"
-      ? addSourceFunctions(project, ir, models.sources, cards)
-      : [];
   const printedIr = options.bodyPortOrder
     ? withBodyPortOrder(ir, options.bodyPortOrder)
     : ir;
@@ -422,14 +416,7 @@ export function createDesignNetlistExport(
   }
   const shift = file.text.length - originalLength;
   const composed = appendProjectModelSources(file.text, models.sources, format);
-  const imported = (title: string, lines: readonly string[]) =>
-    lines.length
-      ? `\n${format === "spice" ? "*" : "//"} ${title} of the imported files\n${lines.join("\n")}\n`
-      : "";
-  file.text = `${composed.text}${imported("Functions", functions)}${imported(
-    "Models",
-    cards.map(({ card }) => card),
-  )}`;
+  file.text = `${composed.text}${printImportedDeclarations(format, imported)}`;
   const locations = printed
     ? shiftDesignNetlistLocations(printed.locations, shift)
     : { instances: [], fields: [] };

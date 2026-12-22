@@ -241,7 +241,7 @@ export function collectProjectModelSources(
           code: "MODEL_LEGACY_IMPLEMENTATION_UNVERIFIED",
           ...(primary ? { primary } : {}),
           severity: forbidMissing ? "error" : "warning",
-          message: `Legacy declaration ${definition.name} has no Project-owned implementation; resolve its source explicitly in Cell Manager`,
+          message: `${definition.name} has no netlist of its own. Define it in Hierarchy → External circuits`,
         });
       continue;
     }
@@ -767,7 +767,7 @@ export function planMappedProjectModelEdit(
     matched: true as const,
     ok: false as const,
     code: "MODEL_SOURCE_EDIT_REQUIRES_OWNER",
-    message: `${message}. Open the shared model source in Cell Manager; the experiment was not changed`,
+    message: `${message}. Open the shared model in Hierarchy → External circuits; the experiment was not changed`,
   });
   const owner = locations.find(
     (s) => start >= s.startOffset && end <= s.endOffset,

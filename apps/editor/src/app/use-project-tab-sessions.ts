@@ -63,7 +63,7 @@ import {
   editInProgressReason,
   projectHoldReason,
 } from "../features/editor-shell/edit-blockers";
-import type { SpiceImportReport } from "../features/editor-shell/editor-file-commands";
+import type { ImportReport } from "../features/netlist-export/import-report";
 import type { GalleryEntryContext } from "../features/editor-shell/gallery-example-commands";
 import type { PublishGalleryDraft } from "../features/editor-shell/publish-gallery-dialog";
 import type { useEditorPanels } from "../features/editor-shell/use-editor-panels";
@@ -141,8 +141,7 @@ interface ProjectTabSessionsOptions {
     next: GridRect | CameraRectInput | ((current: GridRect) => CameraRectInput),
     grid?: number,
   ) => void;
-  setImportReport: Dispatch<SetStateAction<SpiceImportReport | null>>;
-  setImportReviewOpen: Dispatch<SetStateAction<boolean>>;
+  setImportReport: Dispatch<SetStateAction<ImportReport | null>>;
   setCanvasContextMenu: Dispatch<
     SetStateAction<{ x: number; y: number } | null>
   >;
@@ -244,7 +243,6 @@ export function useProjectTabSessions({
   cameraRuntime,
   setViewBox,
   setImportReport,
-  setImportReviewOpen,
   setCanvasContextMenu,
   setNetlistPreflightOpen,
   projectPanel,
@@ -370,7 +368,6 @@ export function useProjectTabSessions({
     // Selection changes hide its UI, not its file service.
     setAgentFileCandidate(null);
     setImportReport(null);
-    setImportReviewOpen(false);
     setCanvasContextMenu(null);
     setNetlistFocusedInstance(null);
     setHighlightedNetOrigin(null);

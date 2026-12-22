@@ -21,7 +21,6 @@ import type {
 } from "../features/editor-shell/gallery-example-commands";
 import type { useNetlistExportPreferences } from "../features/netlist-export/netlist-export-preferences";
 import { prepareNetlistExample } from "../features/netlist-export/netlist-process";
-import { localhostExamplesEnabled } from "../gallery-client";
 import {
   BOARD_EDITOR,
   pendingBoardGalleryEntry,
@@ -302,28 +301,34 @@ export function useBootLink({
       return;
     }
     if (exampleId) {
-      if (!localhostExamplesEnabled()) {
-        setStatus("Built-in examples are available only on localhost");
-        return;
-      }
       void import("../examples/library-examples")
-        .then(({ createLibraryExampleProject, libraryProjectExamples }) => {
-          const exampleProject = createLibraryExampleProject(exampleId);
-          const example = libraryProjectExamples.find(
-            (candidate) => candidate.id === exampleId,
-          );
-          if (!exampleProject || !example) return;
-          replaceActiveProject(
-            prepareNetlistExample(
-              exampleProject,
-              netlistPreferences.preferences.profiles[
-                netlistPreferences.selected
-              ],
-            ),
-            DEFAULT_VIEWBOX,
-          );
-          setStatus(`Opened example: ${example.name}`);
-        })
+        .then(
+          ({
+            createLibraryExampleProject,
+            libraryExampleOpens,
+            libraryProjectExamples,
+          }) => {
+            const exampleProject = createLibraryExampleProject(exampleId);
+            const example = libraryProjectExamples.find(
+              (candidate) => candidate.id === exampleId,
+            );
+            if (!exampleProject || !example) return;
+            if (!libraryExampleOpens(exampleProject)) {
+              setStatus("Built-in examples are available only on localhost");
+              return;
+            }
+            replaceActiveProject(
+              prepareNetlistExample(
+                exampleProject,
+                netlistPreferences.preferences.profiles[
+                  netlistPreferences.selected
+                ],
+              ),
+              DEFAULT_VIEWBOX,
+            );
+            setStatus(`Opened example: ${example.name}`);
+          },
+        )
         .catch(() => {
           setStatus("Built-in example could not load");
         });

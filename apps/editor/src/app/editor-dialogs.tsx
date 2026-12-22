@@ -182,6 +182,7 @@ export function EditorDialogs({
   openProjectInTabRef,
   agentFileCandidate,
   reviewFeedback,
+  canvasCovered,
   cloudBinding,
   replaceGuard,
   replaceGuardSaving,
@@ -324,6 +325,8 @@ export function EditorDialogs({
   openProjectInTabRef: AgentProjectResourcesOptions["openProjectInTabRef"];
   agentFileCandidate: AgentProjectResources["agentFileCandidate"];
   reviewFeedback: ReferenceWindowProps["reviewFeedback"];
+  /** A maximized Simulation panel covers the canvas Project Info floats on. */
+  canvasCovered: boolean;
   cloudBinding: ProjectFileLifecycle["cloudBinding"];
   replaceGuard: ProjectFileLifecycle["replaceGuard"];
   replaceGuardSaving: ProjectFileLifecycle["replaceGuardSaving"];
@@ -457,7 +460,7 @@ export function EditorDialogs({
       <Suspense fallback={null}>
         <ReferenceWindow
           key={`${projectSessionId}:${galleryEntry?.id ?? ""}`}
-          open={ownReferenceOpen}
+          open={ownReferenceOpen && !canvasCovered}
           openings={ownReferenceOpenings}
           onClose={closeOwnReference}
           entry={galleryEntry}

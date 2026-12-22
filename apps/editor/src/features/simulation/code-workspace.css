@@ -629,6 +629,12 @@
   gap: 4px;
   padding: 0 5px;
 }
+.simulation-code-workspace .simulation-code-toolbar .simulation-op-button {
+  flex: none;
+  width: auto;
+  padding: 0 5px;
+  white-space: nowrap;
+}
 .simulation-run-target {
   overflow: hidden;
   text-overflow: ellipsis;

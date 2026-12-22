@@ -44,7 +44,7 @@ function commands(overrides: Partial<EditorFileCommandDependencies> = {}) {
     replaceActiveProject: vi.fn(),
     showNetlist: vi.fn(),
     setImportReport: vi.fn(),
-    setImportReviewOpen: vi.fn(),
+    chooseNetlistEntry: vi.fn(),
     setSelectionOpen: vi.fn(),
     setStatus: vi.fn(),
     onChunkLoadFailure: vi.fn(),

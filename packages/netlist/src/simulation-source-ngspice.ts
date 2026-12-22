@@ -30,6 +30,7 @@ import { sha256Hex } from "@icm/derived";
 import {
   externalInvocationKind,
   resolveReviewedLibraryInterface,
+  reviewedExternalBindingForMaster,
   standardCellBindingForMaster,
   standardCellLibraryOfName,
 } from "@icm/devices";
@@ -48,6 +49,10 @@ import {
   type TerminalCurrentInstrumentation,
 } from "./simulation-compile.js";
 import { printSpiceWithLocations } from "./printers.js";
+import {
+  addImportedDeclarations,
+  printImportedDeclarations,
+} from "./source-model-cards.js";
 import type { PrintedNetlistParameter as PrintedSpiceParameter } from "./printed-netlist.js";
 import type { PrintedNetlistInstance } from "./printed-netlist.js";
 import type {
@@ -138,7 +143,7 @@ function missingImplementation(definition: {
   return {
     code: "MODEL_IMPLEMENTATION_MISSING",
     severity: "error",
-    message: `Legacy model ${definition.name} has no resolvable implementation in this experiment. Define its source in Cell Manager`,
+    message: `${definition.name} has no netlist of its own. Define it in Hierarchy → External circuits, or in a file of this experiment`,
   };
 }
 
@@ -219,6 +224,8 @@ export function compileNgspiceSourceSimulation(
   );
   const authoredDiodes = new Set<string>();
   const authoredSubcircuits = new Set<string>();
+  const authoredModels = new Set<string>();
+  const authoredFunctions = new Set<string>();
   let subcircuitDepth = 0;
   for (const { statement, path } of authoredGraph.statements) {
     if (subcircuitDepth === 0) {
@@ -229,6 +236,10 @@ export function compileNgspiceSourceSimulation(
         authoredDiodes.add(statement.name.toLowerCase());
       if (statement.kind === "subckt_start")
         authoredSubcircuits.add(statement.name.toLowerCase());
+      if (statement.kind === "model")
+        authoredModels.add(statement.name.toLowerCase());
+      if (statement.kind === "function")
+        authoredFunctions.add(statement.name.toLowerCase());
     }
     if (
       (statement.kind === "subckt_start" &&
@@ -429,6 +440,29 @@ export function compileNgspiceSourceSimulation(
     plans.set(id, plan);
     diagnostics.push(...plan.warnings.map(simulationNetlistDiagnostic));
   }
+  // The imported files' own cards and functions, as the exported netlist
+  // prints them, except what the experiment or a PDK already defines.
+  const importedModels = new Map<string, { name: string; card: string }>();
+  const importedFunctions = new Set<string>();
+  for (const { circuit } of plans.values()) {
+    const imported = addImportedDeclarations(
+      effective,
+      circuit,
+      projectModels.sources,
+      "spice",
+      {
+        model: (name) =>
+          authoredModels.has(name) || !!reviewedExternalBindingForMaster(name),
+        function: (name) => authoredFunctions.has(name),
+      },
+    );
+    for (const model of imported.models) importedModels.set(model.name, model);
+    for (const card of imported.functions) importedFunctions.add(card);
+  }
+  const importedDeclarations = printImportedDeclarations("spice", {
+    models: [...importedModels.values()],
+    functions: [...importedFunctions],
+  });
   // A generated definition is emitted once even when two bound roots reach it.
   const definitions = new Map<
     string,
@@ -555,6 +589,7 @@ export function compileNgspiceSourceSimulation(
       );
     }
   }
+  if (generated[0]) generated[0].text += importedDeclarations;
   const capture = new Set<string>();
   const bindingScopes = new Map<
     string,

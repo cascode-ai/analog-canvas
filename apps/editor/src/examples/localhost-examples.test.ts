@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { localhostExamplesEnabled } from "../gallery-client";
+import {
+  createLibraryExampleProject,
+  libraryExampleOpens,
+} from "./library-examples";
 
 describe("bundled example host boundary", () => {
   it("uses Gallery only for an explicitly enabled local replica", () => {
@@ -17,4 +21,11 @@ describe("bundled example host boundary", () => {
       expect(localhostExamplesEnabled(hostname)).toBe(false);
     },
   );
+
+  it("opens a simulation example by its address on a hosted site", () => {
+    const opens = (id: string) =>
+      libraryExampleOpens(createLibraryExampleProject(id)!, false);
+    expect(opens("five-transistor-ota-sky130")).toBe(true);
+    expect(opens("two-stage-op-amp")).toBe(false);
+  });
 });

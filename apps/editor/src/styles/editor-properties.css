@@ -1365,10 +1365,58 @@
   line-height: var(--icm-line);
 }
 
-.import-review {
+.import-report {
   margin-top: 1rem;
   padding-top: 0.8rem;
   border-top: 1px solid var(--icm-border-strong);
+  font-size: var(--icm-font-sm);
+}
+
+.import-report h2,
+.import-report p {
+  margin: 0;
+}
+
+.import-report h2 {
+  font-size: var(--icm-font-md);
+}
+
+.import-report p,
+.import-report summary {
+  color: var(--icm-text-muted);
+}
+
+.import-report ul {
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-report li {
+  padding: 0.3rem 0;
+  overflow-wrap: anywhere;
+}
+
+.import-report li + li {
+  border-top: 1px solid var(--icm-border);
+}
+
+.import-report code {
+  display: block;
+  color: var(--icm-text-muted);
+}
+
+.import-report [data-severity="error"] {
+  color: var(--icm-error);
+}
+
+.import-report [data-severity="warning"] {
+  color: var(--icm-warning);
+}
+
+.import-report details ul {
+  max-height: 20rem;
+  overflow: auto;
 }
 
 /* Derived, never stored: the panel states the identity it was computed from

@@ -1,6 +1,8 @@
 import type { CircuitProject } from "@icm/model";
 import { parseProject } from "@icm/project-protocol";
 
+import { localhostExamplesEnabled } from "../gallery-source";
+
 import commonSourceAmplifier from "./common-source-amplifier.icproj.json";
 import currentMirrorLoadedDifferentialPair from "./current-mirror-loaded-differential-pair.icproj.json";
 import fullyDifferentialTwoStageOpAmp from "./fully-differential-two-stage-op-amp.icproj.json";
@@ -73,6 +75,15 @@ export const libraryProjectExamples: readonly LibraryProjectExample[] = [
     },
   },
 ];
+
+/**
+ * Whether an example opens by its address here: hosted sites keep to the
+ * Gallery, except for one that carries experiments to run.
+ */
+export const libraryExampleOpens = (
+  project: Pick<CircuitProject, "simulationFolders">,
+  local = localhostExamplesEnabled(),
+): boolean => local || project.simulationFolders.length > 0;
 
 export function createLibraryExampleProject(
   exampleId: string,
