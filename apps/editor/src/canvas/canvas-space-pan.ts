@@ -55,7 +55,7 @@ export function createCanvasSpacePan() {
       return true;
     },
     move(event: CanvasPointer, camera: CameraRuntime, grid: number): boolean {
-      if (drag?.pointerId !== event.pointerId) return false;
+      if (!drag || drag.pointerId !== event.pointerId) return false;
       const by = {
         x: event.clientX - drag.at.x,
         y: event.clientY - drag.at.y,
@@ -71,7 +71,7 @@ export function createCanvasSpacePan() {
       return true;
     },
     end(event: CanvasPointer, camera: CameraRuntime): boolean {
-      if (drag?.pointerId !== event.pointerId) return false;
+      if (!drag || drag.pointerId !== event.pointerId) return false;
       drag = null;
       camera.flush();
       return true;
