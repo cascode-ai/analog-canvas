@@ -1,5 +1,5 @@
 import { endpointKey, resolveEndpointConnection } from "@icm/derived";
-import { routeBends, routeEnd, routeModes } from "@icm/model";
+import { routeBends, routeEnd, routeEndpoints, routeModes } from "@icm/model";
 import type { RouteEndpoint, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 
@@ -134,6 +134,32 @@ interface EndpointReplacement {
   gridLanding: { x: number; y: number };
 }
 
+/**
+ * An older version could leave a zero-length wire between two touching pins.
+ * Detached from either of them it has nothing left to draw, and no path the
+ * engine accepts.
+ */
+function partitionZeroLengthRoutes(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+): [empty: SchematicDocument["routes"], drawn: SchematicDocument["routes"]] {
+  const empty: SchematicDocument["routes"] = [];
+  const drawn: SchematicDocument["routes"] = [];
+  for (const route of document.routes) {
+    const [from, to] = routeEndpoints(route).map(
+      (endpoint) =>
+        resolveEndpointConnection(document, resolver, endpoint)?.gridLanding,
+    );
+    const isEmpty =
+      routeBends(route).length === 0 &&
+      !!from &&
+      from.x === to?.x &&
+      from.y === to.y;
+    (isEmpty ? empty : drawn).push(route);
+  }
+  return [empty, drawn];
+}
+
 function detachedRoutePathEdit(
   route: SchematicDocument["routes"][number],
   fromReplacement: EndpointReplacement | undefined,
@@ -245,7 +271,15 @@ export function planBoundaryRouteDetachment(
 
   const routeEdits: SchematicEdit[] = [];
   const detachedRouteIds: string[] = [];
+  const empty = new Set(
+    partitionZeroLengthRoutes(document, resolver)[0].map(({ id }) => id),
+  );
   for (const route of boundaryRoutes) {
+    if (empty.has(route.id)) {
+      detachedRouteIds.push(route.id);
+      routeEdits.push({ kind: "remove_route_geometry", routeId: route.id });
+      continue;
+    }
     const routeFinal = routeEnd(route);
     const fromReplacement = isMovingEndpoint(route.start)
       ? replacementFor(route, route.start)
@@ -309,13 +343,17 @@ export function planRoutedEndpointDetachment(
   const junctionEdits: SchematicEdit[] = [];
   const occupiedIds = occupiedLifecycleIds(document);
   let junctionCounter = 0;
+  const [emptyRoutes, drawnRoutes] = partitionZeroLengthRoutes(
+    document,
+    resolver,
+  );
 
   for (const net of document.nets) {
     for (const terminal of net.terminals) {
       if (!matches(terminal)) continue;
       const endpoint: RouteEndpoint = { kind: "terminal", ...terminal };
       const key = endpointKey(endpoint);
-      const usedByRoute = document.routes.some(
+      const usedByRoute = drawnRoutes.some(
         (route) =>
           endpointKey(route.start) === key ||
           endpointKey(routeEnd(route)) === key,
@@ -349,7 +387,17 @@ export function planRoutedEndpointDetachment(
     }
   }
 
-  const routeEdits = document.routes.flatMap((route): SchematicEdit[] => {
+  const emptyRouteEdits = emptyRoutes
+    .filter((route) =>
+      routeEndpoints(route).some(
+        (endpoint) => endpoint.kind === "terminal" && matches(endpoint),
+      ),
+    )
+    .map((route): SchematicEdit => ({
+      kind: "remove_route_geometry",
+      routeId: route.id,
+    }));
+  const routeEdits = drawnRoutes.flatMap((route): SchematicEdit[] => {
     const routeFinal = routeEnd(route);
     const fromReplacement = replacements.get(endpointKey(route.start));
     const toReplacement = replacements.get(endpointKey(routeFinal));
@@ -359,7 +407,7 @@ export function planRoutedEndpointDetachment(
     ];
   });
 
-  return [...junctionEdits, ...routeEdits];
+  return [...emptyRouteEdits, ...junctionEdits, ...routeEdits];
 }
 
 function planTerminalDisconnections(

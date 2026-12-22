@@ -2,6 +2,7 @@ import {
   createRoutePath,
   deriveStableId,
   routeEnd,
+  routeEndpoints,
   type Point,
   type RouteBranch,
   type RouteEndpoint,
@@ -15,6 +16,7 @@ import {
   buildEndpointObjectLookup,
   SEGMENT_QUERY_PADDING,
   segmentNeedsExactPointQuery,
+  resolveEndpointConnection,
   resolveRouteGeometry,
   type ResolvedRouteGeometry,
 } from "@icm/derived";
@@ -244,7 +246,7 @@ function replaceReferences(
  * A Route is an authored path between electrical endpoints, not permanent
  * evidence that every historical split must survive. This pass unions
  * collinear coverage, materializes true branch vertices, and removes
- * unowned degree-two collinear Junctions. It never merges different Base Nets
+ * unowned degree-two collinear Junctions no pin stands on. It never merges different Base Nets
  * and never touches power rails or locked geometry.
  */
 export function normalizeSameNetConductorTopology(
@@ -386,6 +388,7 @@ export function normalizeSameNetConductorTopology(
     if (junctions.length) protectedIds ??= protectedObjectIds(document);
     const normalized = new Set(routes.map((route) => route.id));
     const collapsibleJunctionIds = new Set<string>();
+    let pinPoints: Set<string> | undefined;
     for (const junction of junctions) {
       const role = junction.role ?? "branch";
       if (
@@ -411,6 +414,28 @@ export function normalizeSameNetConductorTopology(
         ) {
           continue;
         }
+        // A pin standing on the Junction meets the conductor only there. A
+        // pin one of the arms ends on keeps the conductor itself.
+        pinPoints ??= new Set(
+          net.terminals.flatMap((terminal) => {
+            const endpoint = { kind: "terminal" as const, ...terminal };
+            const key = endpointKey(endpoint);
+            if (
+              routes.some((route) =>
+                routeEndpoints(route).some((end) => endpointKey(end) === key),
+              )
+            )
+              return [];
+            const point = resolveEndpointConnection(
+              document,
+              resolver,
+              endpoint,
+              lookup,
+            )?.contactPoint;
+            return point ? [pointKey(point)] : [];
+          }),
+        );
+        if (pinPoints.has(pointKey(junction.position))) continue;
         collapsibleJunctionIds.add(junction.id);
       }
     }
