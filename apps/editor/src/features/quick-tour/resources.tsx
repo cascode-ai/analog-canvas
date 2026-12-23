@@ -1,8 +1,5 @@
 import { useEffect, useRef } from "react";
-import {
-  discordInviteUrl,
-  DiscordMark,
-} from "../../components/product-navigation";
+import { DiscordLink, DiscordMark } from "../../components/product-navigation";
 import {
   SITE_BOARDS_PATH,
   SITE_PLUGINS_PATH,
@@ -26,18 +23,12 @@ const titles = {
 export type Panel = keyof typeof titles;
 type Open = (panel: Panel) => void;
 export function Discord({ join = false }: { join?: boolean }) {
-  const invite = discordInviteUrl();
-  return invite ? (
-    <a
-      href={invite}
-      target="_blank"
-      rel="noreferrer"
-      className={join ? "link" : undefined}
-    >
+  return (
+    <DiscordLink join={join} className={join ? "link" : undefined}>
       <DiscordMark />
       {join ? "Join Discord ↗" : "Discord"}
-    </a>
-  ) : null;
+    </DiscordLink>
+  );
 }
 const tools = [
   ["book", "Reference designs", "Open the 5T or Miller OTA.", "files"],

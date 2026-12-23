@@ -1,4 +1,10 @@
-import { useId, type MouseEventHandler } from "react";
+import {
+  useEffect,
+  useId,
+  useState,
+  type ComponentProps,
+  type MouseEventHandler,
+} from "react";
 import { BugReportLink } from "./bug-report-link";
 import { latestChangeLabel, useWhatsNewUnread } from "./whats-new";
 import {
@@ -20,7 +26,6 @@ export function ProductNavigation({
 }) {
   const id = useId();
   const unread = useWhatsNewUnread();
-  const discord = discordInviteUrl();
 
   const target = openGallery ? "_blank" : undefined;
   return (
@@ -73,17 +78,10 @@ export function ProductNavigation({
         ))}
 
         <hr />
-        {discord ? (
-          <a
-            className="menu-discord"
-            href={discord}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <DiscordMark />
-            Discord · ask in #circuits
-          </a>
-        ) : null}
+        <DiscordLink className="menu-discord">
+          <DiscordMark />
+          Discord · ask in #circuits
+        </DiscordLink>
         {[
           ["#contributing", "Contribute on GitHub"],
           ["#readme", "About Analog Canvas"],
@@ -129,6 +127,81 @@ export function discordInviteUrl() {
   return code && /^[a-zA-Z0-9_-]+$/u.test(code)
     ? `https://discord.gg/${code}`
     : null;
+}
+
+function discordChannelUrl() {
+  const channel = document.querySelector<HTMLMetaElement>(
+    'meta[name="canvas-discord-channel"]',
+  )?.content;
+  return channel && /^\d+\/\d+$/u.test(channel)
+    ? `https://discord.com/channels/${channel}`
+    : null;
+}
+
+const INVITE_OPENED = "icm.discord.invite-opened";
+const INVITE_OPENED_EVENT = "icm:discord-invite-opened";
+
+function inviteOpened(): boolean {
+  try {
+    return localStorage.getItem(INVITE_OPENED) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function rememberInviteOpened(): void {
+  // After the click: the browser reads the link's address once the click's
+  // handlers are done, and this visit must still get the invite.
+  setTimeout(() => {
+    try {
+      localStorage.setItem(INVITE_OPENED, "1");
+    } catch {
+      // Without storage every visit gets the invite.
+    }
+    window.dispatchEvent(new Event(INVITE_OPENED_EVENT));
+  });
+}
+
+/**
+ * A link into Discord, absent without an invite. It opens the invite until
+ * this browser has opened it once, then #circuits itself. Canvas cannot tell
+ * who joined, so `join` keeps the invite for those who have yet to.
+ */
+export function DiscordLink({
+  join = false,
+  onClick,
+  ...link
+}: Omit<ComponentProps<"a">, "href" | "target" | "rel" | "onAuxClick"> & {
+  join?: boolean;
+}) {
+  const [opened, setOpened] = useState(inviteOpened);
+  useEffect(() => {
+    const update = () => setOpened(inviteOpened());
+    window.addEventListener("storage", update);
+    window.addEventListener(INVITE_OPENED_EVENT, update);
+    return () => {
+      window.removeEventListener("storage", update);
+      window.removeEventListener(INVITE_OPENED_EVENT, update);
+    };
+  }, []);
+  const invite = discordInviteUrl();
+  if (!invite) return null;
+  const channel = opened && !join ? discordChannelUrl() : null;
+  return (
+    <a
+      {...link}
+      href={channel ?? invite}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(event) => {
+        if (!channel) rememberInviteOpened();
+        onClick?.(event);
+      }}
+      onAuxClick={(event) => {
+        if (!channel && event.button === 1) rememberInviteOpened();
+      }}
+    />
+  );
 }
 
 export function DiscordMark() {
@@ -215,10 +288,6 @@ export function CommunityLinks({
   surface: "editor" | "gallery";
   onOpenExternalLink?: ((target: "repository") => void) | undefined;
 }) {
-  const discord =
-    import.meta.env?.ICM_DESKTOP || onOpenExternalLink
-      ? null
-      : discordInviteUrl();
   return (
     <nav aria-label="Community" className="community-links">
       {!import.meta.env?.ICM_DESKTOP && !onOpenExternalLink && (
@@ -251,17 +320,14 @@ export function CommunityLinks({
           />
         </svg>
       </a>
-      {discord && (
-        <a
+      {!import.meta.env?.ICM_DESKTOP && !onOpenExternalLink && (
+        <DiscordLink
           className="gallery-discord-link"
-          href={discord}
-          target="_blank"
-          rel="noreferrer"
           aria-label="Discord"
           title="Bring a schematic and a question to Discord. Share the answer in Gallery Feedback."
         >
           <DiscordMark />
-        </a>
+        </DiscordLink>
       )}
     </nav>
   );
