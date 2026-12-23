@@ -11,6 +11,7 @@
     "repository": "cascode-ai/analog-canvas",
     "tag": "mcp-v0.17.186",
     "asset": "analog-canvas-mcp-server-0.17.186.tgz",
-    "sha256": ""
+    "sha256": "1f282fafcf4579aae37af18a39cfa3ff2ec1397d480ec2487f9cce5bb29b209f",
+    "evidenceSha256": "31d4c69bf16af435849f97c303ef8aead2e7ff462c91cddd74b8d1929c58e9f5"
   }
 }
