@@ -1,43 +1,12 @@
 {
   "change": {
-    "from": "b3af6f178e5d46fb943a906108b94500b3904757ba8ea0d6900db2dd2b7b2002",
-    "to": "122e0c25a5bcd6a12cf158959ba622c3c927bdf5b4e176d8f1440832f9869621",
+    "from": "122e0c25a5bcd6a12cf158959ba622c3c927bdf5b4e176d8f1440832f9869621",
+    "to": "643fdc90221a86b3fc29f7cda8c275e7c7d7a481477e64926ce8ea06ea5f9c68",
     "losses": [
-      "sky130/sky130_fd_pr__ind_03_90 changed or lost binding sky130-ind-03-90",
-      "sky130/sky130_fd_pr__ind_03_90 changed or lost binding sky130-ind-03-90-two-pin",
-      "sky130/sky130_fd_pr__ind_05_125 changed or lost binding sky130-ind-05-125",
-      "sky130/sky130_fd_pr__ind_05_125 changed or lost binding sky130-ind-05-125-two-pin",
-      "sky130/sky130_fd_pr__ind_05_220 changed or lost binding sky130-ind-05-220",
-      "sky130/sky130_fd_pr__ind_05_220 changed or lost binding sky130-ind-05-220-two-pin",
-      "sky130/sky130_fd_pr__nfet_03v3_nvt changed or lost replay sky130_fd_pr__nfet_03v3_nvt-base",
-      "sky130/sky130_fd_pr__nfet_03v3_nvt changed or lost replay sky130_fd_pr__nfet_03v3_nvt-ff",
-      "sky130/sky130_fd_pr__nfet_03v3_nvt changed or lost replay sky130_fd_pr__nfet_03v3_nvt-ss",
-      "sky130/sky130_fd_pr__nfet_05v0_nvt changed or lost replay sky130_fd_pr__nfet_05v0_nvt-base",
-      "sky130/sky130_fd_pr__nfet_05v0_nvt changed or lost replay sky130_fd_pr__nfet_05v0_nvt-ff",
-      "sky130/sky130_fd_pr__nfet_05v0_nvt changed or lost replay sky130_fd_pr__nfet_05v0_nvt-ss",
-      "sky130/sky130_fd_pr__nfet_20v0 changed or lost replay sky130_fd_pr__nfet_20v0-base",
-      "sky130/sky130_fd_pr__nfet_20v0 changed or lost replay sky130_fd_pr__nfet_20v0-ff",
-      "sky130/sky130_fd_pr__nfet_20v0 changed or lost replay sky130_fd_pr__nfet_20v0-ss",
-      "sky130/sky130_fd_pr__nfet_20v0_nvt changed or lost replay sky130_fd_pr__nfet_20v0_nvt-base",
-      "sky130/sky130_fd_pr__nfet_20v0_nvt changed or lost replay sky130_fd_pr__nfet_20v0_nvt-ff",
-      "sky130/sky130_fd_pr__nfet_20v0_nvt changed or lost replay sky130_fd_pr__nfet_20v0_nvt-ss",
-      "sky130/sky130_fd_pr__nfet_20v0_zvt changed or lost replay sky130_fd_pr__nfet_20v0_zvt-base",
-      "sky130/sky130_fd_pr__nfet_20v0_zvt changed or lost replay sky130_fd_pr__nfet_20v0_zvt-ff",
-      "sky130/sky130_fd_pr__nfet_20v0_zvt changed or lost replay sky130_fd_pr__nfet_20v0_zvt-ss",
-      "sky130/sky130_fd_pr__nfet_g5v0d16v0 changed or lost replay sky130_fd_pr__nfet_g5v0d16v0-base",
-      "sky130/sky130_fd_pr__nfet_g5v0d16v0 changed or lost replay sky130_fd_pr__nfet_g5v0d16v0-ff",
-      "sky130/sky130_fd_pr__nfet_g5v0d16v0 changed or lost replay sky130_fd_pr__nfet_g5v0d16v0-ss",
-      "sky130/sky130_fd_pr__pfet_20v0 changed or lost replay sky130_fd_pr__pfet_20v0-base",
-      "sky130/sky130_fd_pr__pfet_20v0 changed or lost replay sky130_fd_pr__pfet_20v0-ff",
-      "sky130/sky130_fd_pr__pfet_20v0 changed or lost replay sky130_fd_pr__pfet_20v0-ss",
-      "sky130/sky130_fd_pr__pfet_g5v0d16v0 changed or lost replay sky130_fd_pr__pfet_g5v0d16v0-base",
-      "sky130/sky130_fd_pr__pfet_g5v0d16v0 changed or lost replay sky130_fd_pr__pfet_g5v0d16v0-ff",
-      "sky130/sky130_fd_pr__pfet_g5v0d16v0 changed or lost replay sky130_fd_pr__pfet_g5v0d16v0-ss",
-      "sg13g2/rsil changed or lost replay rsil-base",
+      "sg13g2/ntap1 changed or lost observation sg13g2-ntap1 nominal op netlists/sg13g2-ntap1/testbench.spice",
       "sg13g2/sg13_hv_nmos changed or lost replay sg13_hv_nmos-base",
-      "sg13g2/sg13_lv_nmos changed or lost replay sg13_lv_nmos-base",
       "sg13g2/sg13_lv_pmos changed or lost replay sg13_lv_pmos-base"
     ]
   },
-  "reason": "All 146 device cases and all bindings remain. Six inductor interfaces (selectable and legacy) now match real wrappers. The 24 restricted MOS operating points use Prepare with grounded nodes and unchanged host decks. Nine Worker currents changed by at most 1.09e-19 A. Replaying with the recorded native OSDI builds changed four SG13G2 reference currents by at most 3.47e-18 A. Worker values there are unchanged. All differences meet the existing tolerances."
+  "reason": "SG13G2 1.0.1 adds six ESD cells (#3210). Its archive digest replaces the one the ntap1 observation names, and the same calls returned the same currents. Both sides of every SG13G2 replay ran again on the 1.0.1 models with another ngspice 46 host build. All Worker values are identical, and two host values moved by less than 1e-15 of their size."
 }

@@ -65,7 +65,7 @@
     },
     {
       "source": "config/pdk-matrix.generated.json",
-      "sha256": "8b16e949d068ffdf4d213b2f62ccee958bdf18a8e56414d31e0594ff4cfa4a35"
+      "sha256": "8fa0b9f6a15b2923b21e90bd2ce5678984737d809b23487591d35ee07ff73b35"
     },
     {
       "source": "config/plugins-index.json",
@@ -81,7 +81,7 @@
     },
     {
       "source": "docs/agent/knowledge/pdk-and-symbols.md",
-      "sha256": "8655148f3624fb48fba639763ac7341b75ad64e26b01b1babe68194dc031e93a"
+      "sha256": "80ffde0d5daa9de0356e7900f81f3d4f7625e42cf4d6603ccac1c8de5e21bf7a"
     },
     {
       "source": "docs/agent/mcp-install.md",
@@ -667,7 +667,7 @@
         "docs/agent/mcp/simulation-reference.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "7b425549ce893ab7c366b8a9084ef2bb91f6469238d32cad299d22da507244cf"
+      "sha256": "86173dcf4285b46ffe6caea2b7e5c1a19b02f37bd7f950faea86b58dc25aa874"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -695,7 +695,7 @@
         "docs/agent/simulation-result-handoff.md",
         "docs/agent/shared/simulation.md"
       ],
-      "sha256": "fa27ff6124ce288dd469d0c8ec5a13923bf366dac13bc6e4a8aff94cc6a10b70"
+      "sha256": "466081604dfa1e759258ba28a6e80b761fa45044a021ad33183a0af5a798f7ab"
     },
     {
       "file": "packages/agent-adapter/src/agent-skills.generated.ts",

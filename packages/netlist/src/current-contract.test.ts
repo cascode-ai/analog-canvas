@@ -14,10 +14,12 @@ import {
   type CircuitProject,
   type RichTextDocument,
 } from "@icm/model";
+import { externalSubcircuitSymbolId } from "@icm/symbols";
 
 import {
   analyzeDesignNetlist as analyzeCurrentDesignNetlist,
   createDesignNetlistExport,
+  designExtractsNetlist,
   printSpiceNetlist,
   printSpiceWithLocations,
   type DesignNetlistAnalysisOptions,
@@ -2081,6 +2083,72 @@ describe("voltage-controlled switch", () => {
     // A part with no size takes the wrapper's own area=1 perim=1.
     expect(text).toMatch(/^XD3 XD3_0 XD3_1 sky130_fd_pr__diode_pw2nd_05v5$/mu);
     expect(text).not.toMatch(/^D/mu);
+  });
+
+  it("extracts a pad that calls IHP's ESD cells without a body (#3210)", () => {
+    // Drawn on blocks of the Project's own and called by name, as a Gallery
+    // design has them: the reviewed interface alone supplies the bodies.
+    const project = createEmptyProject("pad", "Pad");
+    const document = project.documents[0]!;
+    const cells = {
+      diodevdd_2kv: ["VDD", "PAD", "VSS"],
+      diodevss_2kv: ["VDD", "PAD", "VSS"],
+      nmoscl_2: ["VDD", "VSS"],
+    };
+    for (const name of ["VDD", "PAD", "VSS"]) {
+      document.nets.push({
+        id: name,
+        terminals: Object.entries(cells)
+          .filter(([, ports]) => ports.includes(name))
+          .map(([master]) => ({ instanceId: master, pinName: name })),
+      });
+      claimNet(document, name, name);
+    }
+    Object.entries(cells).forEach(([master, ports], index) => {
+      project.externalSubcircuitDefinitions.push({
+        id: master,
+        name: master,
+        interfaceStatus: "declared",
+        terminals: ports.map((name) => ({
+          id: `${master}-${name}`,
+          name,
+          direction: "passive",
+        })),
+        formalParameters: [{ name: "m", defaultValue: "1" }],
+      });
+      document.instances.push({
+        id: master,
+        reference: `X${index + 1}`,
+        symbolId: externalSubcircuitSymbolId(master),
+        placement: null,
+        netlist: {
+          binding: { kind: "external-subcircuit", definitionId: master },
+          parameters: {},
+        },
+      });
+    });
+    for (const format of ["spice", "spectre"] as const) {
+      const result = createDesignNetlistExport(project, {
+        format,
+        callsWithoutBodies: false,
+      });
+      expect(result.status, format).toBe("ready");
+      if (result.status !== "ready") continue;
+      expect(
+        result.file.text
+          .split("\n")
+          .filter((line) => /^X\d/u.test(line))
+          .map((line) => line.replaceAll(/[()]/gu, "")),
+      ).toEqual([
+        "X1 VDD PAD VSS diodevdd_2kv",
+        "X2 VDD PAD VSS diodevss_2kv",
+        "X3 VDD VSS nmoscl_2",
+      ]);
+    }
+    expect(designExtractsNetlist(project)).toBe(true);
+    // The library's body answers only for the library's own pin order.
+    project.externalSubcircuitDefinitions[0]!.terminals.reverse();
+    expect(designExtractsNetlist(project)).toBe(false);
   });
 
   it("gives a SKY130 count its wrapper reads only for mismatch again as m (#2447)", () => {

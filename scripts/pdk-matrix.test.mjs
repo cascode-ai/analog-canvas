@@ -18,13 +18,13 @@ it("counts masters once per library, retaining legacy drawings and classifying e
     ]),
   ).toEqual([
     ["sky130", "1.0.2", 61, 31, 34, 28],
-    ["sg13g2", "1.0.0", 38, 16, 16, 15],
+    ["sg13g2", "1.0.1", 38, 22, 22, 21],
     ["gf180mcu", "1.0.0", 82, 78, 78, 78],
   ]);
   const unbound = matrix.processes
     .flatMap((p) => p.masters)
     .filter((m) => !m.bindings.length);
-  expect(unbound).toHaveLength(56);
+  expect(unbound).toHaveLength(50);
   for (const row of unbound) {
     expect([
       "internal helper",
@@ -164,10 +164,10 @@ it("publishes prepared host comparisons separately from raw Worker runs and circ
   const bound = matrix.processes
     .flatMap((p) => p.masters)
     .filter((m) => m.bindings.length);
-  expect(bound.filter((m) => m.agreement === "qualified")).toHaveLength(121);
+  expect(bound.filter((m) => m.agreement === "qualified")).toHaveLength(127);
   expect(
     bound.flatMap((m) => m.replays).filter((r) => r.path === "prepared"),
-  ).toHaveLength(176);
+  ).toHaveLength(182);
   expect(
     bound.flatMap((m) => m.replays).filter((r) => r.path === "export-only"),
   ).toHaveLength(0);

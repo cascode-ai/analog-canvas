@@ -106,13 +106,13 @@ export const PROCESS_PACKAGES = [
     directory: "sg13g2",
     engine: "osdi",
     evidence: {
-      model: "7fbb502f5f56e76ca957306f0df596b382ab4f1bf84e4981ae1a10a42b42e00e",
+      model: "62582b63e7922c90930cd60eb3091c02b91ec54d7507ba12b96ecdb655b255ea",
       simulator:
         "6f78f1d360912af6a2548bcfe600a2bd11b7efd066eb4e834d07bfd89a48d824",
       startup:
         "6fcec4627f3e8b2dd4fd79ff1aca5c0216c8d14cf11d50d7b12a458f32844f56",
       references:
-        "06c0a1e5634631b70b7d2be77ed8cf03245c3e6ec810a76ef9761a3cfe79ff0d",
+        "4c0679b2c341cb4b1249edf5f2effb050d3229fe20da624f86b0b4cc9ab67185",
       inputs: [
         "netlists/profile-mos/sg13g2-testbench.spice",
         "netlists/sg13g2-passives/expected.json",
@@ -122,6 +122,8 @@ export const PROCESS_PACKAGES = [
         "netlists/sg13g2-ntap1/reference.sp",
         "netlists/sg13g2-ptap1/reference.sp",
         "netlists/sg13g2-qualification/reference.spice",
+        "netlists/sg13g2-esd/reference.sp",
+        "netlists/sg13g2-esd/reference-ac.sp",
       ],
     },
     masterPrefixes: ["sg13_"],
@@ -144,11 +146,17 @@ export const PROCESS_PACKAGES = [
       "npn13G2v",
       "pnpMPA",
       "cap_rfcmim",
+      "diodevdd_2kv",
+      "diodevdd_4kv",
+      "diodevss_2kv",
+      "diodevss_4kv",
+      "nmoscl_2",
+      "nmoscl_4",
     ],
     cells: ["sg13g2_stdcell"],
-    packageVersion: "1.0.0",
+    packageVersion: "1.0.1",
     packageSha256:
-      "b6979a8fc362d503e596a6874973abba62559ea45cb2b5e3b9658e0e9bb5d3c4",
+      "f6f150389f29a53e05ea22fa47626f0cddca2b9df7e6a911a979c68dd5a9cf06",
   },
   {
     contractVersion: 1,
