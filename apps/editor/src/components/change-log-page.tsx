@@ -8,7 +8,7 @@ import { usePageTitle } from "../app/use-page-title";
 import { CHANGE_LOG, type ChangeLogDay } from "./change-log";
 import { GalleryChrome } from "./gallery-chrome";
 import { SITE_REPOSITORY_URL } from "./site-resource-links";
-import { discordInviteUrl, DiscordMark } from "./product-navigation";
+import { DiscordLink, DiscordMark } from "./product-navigation";
 import { markWhatsNewRead } from "./whats-new";
 
 const MONTH = new Intl.DateTimeFormat("en-US", {
@@ -46,7 +46,6 @@ export function ChangeLogPage() {
   usePageTitle("What's new");
   // Before the first paint, so its header never shows the dot.
   useLayoutEffect(markWhatsNewRead, []);
-  const discord = discordInviteUrl();
   return (
     <main className="review-shell" data-testid="change-log-page">
       <GalleryChrome subtitle="What's new" />
@@ -61,23 +60,16 @@ export function ChangeLogPage() {
             </span>
             <span className="whats-new-go">Take the quick tour →</span>
           </a>
-          {discord ? (
-            <a
-              className="whats-new-card"
-              href={discord}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <strong>
-                <DiscordMark /> Questions about a circuit?
-              </strong>
-              <span>
-                Bring a schematic to #circuits on Discord. Leave the answer in
-                the circuit's Feedback, where the next reader finds it.
-              </span>
-              <span className="whats-new-go">Open Discord ↗</span>
-            </a>
-          ) : null}
+          <DiscordLink className="whats-new-card">
+            <strong>
+              <DiscordMark /> Questions about a circuit?
+            </strong>
+            <span>
+              Bring a schematic to #circuits on Discord. Leave the answer in the
+              circuit's Feedback, where the next reader finds it.
+            </span>
+            <span className="whats-new-go">Open Discord ↗</span>
+          </DiscordLink>
         </section>
         <p className="privacy-updated">
           What changed in Analog Canvas, day by day. Every commit is on{" "}

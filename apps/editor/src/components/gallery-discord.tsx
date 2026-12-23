@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { DiscordMark } from "./product-navigation";
+import { DiscordLink, DiscordMark } from "./product-navigation";
 const VISITED = "icm.gallery.discord.visited";
 
 /**
@@ -56,7 +56,6 @@ export function useGalleryDiscord(
   }, [inviting, judged, settled, tabShown]);
 
   if (!href) return null;
-  const external = { href, target: "_blank", rel: "noopener noreferrer" };
   function dismiss() {
     setInviting(false);
     document
@@ -77,15 +76,14 @@ export function useGalleryDiscord(
         <span className="gallery-discord-quote">
           “Why is this transistor here?”
         </span>
-        <a
-          {...external}
+        <DiscordLink
           ref={ask}
           aria-label="Ask in #circuits on Discord"
           onClick={dismiss}
         >
           <DiscordMark />
           Ask in #circuits ↗
-        </a>
+        </DiscordLink>
         <button
           type="button"
           onClick={dismiss}

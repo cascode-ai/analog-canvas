@@ -3,7 +3,7 @@ import { dedicationFor } from "../src/open-circuit";
 // and My submissions (/mine). Signing in, the account page's tabs and
 // deleting an account are the account.test.tsx module contracts.
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./gallery-test.js";
 import { awaitEditorReady, openEditor } from "./editor-fixtures.js";
 import {
@@ -822,44 +822,65 @@ test("the Gallery omits both Discord links when the host removes the invite", as
 
 const discordInvite = "https://discord.gg/JbqbMqq4eb";
 
-test("both Discord links open the approved invite in a new tab and keep the Gallery open", async ({
+const discordChannel = /^https:\/\/discord\.com\/channels\/\d+\/\d+$/;
+
+test("Discord links open the invite once, then #circuits, and keep the Gallery open", async ({
   page,
   context,
 }) => {
   await mockProviders(page, ALL_PROVIDERS);
   await signIn(page, null);
   await mockGallery(page, [ENTRY]);
-  await context.route("https://discord.gg/**", (route) =>
-    route.fulfill({ contentType: "text/html", body: "Discord invitation" }),
+  await context.route(/^https:\/\/discord\.(gg|com)\//, (route) =>
+    route.fulfill({ contentType: "text/html", body: "On Discord" }),
   );
   await page.goto("/");
   const original = page.url();
   const discord = page.getByRole("link", { name: "Discord", exact: true });
-  for (const link of [
-    page.getByRole("link", { name: /Ask in #circuits/ }),
-    discord,
-  ]) {
-    await expect(link).toHaveAttribute("href", discordInvite);
+  const ask = page.getByRole("link", { name: /Ask in #circuits/ });
+  async function opens(link: Locator, address: string | RegExp) {
     await expect(link).toHaveAttribute("target", "_blank");
     const [tab] = await Promise.all([
       context.waitForEvent("page"),
       link.click(),
     ]);
-    await expect(tab).toHaveURL(discordInvite);
-    await expect(tab.getByText("Discord invitation")).toBeVisible();
+    await expect(tab).toHaveURL(address);
+    await expect(tab.getByText("On Discord")).toBeVisible();
     expect(await tab.evaluate(() => window.opener === null)).toBe(true);
     expect(await tab.evaluate(() => document.referrer)).toBe("");
     await tab.close();
-    await expect(page).toHaveURL(original);
-    await expect(page.getByTestId(`gallery-tile-${ENTRY.id}`)).toBeVisible();
   }
+  await expect(ask).toHaveAttribute("href", discordInvite);
+  await opens(discord, discordInvite);
+  await opens(ask, discordChannel);
+  await opens(discord, discordChannel);
+  await expect(page).toHaveURL(original);
+  await expect(page.getByTestId(`gallery-tile-${ENTRY.id}`)).toBeVisible();
+
+  // A later visit goes straight in from every page; Join keeps the invite.
+  await page.reload();
+  await opens(discord, discordChannel);
   await page.getByTestId("gallery-view-shelf").click();
   await expect(discord).toBeVisible();
   await page.goto("/mine");
   await expect(
     page.getByRole("link", { name: "GitHub repository", exact: true }),
   ).toBeVisible();
-  await expect(discord).toHaveAttribute("href", discordInvite);
+  await expect(discord).toHaveAttribute("href", discordChannel);
+  await page.getByRole("button", { name: /^Analog Canvas menu/ }).click();
+  await expect(
+    page.getByRole("link", { name: "Discord · ask in #circuits" }),
+  ).toHaveAttribute("href", discordChannel);
+  await page.goto("/changelog");
+  await expect(
+    page.getByRole("link", { name: /Questions about a circuit/ }),
+  ).toHaveAttribute("href", discordChannel);
+  await page.goto("/new");
+  await expect(discord).toHaveAttribute("href", discordChannel);
+  await page.getByRole("button", { name: /Ask the community/ }).click();
+  await expect(
+    page.getByRole("dialog").getByRole("link", { name: /Join Discord/ }),
+  ).toHaveAttribute("href", discordInvite);
 });
 
 test("the first desktop visit offers a Discord question once, even if ignored", async ({

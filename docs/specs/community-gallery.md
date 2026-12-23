@@ -173,12 +173,17 @@ restrictive CSP.
 - With an invite code in the `canvas-discord-invite` meta tag, the Web header
   shows Discord alongside GitHub and the issue and email report links,
   Analog Canvas lists **Discord · ask in #circuits**, and What's new leads
-  with a card into it. Each opens the invite in a new tab.
+  with a card into it. Each opens a new tab.
+- A Discord link opens the invite until the browser has opened it once, then
+  the channel in the `canvas-discord-channel` meta tag
+  (`<server>/<channel>`). Canvas cannot tell who joined, so the quick tour's
+  **Join Discord** always opens the invite, as does every link on a host
+  without that tag or in a browser without usable local storage.
 - With an invite, a desktop browser's first visit on which a dismissible
   question fits between the tabs and order controls also shows it, without its
   quote when the room is short. It is judged once, when the wall's counts are
   in and its tab is shown; a visit with no room for it then leaves the question
-  for a later visit. It scrolls away with the tabs and opens the same invite.
+  for a later visit. It scrolls away with the tabs and is a Discord link too.
   Phones, visits after it was shown and browsers without usable local storage
   get no question.
 
