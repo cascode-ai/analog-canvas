@@ -1,26 +1,27 @@
 [Unit]
-Description=Reclaim confirmed Canvas journal payloads on the trusted recovery controller
-ConditionPathExists=/etc/canvas-drill/enable-maintenance
+Description=Verify and reclaim acknowledged Canvas Project journal payloads
+After=network-online.target
 
 [Service]
 Type=oneshot
-User=canvas-drill
-Group=canvas-drill
-StateDirectory=canvas-journal-maintain
+StateDirectory=canvas-cn-journal
 StateDirectoryMode=0700
-EnvironmentFile=/etc/canvas-drill/point.env
+ReadWritePaths=/var/lib/canvas-cn-journal-health
+LoadCredentialEncrypted=overseas-admin:/etc/credstore.encrypted/canvas-cn-journal-overseas
+Environment=TMPDIR=/var/tmp
+Environment=PATH=/opt/analog-canvas/runtime/node-v24.22.1-linux-x64/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 -IB /opt/analog-canvas/operations/project-journal/project-checkpoint.py automatic
 UMask=0077
-TimeoutStartSec=90min
+TimeoutStartSec=35min
 NoNewPrivileges=true
 ProtectHome=true
 ProtectSystem=strict
 PrivateTmp=true
 PrivateDevices=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-CapabilityBoundingSet=
-MemoryMax=1G
-CPUQuota=100%
-Nice=10
-LoadCredential=guard:/etc/canvas-drill/guard.key
-LoadCredential=peers:/etc/canvas-drill/maintenance-peers.json
-ExecStart=/usr/bin/python3 -IB /opt/canvas-drill/project-checkpoint.py maintain ${ARCHIVE} /var/lib/canvas-drill/${RUN}.json ${READER} ${ROLLBACK} %d/peers --job /etc/canvas-drill/point.json --state /var/lib/canvas-journal-maintain
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+MemoryHigh=2G
+MemoryMax=4G
+CPUQuota=70%
+Nice=15
+IOSchedulingClass=idle

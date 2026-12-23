@@ -1,10 +1,10 @@
 [Unit]
-Description=Check for a newly certified Canvas recovery point
+Description=Follow the daily Canvas backup and resume bounded journal batches
 
 [Timer]
-OnBootSec=10min
-OnUnitInactiveSec=15min
-AccuracySec=1min
+OnBootSec=4min
+OnUnitInactiveSec=90s
+AccuracySec=10s
 
 [Install]
 WantedBy=timers.target

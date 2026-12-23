@@ -11,6 +11,45 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class AlertTest(unittest.TestCase):
+    def test_maintenance_waits_for_cloud_then_alerts_once_and_confirms_recovery(self):
+        def tick(elapsed, status, duration):
+            self.now += elapsed
+            (self.root / 'maintenance.json').write_text(json.dumps(dict(
+                observedAt=self.now, status=status, since=self.now - duration, secret='never-in-mail')))
+            (self.root / 'monitor.json').write_text(json.dumps(dict(health='ok', lastAttemptAt=self.now,
+                journal={name: dict(used=40, limit=100) for name in ('cn', 'overseas')})))
+            result = self.tick()
+            self.assertEqual(result.returncode, 0, result.stderr)
+        tick(0, 'waiting-cloud-coverage', 3600)
+        self.assertFalse(self.calls)
+        tick(7201, 'waiting-cloud-coverage', 10801)
+        tick(300, 'failed', 11101)
+        tick(60, 'more', 11161)
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn('waiting-cloud-coverage', self.calls[0][1]['text'])
+        self.assertNotIn('never-in-mail', self.calls[0][1]['text'])
+        tick(60, 'complete', 0)
+        tick(601, 'complete', 601)
+        self.assertEqual([x[1]['subject'] for x in self.calls],
+                         ['[Canvas] Project Journal WARNING', '[Canvas] Project Journal RECOVERED'])
+
+    def test_uncertain_batch_escalates_an_existing_capacity_incident_only_once(self):
+        for status in ['complete', 'unconfirmed', 'unconfirmed']:
+            (self.root / 'maintenance.json').write_text(json.dumps(
+                dict(observedAt=self.now, status=status, since=self.now)))
+            (self.root / 'monitor.json').write_text(json.dumps(
+                dict(health='ok', journal=dict(cn=dict(used=96, limit=100)), lastAttemptAt=self.now)))
+            self.assertEqual(self.tick().returncode, 0)
+        self.assertEqual(len(self.calls), 2)
+        self.assertIn('unconfirmed', self.calls[1][1]['text'])
+
+    def test_unconfirmed_maintenance_stops_silence_even_without_a_peer_sample(self):
+        self.health('ok')
+        (self.root / 'maintenance.json').write_text(json.dumps(
+            dict(observedAt=self.now, status='unconfirmed', since=self.now)))
+        self.assertEqual(self.tick().returncode, 0)
+        self.assertIn('Journal CRITICAL', self.calls[0][1]['subject'])
+
     def test_capacity_has_its_own_incident_and_cannot_hide_a_sync_failure(self):
         def sample(overseas, reason=None):
             report = dict(health='failed' if reason else 'ok', reason=reason,
@@ -225,6 +264,8 @@ runpy.run_path(sys.argv[0], run_name='__main__')
                 str(pathlib.Path(__file__).with_name('sync-alert.py')),
                 '--config', str(self.root / 'config.json'), '--monitor', str(self.root / 'monitor.json'),
                 '--state', str(self.root / 'delivery.json'), '--mail-endpoint', f'http://127.0.0.1:{self.server.server_port}/emails']
+        if (self.root / 'maintenance.json').exists():
+            args.extend(['--maintenance', str(self.root / 'maintenance.json')])
         if test:
             args.append('--test')
         if scope:

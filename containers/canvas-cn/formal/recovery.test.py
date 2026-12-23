@@ -33,7 +33,7 @@ def contents(root):
 
 
 class Recovery(unittest.TestCase):
-    def independent(self, prepare=None):
+    def independent(self, prepare=None, *, operations=False):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -60,6 +60,8 @@ class Recovery(unittest.TestCase):
             (reader / '.verified').touch()
             files = {'journal-reader.json': b'{"read":1}', 'worker/index.js': b'worker',
                      'project-format.json': b'{"read":92,"write":92}', 'state-version.json': b'{"version":1}'}
+            if operations:
+                files[maintenance.OPERATION_FORMAT] = b'{"read":1,"write":1}'
             for name, raw in files.items():
                 (reader / name).write_bytes(raw)
             (reader / 'release.json').write_text(json.dumps(dict(commit=reader.name,
@@ -80,7 +82,7 @@ class Recovery(unittest.TestCase):
             prepare(root / 'data')
         snapshot = maintenance.Snapshot(root / 'data', root / 'backups', kind='daily')
         snapshot.prepare()
-        snapshot.capture(readers[0] / 'release.json')
+        snapshot.capture(readers[0] / 'release.json', pending=[])
         point = snapshot.publish()
         copy = shutil.copytree(point, root / 'independent' / point.name)
         receipt = root / 'offsite-restore.json'
@@ -89,46 +91,38 @@ class Recovery(unittest.TestCase):
                                            sha256=(copy / 'state.sha256').read_text().split()[0])))
         return root, copy, readers, receipt
 
-    def drill(self, root, copy, readers, receipt):
-        expected = json.loads(receipt.read_bytes())
-        del expected['verified']
-        job = root / 'restore-job.json'
-        job.write_text(json.dumps(dict(expected, source='i-source', target='i-isolated',
-                                       region='cn-hangzhou', point='point-1', job='restore-1', status='completed')))
-        identity = root / 'instance-id'
-        identity.write_text('i-isolated\n')
-        return ['drill', copy, job, *readers, '--identity', identity]
-
     @unittest.skipUnless(sys.platform == 'linux' and shutil.which('rsync'), 'regional Linux snapshot')
-    def test_offline_drill_requires_an_independent_point_and_checks_its_databases(self):
+    def test_daily_inspection_proves_readability_without_claiming_cloud_coverage(self):
         root, copy, readers, receipt = self.independent()
-        args = self.drill(root, copy, readers, receipt)
         before = contents(root)
-        output = root / 'report'
-        result = run(*args, '--output', output)
+        result = run('verify', copy, *readers)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn('i-isolated', result.stdout)
-        self.assertNotIn('point-1', result.stdout)
-        report = json.loads(output.read_bytes())
-        output.unlink()
+        report = json.loads(result.stdout)
         self.assertEqual(contents(root), before)
         self.assertEqual((report['databases'], report['artifacts']), (1, 1))
-        self.assertEqual(report['point'], 'point-1')
+        self.assertEqual(report['positions'], {'cn': 2, 'overseas': 4})
         self.assertNotIn('verified', report)
         self.assertNotIn('private', result.stdout)
-        args[-1].write_text('i-source')
-        self.assertNotEqual(run(*args, '--output', output).returncode, 0)
-        self.assertFalse(output.exists())
+
+    @unittest.skipUnless(sys.platform == 'linux' and shutil.which('rsync'), 'regional Linux snapshot')
+    def test_unreferenced_blob_is_accounted_for_without_touching_it(self):
+        def add_spare(data):
+            (data / 'artifacts/canvas-cn-formal-artifacts-v1/blobs' / ('b' * 80)).write_bytes(b'spare')
+        root, copy, readers, receipt = self.independent(add_spare)
+        before = contents(root)
+        result = run('verify', copy, *readers)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['unreferenced'], 1)
+        self.assertEqual(contents(root), before)
 
     @unittest.skipUnless(sys.platform == 'linux' and shutil.which('rsync'), 'regional Linux snapshot')
     def test_bad_blob_with_correct_archive_digest_is_not_certified(self):
         def corrupt(data):
             next((data / 'artifacts').glob('*/blobs/*')).write_bytes(b'xyz')
         root, copy, readers, receipt = self.independent(corrupt)
-        output = root / 'report'
-        result = run(*self.drill(root, copy, readers, receipt), '--output', output)
+        result = run('verify', copy, *readers, '--state', root)
         self.assertIn('artifact-integrity', result.stderr)
-        self.assertFalse(output.exists())
+        self.assertFalse((root / 'local-check.json').exists())
 
     @unittest.skipUnless(sys.platform == 'linux' and shutil.which('rsync') and shutil.which('node'),
                          'regional Linux snapshot with workerd serialization')
@@ -145,7 +139,7 @@ class Recovery(unittest.TestCase):
                 db.commit()
                 db.close()
             root, copy, readers, receipt = self.independent(index)
-            return run(*self.drill(root, copy, readers, receipt), '--output', root / 'report')
+            return run('verify', copy, *readers)
         abc = hashlib.sha256(b'abc').hexdigest()
         self.assertIn('artifact-reference', check('missing', abc).stderr)
         self.assertIn('artifact-reference', check('figure', 'f' * 64).stderr)
@@ -165,11 +159,11 @@ class Recovery(unittest.TestCase):
                 header.seek(36)
                 header.write((1).to_bytes(4, 'big'))
         root, copy, readers, receipt = self.independent(corrupt)
-        args = self.drill(root, copy, readers, receipt)
+        args = ['verify', copy, *readers]
         scratch = root / 'scratch'
         scratch.mkdir()
         before = contents(root)
-        result = run(*args, '--output', root / 'failed.json', scratch=scratch)
+        result = run(*args, scratch=scratch)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('database-integrity', result.stderr)
         self.assertEqual(contents(root), before)
@@ -183,8 +177,8 @@ class Recovery(unittest.TestCase):
         root, copy, readers, receipt = self.independent(pad)
         scratch = root / 'scratch'
         scratch.mkdir()
-        report = root / 'report'
-        args = [*self.drill(root, copy, readers, receipt), '--output', report]
+        report = root / 'local-check.json'
+        args = ['verify', copy, *readers, '--state', root]
         with subprocess.Popen([sys.executable, '-I', Path(__file__).with_name('project-checkpoint.py'), *args],
                               env=dict(os.environ, TMPDIR=str(scratch)), stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE) as process:
@@ -199,30 +193,14 @@ class Recovery(unittest.TestCase):
         self.assertEqual(run(*args, scratch=scratch).returncode, 0)
         self.assertTrue(report.is_file())
 
-    def aged_point(self, age):
+    @unittest.skipUnless(sys.platform == 'linux' and shutil.which('rsync'), 'regional Linux snapshot')
+    def test_stale_daily_is_not_eligible(self):
         root, copy, readers, receipt = self.independent()
         marker = copy / 'capture.json'
-        old = datetime.datetime.now(datetime.UTC) - age
+        old = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=27)
         marker.write_text(json.dumps(dict(json.loads(marker.read_bytes()),
                                           capturedAt=old.strftime('%Y%m%dT%H%M%SZ'))))
-        receipt.write_text(json.dumps(dict(json.loads(receipt.read_bytes()),
-                                           captureSha256=hashlib.sha256(marker.read_bytes()).hexdigest())))
-        return root, copy, readers, self.drill(root, copy, readers, receipt)
-
-    @unittest.skipUnless(sys.platform == 'linux' and shutil.which('rsync'), 'regional Linux snapshot')
-    def test_stale_cloud_copy_can_be_rehearsed_but_cannot_pass_journal_preflight(self):
-        root, copy, readers, drill = self.aged_point(datetime.timedelta(hours=27))
-        output = root / 'report'
-        self.assertEqual(run(*drill, '--output', output).returncode, 0)
-        issued = root / 'issued'
-        result = run('certify', copy, drill[2], *readers, output, issued)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        credentials = root / 'status'
-        credentials.write_text('{}')
-        credentials.chmod(0o600)
-        denied = run('preflight', copy, issued, *readers, credentials, '--job', drill[2])
-        self.assertNotEqual(denied.returncode, 0)
-        self.assertIn('stale-capture', denied.stderr)
+        self.assertIn('stale-capture', run('verify', copy, *readers).stderr)
 
     @unittest.skipUnless(sys.platform == 'linux' and shutil.which('rsync'), 'regional Linux snapshot')
     def test_escaping_member_is_refused_before_publication(self):
@@ -233,71 +211,13 @@ class Recovery(unittest.TestCase):
         digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
         (copy / 'state.sha256').write_text(digest + '  state.tar.gz')
         receipt.write_text(json.dumps(dict(json.loads(receipt.read_bytes()), sha256=digest)))
-        result = run(*self.drill(root, copy, readers, receipt), '--output', root / 'report')
+        result = run('verify', copy, *readers)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('unsupported-restore-member', result.stderr)
 
     @unittest.skipUnless(sys.platform == 'linux' and shutil.which('rsync'), 'regional Linux snapshot')
-    def test_weekly_job_cannot_repeat_an_expired_snapshot_as_current(self):
-        root, _, _, drill = self.aged_point(datetime.timedelta(days=8))
-        drill.extend(['--output', root / 'report'])
-        self.assertIn('stale-capture', run(*drill, '--weekly').stderr)
-        self.assertEqual(run(*drill).returncode, 0)
-
-    @unittest.skipUnless(sys.platform == 'linux' and shutil.which('rsync'), 'regional Linux snapshot')
-    def test_controller_issues_a_private_receipt_only_after_matching_a_complete_drill(self):
-        root, copy, readers, receipt = self.independent()
-        drill = self.drill(root, copy, readers, receipt)
-        candidate = root / 'candidate.json'
-        summary = run(*drill, '--output', candidate)
-        self.assertEqual(summary.returncode, 0, summary.stderr)
-        report = json.loads(candidate.read_bytes())
-        issued = root / 'new-receipt.json'
-        certify = ['certify', copy, drill[2], *readers, candidate, issued]
-        candidate.write_text(json.dumps(dict(report, point='unrelated')))
-        self.assertNotEqual(run(*certify).returncode, 0)
-        self.assertFalse(issued.exists())
-        candidate.write_text(json.dumps(report))
-        result = run(*certify)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        actual = json.loads(issued.read_text())
-        self.assertTrue(actual['verified'])
-        self.assertEqual(actual['captureSha256'], report['captureSha256'])
-        self.assertEqual(issued.stat().st_mode & 0o777, 0o600)
-        first = issued.stat().st_ino
-        self.assertEqual(run(*certify).returncode, 0)
-        self.assertEqual(issued.stat().st_ino, first)
-        issued.write_text('previous')
-        self.assertNotEqual(run(*certify).returncode, 0)
-        self.assertEqual(issued.read_text(), 'previous')
-
-    @unittest.skipUnless(sys.platform == 'linux' and shutil.which('rsync'), 'regional Linux snapshot')
-    def test_bind_only_a_complete_cloud_job_on_the_selected_client(self):
-        root, copy, readers, receipt = self.independent()
-        drill = self.drill(root, copy, readers, receipt)
-        expectation = json.loads(drill[2].read_bytes())
-        del expectation['status']
-        plan, cloud, bound = root / 'plan', root / 'cloud', root / 'bound'
-        plan.write_text(json.dumps(dict(expectation, targetClient='c-isolated', targetPath='/restore/unique')))
-        job = dict(RestoreId='restore-1', SnapshotId='point-1', SourceInstanceId='i-source',
-                   TargetClientId='c-isolated', TargetPath='/restore/unique', Status='COMPLETE',
-                   SourceType='ECS_FILE', RestoreType='ECS_FILE')
-        def bind(**changes):
-            cloud.write_text(json.dumps(dict(Success=True, Code='200',
-                                             RestoreJobs=dict(RestoreJob=[dict(job, **changes)]))))
-            return run('bind', plan, cloud, bound)
-        self.assertNotEqual(bind(Status='PARTIAL_COMPLETE').returncode, 0)
-        self.assertNotEqual(bind(TargetClientId='c-unrelated').returncode, 0)
-        self.assertNotEqual(bind(TargetInstanceId='i-source').returncode, 0)
-        self.assertFalse(bound.exists())
-        result = bind()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn('i-source', result.stdout)
-        self.assertEqual(json.loads(bound.read_text()), json.loads(drill[2].read_text()))
-
-    @unittest.skipUnless(sys.platform == 'linux' and shutil.which('rsync'), 'regional Linux snapshot')
     def test_both_dry_runs_follow_independent_daily_restore_and_recheck_before_each_batch(self):
-        root, copy, readers, receipt = self.independent()
+        root, copy, readers, receipt = self.independent(operations=True)
         calls = []
         fenced = set()
         behind = {}
@@ -358,26 +278,6 @@ class Recovery(unittest.TestCase):
                                                 status=name, admin=name + '-admin')
                                      for name in ('cn', 'overseas')}))
         peers.chmod(0o600)
-        only_status = root / 'observer'
-        only_status.write_text(json.dumps({name: {k: p[k] for k in ('url', 'status')}
-                                           for name, p in json.loads(peers.read_text()).items()}))
-        only_status.chmod(0o600)
-        drill = self.drill(root, copy, readers, receipt)
-        report, issued = root / 'offline', root / 'certified'
-        self.assertEqual(run(*drill, '--output', report).returncode, 0)
-        self.assertEqual(run('certify', copy, drill[2], *readers, report, issued).returncode, 0)
-        check = ['preflight', copy, issued, *readers, only_status, '--job', drill[2]]
-        observer = run(*check)
-        self.assertEqual(observer.returncode, 0, observer.stderr)
-        self.assertEqual(json.loads(observer.stdout)['positions'], {'cn': 2, 'overseas': 4})
-        mismatch = root / 'different-job'
-        mismatch.write_text(json.dumps(dict(json.loads(drill[2].read_bytes()), point='another-point')))
-        self.assertNotEqual(run(*check[:-1], mismatch).returncode, 0)
-        fenced.add('cn')
-        self.assertNotEqual(run(*check).returncode, 0)
-        fenced.clear()
-        self.assertNotEqual(run(*check, '--apply').returncode, 0)
-        self.assertFalse(calls)
         previous = root / 'previous'
         baseline = run('status', peers)
         self.assertEqual(baseline.returncode, 0, baseline.stderr)
@@ -420,38 +320,84 @@ class Recovery(unittest.TestCase):
         calls.clear()
         ledger = root / 'journal-state'
         ledger.mkdir(mode=0o700)
-        maintain = ['maintain', copy, issued, *readers, peers, '--job', drill[2],
-                    '--state', ledger, '--lock', lock]
-        self.assertNotEqual(run(*maintain, '--job', mismatch).returncode, 0)
-        self.assertFalse(calls)
+        logs = root / 'logs'
+        logs.mkdir()
+        maintain = ['maintain', copy, *readers, peers, '--state', ledger,
+                    '--lock', lock, '--logs', logs, '--apply']
+        (root / 'current-formal').symlink_to(readers[0])
+        (root / 'instance-id').write_text('i-test')
+        self.assertEqual(run('verify', copy, *readers, '--state', ledger).returncode, 0)
         automated[0] = True
-        # The lock holder has to attest the release serving on the domestic host.
-        current = lock.parent / 'current-formal'
-        current.symlink_to(readers[1])
-        self.assertNotEqual(run(*maintain).returncode, 0)
+        # Only a completed snapshot of these immutable files qualifies.
+        time.sleep(1.01)
+        def cloud(ack=True, skipped=0, **changes):
+            now = int(time.time())
+            msg = dict({'@type': 'CreateSnapshotRequest'}, requestId='request', status='COMPLETE',
+                       sourceType='ECS_FILE', path='/', include='', exclude='["/dev/"]',
+                       errorFile='', instanceId='i-test', regionId='cn-hangzhou', isSubSnapshot=False,
+                       snapshotHash='a'*64, startTime=now, completeTime=now, jobId='job-123',
+                       planId='plan-123', retention=30, filesDone=6, filesTotal=6,
+                       dirsDone=1, dirsTotal=1, itemsDone=7, itemsTotal=7, bytesDone=33, bytesTotal=33)
+            msg.update(changes)
+            def line(way, obj):
+                return 'msg=' + json.dumps('[MQ] msg ' + way + ': ' + json.dumps(obj))
+            lines = [line('sent', msg)]
+            if ack:
+                lines.append(line('got', {'@type': 'CreateSnapshotResponse', 'requestId':'request', 'Env':None}))
+            lines.append(line('sent', {'@type':'UpdateBackupJobRequest','jobId':'job-123','status':'COMPLETE'}))
+            (logs / 'hbrclient.log').write_text('\n'.join(lines))
+            (logs / 'backup_plan-123.log').write_text(
+                'msg="main args --jobid job-123_0" pid=7\n'
+                'msg="first target item [/], include filter : [], exclude filter : [/dev/]" pid=7\n'
+                'msg="Report data info : &{BackupSourceId:/ SnapshotId:job-123_0 SnapshotHash:' +
+                'a'*64 + '}" pid=7\nmsg="Succeeded to UpdateSnapshotProgress, progress: &{Percent:100% '
+                f'ErrorCount:0 SkippedFiles:{skipped} SkippedDirs:0}}" pid=7\nmsg="runBackup successful" pid=7')
+        for kwargs in [dict(ack=False), dict(skipped=1), dict(instanceId='i-other'),
+                       dict(exclude='["/tmp/"]'), dict(exclude='{}'), dict(startTime=1), dict(status='PARTIAL_COMPLETE')]:
+            cloud(**kwargs)
+            self.assertNotEqual(run(*maintain).returncode, 0)
         self.assertFalse(calls)
-        current.unlink()
-        current.symlink_to(readers[0])
+        cloud()
         import fcntl
         with lock.open('rb') as held:
             fcntl.flock(held, fcntl.LOCK_EX)
             self.assertNotEqual(run(*maintain).returncode, 0)
             self.assertFalse(calls)
-        result = run(*maintain)
+        scheduled = ['automatic', '--sandbox', root, '--credentials', peers]
+        (root / 'release.json').write_text(json.dumps(dict(serving=readers[0].name, previous=str(readers[1]))))
+        health = root / 'health' / 'monitor.json'
+        cloud(ack=False)
+        waiting = run(*scheduled)
+        self.assertEqual(waiting.returncode, 0, waiting.stderr)
+        self.assertEqual(json.loads(health.read_text())['status'], 'waiting-cloud-coverage')
+        self.assertFalse(calls)
+        cloud()
+        # Both older readers agree with one another but cannot read this archive.
+        older = []
+        for name in 'cd':
+            old = shutil.copytree(readers[0], root / (name * 40))
+            (old / maintenance.OPERATION_FORMAT).unlink()
+            content = json.loads((old / 'release.json').read_text())
+            del content['files'][maintenance.OPERATION_FORMAT]
+            (old / 'release.json').write_text(json.dumps(dict(content, commit=old.name)))
+            older.append(old)
+        (root / 'current-formal').unlink()
+        (root / 'current-formal').symlink_to(older[0])
+        self.assertNotEqual(run('maintain', copy, *older, *maintain[4:]).returncode, 0)
+        self.assertFalse(calls)
+        (root / 'current-formal').unlink()
+        (root / 'current-formal').symlink_to(readers[0])
+        result = run(*scheduled)
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(health.read_text())['status'], 'complete')
+        self.assertNotIn('epoch', health.read_text())
         self.assertEqual(json.loads(result.stdout)['events'], {'cn': 2, 'overseas': 2})
         self.assertEqual([c['dryRun'] for c in calls], [True, True, False, False, False, False, True, True])
         calls.clear()
         replay = run(*maintain)
         self.assertEqual(json.loads(replay.stdout)['status'], 'already-completed')
-        done = next(ledger.glob('*.done'))
-        done.write_text(json.dumps(dict(capturedAt=time.time() - 8 * 86400)))
-        self.assertIn('stale-capture', run(*maintain).stderr)
         self.assertFalse(calls)
-        # A separate controller state simulates the first run at a new point.
-        ledger = root / 'next-ledger'
-        ledger.mkdir(mode=0o700)
-        maintain[maintain.index('--state') + 1] = ledger
+        (ledger / 'complete.json').unlink()
         remaining.update(cn=1, overseas=1)
         refuse.append(True)
         refusal = run(*maintain)
@@ -461,9 +407,7 @@ class Recovery(unittest.TestCase):
         changed = run(*maintain)
         self.assertEqual(changed.returncode, 0, changed.stderr)
         self.assertEqual(json.loads(changed.stdout)['events'], {'cn': 2, 'overseas': 0})
-        ledger = root / 'lost-reply'
-        ledger.mkdir(mode=0o700)
-        maintain[maintain.index('--state') + 1] = ledger
+        (ledger / 'complete.json').unlink()
         calls.clear()
         remaining.update(cn=3, overseas=1)
         drop.append(True)
@@ -471,6 +415,9 @@ class Recovery(unittest.TestCase):
         self.assertEqual([c['dryRun'] for c in calls], [True, True, False])
         self.assertTrue((ledger / 'unconfirmed.json').is_file())
         calls.clear()
+        self.assertNotEqual(run(*scheduled).returncode, 0)
+        self.assertEqual(json.loads(health.read_text())['status'], 'unconfirmed')
+        self.assertFalse(calls)
         self.assertNotEqual(run(*maintain).returncode, 0)
         self.assertFalse(calls)
         (readers[1] / '.verified').unlink()

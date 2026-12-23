@@ -226,6 +226,34 @@ def capacity(report):
     return ('ok' if len(levels) == 2 else None), details
 
 
+def journal_condition(report, maintenance, now, fresh):
+    level, details = capacity(report if fresh else None)
+    if not maintenance:
+        return level, details
+    try:
+        sample = json.loads(pathlib.Path(maintenance).read_text())
+        status = sample['status']
+        since = sample['since']
+        observed = sample['observedAt']
+        if not (0 <= since <= observed <= now and now - observed < 2700
+                and status in ('waiting-cloud-coverage', 'failed', 'busy', 'more', 'complete', 'unconfirmed')):
+            raise ValueError()
+    except (ValueError, KeyError, TypeError, OSError):
+        status, since = 'monitor-unavailable', 0
+    details.append('Reclamation: ' + status)
+    if status == 'unconfirmed':
+        return 'journal-unconfirmed', details
+    if level == 'journal-critical':
+        return 'journal-critical', details
+    if status != 'complete':
+        grace = 10800 if status in ('waiting-cloud-coverage', 'more') else 1800
+        if now - since >= grace:
+            return 'journal-warning', details
+        if level == 'ok':
+            return None, details
+    return level, details
+
+
 def run(args):
     scope = getattr(args, 'scope', 'Project')
     path = pathlib.Path(args.state)
@@ -274,7 +302,7 @@ def deliver(args, scope, state_path):
         state['acceptedCondition'] = 'ok'
         write_state(state_path, state)
     if scope == 'Journal':
-        health, journal_details = (None, []) if health == 'stale-monitor' else capacity(report)
+        health, journal_details = journal_condition(report, args.maintenance, now, health != 'stale-monitor')
         if health is None and 'pending' not in state:
             if state.pop('recoverySince', None) is not None:
                 write_state(state_path, state)
@@ -295,7 +323,11 @@ def deliver(args, scope, state_path):
     previous = state.get('acceptedCondition', 'ok')
     immediate = IMMEDIATE_RELEASE_FAILURES if scope == 'Release' else IMMEDIATE_SYNC_FAILURES
     if scope == 'Journal':
-        immediate = {'journal-critical'}
+        immediate = {'journal-critical', 'journal-unconfirmed'}
+        if (health == 'journal-unconfirmed' and previous != health and state.get('pending')
+                and state['pending']['condition'] != health):
+            state['queuedUrgent'] = health
+            write_state(state_path, state)
     waiting = observe_scope_health(state_path, state, previous, health, now, immediate,
                                    retry_grace=scope not in ('Release', 'Journal') or health == 'retry')
     pending = state.get('pending')
@@ -309,7 +341,8 @@ def deliver(args, scope, state_path):
             if waiting:
                 return {'result': 'waiting-for-retry' if scope == 'Release' and health == 'retry'
                         else 'waiting-for-confirmation'}
-        escalated = (health in immediate and previous not in immediate and not state.get('warningEscalated')
+        escalated = (health == 'journal-unconfirmed' and previous != health
+                     or health in immediate and previous not in immediate and not state.get('warningEscalated')
                      or previous == 'stale-observation' and health not in ('ok', 'stale-observation'))
         if args.test:
             if state.get('testAccepted'):
@@ -335,11 +368,14 @@ def deliver(args, scope, state_path):
                                     + 'Inspect ' + service + ' and its private monitor.json on the domestic ECS.\n'
                                     + 'This message contains no Project content or credentials.'}}
         if scope == 'Journal':
-            label = {'ok': 'RECOVERED', 'journal-warning': 'WARNING', 'journal-critical': 'CRITICAL'}[target]
+            label = {'ok': 'RECOVERED', 'journal-warning': 'WARNING',
+                     'journal-critical': 'CRITICAL', 'journal-unconfirmed': 'CRITICAL'}[target]
             pending['body'].update(
                 subject='[Canvas] Project Journal ' + label,
-                text='Project replication journal capacity\n' + '\n'.join(journal_details) +
-                     '\nCheck the independently verified checkpoint and reclamation status. '
+                text='Project replication journal\n' +
+                     ('Batch unconfirmed. Reconcile both peers before retrying.\n'
+                      if target == 'journal-unconfirmed' else '') + '\n'.join(journal_details) +
+                     '\nCheck the daily archive, cloud coverage and journal service. '
                      'Capacity is measured separately from replication progress.')
         state['pending'] = pending
         if target != 'test':
@@ -384,6 +420,7 @@ def main():
     for flag in ['config', 'monitor', 'state']:
         parser.add_argument('--' + flag, required=True)
     parser.add_argument('--mail-endpoint', default='https://api.resend.com/emails')
+    parser.add_argument('--maintenance', default=os.environ.get('CANVAS_JOURNAL_HEALTH'))
     parser.add_argument('--test', action='store_true')
     parser.add_argument('--scope', choices=['Project', 'Publication', 'Release', 'Analytics'], default='Project')
     parser.add_argument('--stale-seconds', type=int, default=120)

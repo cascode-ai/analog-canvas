@@ -137,8 +137,10 @@ region's writer activates.
   bytes, delivery status and consecutive failures. Capacity warnings at 80%
   and 90% on either peer are independent of delivery. Require both samples
   below 80% for ten minutes to close a capacity incident. Automated retirement
-  requires a certified independent restore, paired previews and an exclusive
-  maintenance lock. An ambiguous batch blocks further automated writes across
+  requires local verification of the sealed daily archive, independent cloud
+  snapshot coverage, paired previews and the exclusive release lock. A full
+  off-host recovery drill runs separately. An ambiguous batch blocks further
+  automated writes across
   checkpoints until an operator reconciles the outcome.
 - Restart fences writes until successful peer reconciliation. A cursor below
   the compacted floor leaves the fence unchanged. A receipt beyond the restored
@@ -212,8 +214,8 @@ stored payload `bytes`. Filesystem allocation may stay unchanged. Status
 includes `journalLimitBytes` and `journalReader` (1 reads compacted floors).
 
 For `dryRun: false`, the authenticated operator also supplies `recovery` with
-the independently verified `archiveSha256`, `capturedAt` and `restoredAt`
-(Unix milliseconds), verified `restoreReader` and `rollbackReader` commits
+the verified `archiveSha256`, `capturedAt` and `restoredAt` (local isolated
+readability check, Unix milliseconds), verified `restoreReader` and `rollbackReader` commits
 and `journalReader: 1`. The operator verifies archive provenance and reader
 compatibility. The store requires both positions, a capture within 26 hours,
 reconciliation within 120 seconds and coverage of both acknowledged ranges.

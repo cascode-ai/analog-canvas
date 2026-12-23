@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Private storage inventory, independent Project restore and paired journal maintenance."""
+"""Verify a daily Project archive and reclaim acknowledged journal payloads."""
 import datetime
 import re
 import tarfile
@@ -20,8 +20,6 @@ import os
 import signal
 import subprocess
 from contextlib import closing, contextmanager
-import sys
-import select
 from pathlib import Path
 import sqlite3
 from typing import NamedTuple
@@ -81,9 +79,14 @@ def read_checkpoint(path):
         }
 
 
-spec = importlib.util.spec_from_file_location('maintenance', Path(__file__).with_name('maintenance.py'))
-maintenance = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(maintenance)
+def sibling(name):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+maintenance = sibling('maintenance')
 
 
 def inventory(data, backups, code, extra, release_state):
@@ -188,57 +191,18 @@ class RecoveryInputs(NamedTuple):
     rollback: Path
 
 
-def restore_proof(inputs, job=None):
+def restore_proof(inputs):
+    # Preserve the existing operator command for a true off-host restore.
     archive, receipt, reader, rollback = inputs
-    # Provenance comes from the private off-host restore receipt, never from the filename.
     proof = json.loads(receipt.read_bytes())
-    if job is not None:
-        expected = drill_job(job, archive)
-        if (receipt.is_symlink() or receipt.stat().st_mode & 0o077 or reader.name == rollback.name
-                or any(proof.get(key) != value for key, value in expected.items())
-                or proof['readers'] != [reader.name, rollback.name]):
-            raise ValueError('drill-evidence-mismatch')
-    if proof['verified'] is not True:
+    if (proof.get('verified') is not True or any(proof.get(k) != v for k, v in archive_id(archive).items())):
         raise ValueError('missing-independent-proof')
-    return inspect_archive(archive, reader, rollback, proof, for_journal=True)
+    return inspect_archive(archive, reader, rollback)
 
 
-def drill_job(path, archive):
-    return validate_job(json.loads(path.read_bytes()), archive.name)
-
-
-def validate_job(job, archive_name):
-    """Trusted control-plane metadata, delivered separately from the restored files."""
-    if (job['status'] != 'completed' or job['region'] != 'cn-hangzhou'
-            or job['source'] == job['target'] or job['archive'] != archive_name
-            or not re.fullmatch('[a-zA-Z0-9_-]+', archive_name)
-            or not all(re.fullmatch('[a-f0-9]{64}', job[k]) for k in ('sha256', 'captureSha256'))
-            or not all(re.fullmatch(r'i-[a-z0-9]+', job[k]) for k in ('source', 'target'))
-            or not all(re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', job[k]) for k in ('point', 'job'))):
-        raise ValueError('invalid-restore-job')
-    return {k: job[k] for k in ('source', 'target', 'region', 'point', 'job', 'archive',
-                               'sha256', 'captureSha256')}
-
-
-def bind_restore(plan_path, response_path, target):
-    """Compare the trusted regional DescribeRestoreJobs2 response with the approved restore."""
-    plan = json.loads(plan_path.read_bytes())
-    response = json.loads(response_path.read_bytes())
-    if response['Success'] is not True or str(response['Code']) != '200':
-        raise ValueError('unconfirmed-cloud-restore')
-    rows = [r for r in response['RestoreJobs']['RestoreJob'] if r['RestoreId'] == plan['job']]
-    expected = dict(SourceType='ECS_FILE', RestoreType='ECS_FILE', Status='COMPLETE',
-                    SourceInstanceId=plan['source'], TargetClientId=plan['targetClient'],
-                    TargetPath=plan['targetPath'], SnapshotId=plan['point'])
-    path = Path(plan['targetPath'])
-    if (not plan['targetClient'] or not path.is_absolute() or '..' in path.parts or path == Path('/')
-            or len(rows) != 1 or rows[0].get('ErrorMessage')
-            or rows[0].get('TargetInstanceId', plan['target']) != plan['target']
-            or any(rows[0].get(k) != value for k, value in expected.items())):
-        raise ValueError('unconfirmed-cloud-restore')
-    job = validate_job(dict(plan, status='completed'), plan['archive'])
-    publish_private(target, dict(job, status='completed'))
-    return {'bound': True}
+def archive_id(archive):
+    return dict(archive=archive.name, sha256=(archive / 'state.sha256').read_text().split()[0],
+                captureSha256=hashlib.sha256((archive / 'capture.json').read_bytes()).hexdigest())
 
 
 def checked_store(path):
@@ -297,10 +261,12 @@ def verify_artifacts(root, references):
         verified.add(blob)
         return path
 
+    indexes = 0
     for path in root.rglob('*.sqlite'):
         with closing(checked_store(path)) as db:
             if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='_mf_objects'").fetchone():
                 continue
+            indexes += 1
             for key, blob, size, etag in db.execute('SELECT key,blob_id,size,etag FROM _mf_objects'):
                 if key in objects:
                     raise ValueError('artifact-integrity')
@@ -325,27 +291,34 @@ def verify_artifacts(root, references):
                 objects[key] = (size, content.hexdigest())
             for row in db.execute('SELECT blob_id,size,checksum_md5 FROM _mf_multipart_parts WHERE object_key IS NULL'):
                 check(*row)
-    if any(p.is_file() and (p.parent != blobs or p.name not in verified) for p in root.glob('*/blobs/*')):
-        raise ValueError('unindexed-artifact')
+    # The bucket may retain old files after an object is replaced. They are
+    # kept in the archive. A missing or corrupt referenced object still fails.
+    spare = 0
+    for path in root.glob('*/blobs/*'):
+        if not path.is_file() or path.parent != blobs or not re.fullmatch('[0-9a-f]{80}', path.name):
+            raise ValueError('unindexed-artifact')
+        if path.name not in verified:
+            spare += 1
     for key, size, digest in references:
         if type(size) is not int or objects.get(key) != (size, digest):
             raise ValueError('artifact-reference')
-    return len(verified)
+    if spare and not indexes:
+        raise ValueError('unindexed-artifact')
+    return len(verified), spare
 
 
-def inspect_archive(archive, reader, rollback, proof, *, for_journal, weekly=False):
+def inspect_archive(archive, reader, rollback):
     if archive.is_symlink() or any((archive / name).is_symlink() or not (archive / name).is_file()
                                    for name in ('state.tar.gz', 'state.sha256', 'release.json', 'capture.json')):
         raise ValueError('invalid-archive-files')
     manifest = (archive / 'release.json').read_bytes()
     marker = maintenance.capture_record(archive, manifest)
-    if (not marker or proof['archive'] != archive.name or
-            proof['captureSha256'] != hashlib.sha256((archive / 'capture.json').read_bytes()).hexdigest() or
-            proof['sha256'] != (archive / 'state.sha256').read_text().split()[0]):
-        raise ValueError('missing-independent-proof')
+    if not marker:
+        raise ValueError('invalid-archive-files')
+    proof = archive_id(archive)
     captured = datetime.datetime.strptime(marker['capturedAt'], '%Y%m%dT%H%M%SZ').replace(tzinfo=datetime.UTC)
     age = time.time() - captured.timestamp()
-    if age < 0 or (for_journal and age > CAPTURE_WINDOW) or (weekly and age >= 7 * 86400):
+    if not 0 <= age <= CAPTURE_WINDOW:
         raise ValueError('stale-capture')
     source = json.loads(manifest)
     readers = [verified_reader(path, source) for path in (reader, rollback)]
@@ -372,16 +345,13 @@ def inspect_archive(archive, reader, rollback, proof, *, for_journal, weekly=Fal
             raise ValueError('missing-artifacts')
         databases = list((root / 'state').rglob('*.sqlite'))
         references = []
-        if not for_journal:
-            for path in databases:
-                with closing(checked_store(path)) as db:
-                    references.extend(artifact_references(db))
+        for path in databases:
+            with closing(checked_store(path)) as db:
+                references.extend(artifact_references(db))
         checkpoint = single_checkpoint(databases)
-        if not for_journal:
-            return dict(proof, databases=len(databases), readers=readers, capturedAt=marker['capturedAt'],
-                        artifacts=verify_artifacts(root / 'artifacts', references),
-                        positions={name: tip['sequence'] for name, tip in checkpoint.items()})
-    return dict(checkpoint=checkpoint, recovery=dict(archiveSha256=proof['sha256'],
+        count, spare = verify_artifacts(root / 'artifacts', references)
+    return dict(databases=len(databases), artifacts=count, unreferenced=spare, checkpoint=checkpoint,
+                recovery=dict(archiveSha256=proof['sha256'],
                 capturedAt=int(captured.timestamp() * 1000), restoredAt=int(time.time() * 1000),
                 restoreReader=readers[0], rollbackReader=readers[1], journalReader=1))
 
@@ -410,7 +380,8 @@ def request(peer, body=None):
     route, token = ('status', peer['status']) if body is None else ('compact', peer['admin'])
     req = urllib.request.Request(peer['url'] + '/api/project-sync/' + route,
                                  data=None if body is None else json.dumps(body).encode(),
-                                 headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+                                 headers={'Authorization': 'Bearer ' + token, 'User-Agent': 'Analog-Canvas-Journal/1.0',
+                                          'Content-Type': 'application/json'})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
         with opener.open(req, timeout=15) as response:
@@ -434,60 +405,29 @@ def journal_usage(name, state, previous, now):
                 oldestPendingAt=state['oldestPendingAt'])
 
 
+def service_peers():
+    config = Path('/etc/analog-canvas-formal')
+    source = Path(os.environ['CREDENTIALS_DIRECTORY']) / 'overseas-admin'
+    overseas = 'https://analog-canvas-origin.tokenzhang.com'
+    if (config / 'peer-origin').read_text().strip() != overseas:
+        raise ValueError('invalid-peer')
+    def secret(path):
+        value = path.read_text().strip()
+        if not value or '\n' in value or '\r' in value:
+            raise ValueError('invalid-peer')
+        return value
+    return dict(cn=dict(url='http://127.0.0.1:8792', status=secret(config / 'sync-inbound-token'),
+                        admin=secret(config / 'sync-admin-token')),
+                overseas=dict(url=overseas, status=secret(config / 'sync-outbound-token'),
+                              admin=secret(source)))
+
 def private_peers(credentials):
     if credentials.is_symlink() or not credentials.is_file() or credentials.stat().st_mode & 0o077:
         raise ValueError('private-credentials-required')
     return json.loads(credentials.read_bytes())
 
 
-def guard_release(lock, current):
-    # Invoked by a forced command on the domestic host. No journal credentials.
-    import fcntl
-    with lock.open('rb') as held:
-        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        while select.select([sys.stdin], [], [], 100)[0]:
-            line = sys.stdin.readline(10)
-            if line == 'done\n':
-                return
-            if line != 'check\n':
-                # On a transport loss, cover the last authorized request timeout.
-                time.sleep(20)
-                return
-            print(current.resolve(strict=True).name, flush=True)
-
-
-@contextmanager
-def release_guard(lock, reader):
-    if lock == RELEASE_LOCK:
-        # The dedicated identity can only run guard on the pinned domestic host.
-        command = ['ssh', '-T', '-F', '/etc/canvas-drill/guard.conf',
-                   '-oBatchMode=yes', '-oStrictHostKeyChecking=yes', '-oClearAllForwardings=yes',
-                   '-oConnectTimeout=8', '-oControlMaster=no', '-oControlPath=none',
-                   '-i', str(Path(os.environ['CREDENTIALS_DIRECTORY']) / 'guard'),
-                   'canvas-journal-guard', 'guard']
-    else:
-        # Isolated loopback tests use the same protocol and a real competing lock.
-        command = [sys.executable, '-IB', __file__, 'guard', '--lock', lock]
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL) as child:
-        def confirm():
-            child.stdin.write(b'check\n')
-            child.stdin.flush()
-            if (not select.select([child.stdout], [], [], 10)[0] or
-                    os.read(child.stdout.fileno(), 64) != (reader.name + '\n').encode()):
-                raise ValueError('release-guard-unavailable')
-        try:
-            confirm()
-            yield confirm
-        finally:
-            try:
-                child.communicate(b'done\n', timeout=3)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
-
-
-def assess(proof, peers, previous, apply, *, preflight=False, ledger=None, confirm=None):
+def assess(proof, peers, previous, apply, *, ledger=None, confirm=None):
     if ledger is not None and (not apply or confirm is None):
         raise ValueError('journal-interlock')
     positions = proof['checkpoint']
@@ -521,7 +461,7 @@ def assess(proof, peers, previous, apply, *, preflight=False, ledger=None, confi
         raise ValueError('inconsistent-acknowledgements')
 
     def batch(name, other, dry):
-        value = request(peers[name], dict(proof, dryRun=dry))
+        value = request(peers[name], dict(checkpoint=positions, recovery=proof['recovery'], dryRun=dry))
         if (type(value['outboundThrough']) is not int or type(value['inboundThrough']) is not int or
                 value['outboundThrough'] != positions[name]['sequence'] or
                 value['inboundThrough'] != positions[other]['sequence'] or
@@ -531,9 +471,6 @@ def assess(proof, peers, previous, apply, *, preflight=False, ledger=None, confi
         return {key: value[key] for key in ('outboundThrough', 'inboundThrough', 'events', 'bytes')}
 
     pair = paired_status()
-    if preflight:
-        return dict(positions={key: tip['sequence'] for key, tip in positions.items()},
-                    observedAt=report['at'])
     for name, other in streams:
         state = pair[name]
         report[name] = journal_usage(name, state, previous, report['at'])
@@ -551,12 +488,12 @@ def retire_batches(report, streams, paired_status, batch, ledger, confirm):
     # One certified archive per pass. The server enforces its own transaction
     # limit of eight immutable events, even if the preview covers thousands.
     expiry = report['recovery']['capturedAt'] / 1000 + CAPTURE_WINDOW
-    deadline = time.monotonic() + 600
+    deadline = time.monotonic() + 75
     outstanding = {name: report[name]['preview']['events'] for name, _ in streams}
     removed = {name: 0 for name, _ in streams}
     freed = dict(removed)
     marker = ledger / 'unconfirmed.json'
-    for _ in range(256):
+    for _ in range(128):
         for name, other in streams:
             if not outstanding[name]:
                 continue
@@ -589,7 +526,7 @@ def retire_batches(report, streams, paired_status, batch, ledger, confirm):
             maintenance.Snapshot.sync_directory(ledger)
         if not any(outstanding.values()):
             break
-        time.sleep(0.25)
+        time.sleep(0.15)
     paired_status()
     remaining = {name: batch(name, other, True)['events'] for name, other in streams}
     return dict(status='more' if any(remaining.values()) else 'complete',
@@ -617,38 +554,207 @@ def publish_private(path, result):
         maintenance.Snapshot.sync_directory(path.parent)
 
 
-def check_point(args):
-    started = time.monotonic()
-    proof = drill_job(args.job, args.archive)
-    if (args.reader.resolve() == args.rollback.resolve()):
-        raise ValueError('incompatible-rollback-reader')
-    if args.command == 'drill' and args.identity.read_text().strip() != proof['target']:
-        raise ValueError('unexpected-restore-target')
-    result = inspect_archive(args.archive, args.reader, args.rollback, proof,
-                             for_journal=False, weekly=args.weekly)
-    if args.command == 'certify':
-        # Only the controller owns the trusted job manifest and receipt directory.
-        if json.loads(args.report.read_bytes()) != result:
-            raise ValueError('drill-evidence-mismatch')
-        publish_private(args.receipt, dict(result, verified=True))
-    else:
-        publish_private(args.output, result)
-    return dict(databases=result['databases'], artifacts=result['artifacts'],
-                elapsedSeconds=round(time.monotonic() - started, 3))
+def stamp(archive):
+    # Never reuse a local result after a replacement, write or metadata change.
+    names = ('state.tar.gz', 'state.sha256', 'release.json', 'capture.json')
+    def identify(path):
+        st = path.lstat()
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError('invalid-archive-files')
+        return [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
+    return {key: identify(archive / key) for key in names}
+
+
+def local_check(archive, reader, rollback, state=None):
+    if (reader.resolve() == rollback.resolve() or archive.is_symlink() or
+            maintenance.capture_record(archive, (archive / 'release.json').read_bytes())['kind'] != 'daily'):
+        raise ValueError('invalid-archive-files')
+    seal = stamp(archive)
+    proof = inspect_archive(archive, reader, rollback)
+    if seal != stamp(archive):
+        raise ValueError('archive-changed')
+    if state:
+        summary = dict(proof, stamp=seal, archive=archive.name,
+                       operationReader=maintenance.operation_format(reader)[0])
+        save_record(state / 'local-check.json', summary)
+    return dict(databases=proof['databases'], artifacts=proof['artifacts'], unreferenced=proof['unreferenced'],
+                positions={k: v['sequence'] for k, v in proof['checkpoint'].items()})
 
 
 def interrupt_drill(signum, frame):
-    # Let the scratch directory unwind on systemd timeout. Never interrupt
-    # journal maintenance with this handler.
+    # Clean temporary files on timeout. A batch already sent keeps its durable interlock.
     raise SystemExit(128 + signum)
+
+
+@contextmanager
+def exclusive(lock, peers):
+    import fcntl
+    if lock != RELEASE_LOCK and not all(urllib.parse.urlsplit(p['url']).hostname in ('127.0.0.1', '::1')
+                                        for p in peers.values()):
+        raise ValueError('journal-interlock')
+    with lock.open('rb') as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def save_record(path, body):
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        item = Path(tmp) / 'receipt'
+        publish_private(item, body)
+        os.replace(item, path)
+        maintenance.Snapshot.sync_directory(path.parent)
+
+
+def already_completed(ledger, seal):
+    complete = ledger / 'complete.json'
+    return complete.exists() and json.loads(complete.read_bytes())['stamp'] == seal
+
+
+def maintain(args, peers):
+    """Use only the newest locally inspected point covered by the same cloud job."""
+    cloud = sibling('cloud_coverage')
+    archive, ledger = args.archive, args.state
+    if (ledger.is_symlink() or ledger.stat().st_mode & 0o077 or
+            ledger.stat().st_uid != os.geteuid() or archive.resolve() != archive):
+        raise ValueError('journal-interlock')
+    real = args.lock == RELEASE_LOCK
+    if real:
+        if (args.logs != cloud.LOGS or archive.parent != Path('/var/backups/analog-canvas-formal')
+                or ledger != Path('/var/lib/canvas-cn-journal')
+                or peers['cn']['url'] != 'http://127.0.0.1:8792'
+                or peers['overseas']['url'] != 'https://analog-canvas-origin.tokenzhang.com'):
+            raise ValueError('journal-interlock')
+        if (archive.stat().st_dev != Path('/').stat().st_dev or archive.is_mount() or
+                any(p.is_mount() for p in archive.parents if p != Path('/')) or
+                any((archive / name).is_mount() for name in stamp(archive))):
+            raise ValueError('unverified-checkpoint')
+        current = Path('/opt/analog-canvas/current-formal')
+        instance_path = Path('/var/lib/cloud/data/instance-id')
+    else:
+        current = args.lock.parent / 'current-formal'
+        instance_path = args.lock.parent / 'instance-id'
+    if os.path.lexists(ledger / 'unconfirmed.json'):
+        raise ValueError('journal-interlock')
+    complete = ledger / 'complete.json'
+    seal = stamp(archive)
+    if already_completed(ledger, seal):
+        return dict(status='already-completed')
+    cached = ledger / 'local-check.json'
+    previous = json.loads(cached.read_bytes()) if cached.exists() else {}
+    point = cloud.coverage(args.logs, instance_path.read_text().strip(), archive, seal) if args.apply else None
+    if previous.get('stamp') != seal or previous.get('archive') != archive.name:
+        local_check(archive, args.reader, args.rollback, ledger)
+    proof = json.loads(cached.read_bytes())
+    if proof['stamp'] != seal:
+        raise ValueError('archive-changed')
+    # Reuse the inspection only at a proven operation capability. Recheck
+    # the archived writer and pending formats before accepting any downgrade.
+    capability = maintenance.operation_format(args.reader)[0]
+    if proof.get('operationReader') != capability:
+        maintenance.verify_operation_restore(archive, args.reader)
+        proof['operationReader'] = capability
+        save_record(cached, proof)
+    with exclusive(args.lock, peers):
+        def confirm():
+            if (stamp(archive) != proof['stamp'] or current.resolve(strict=True) != args.reader.resolve(strict=True)
+                    or not 0 <= time.time() - proof['recovery']['capturedAt']/1000 < CAPTURE_WINDOW):
+                raise ValueError('archive-changed')
+        confirm()
+        if os.path.lexists(ledger / 'unconfirmed.json'):
+            raise ValueError('journal-interlock')
+        if real:
+            release = json.loads(Path('/var/lib/canvas-cn-release/monitor.json').read_bytes())
+            if (release['serving'] != args.reader.name or
+                    Path(release['previous']).resolve() != args.rollback.resolve()):
+                raise ValueError('reader-changed')
+        source = json.loads((archive / 'release.json').read_bytes())
+        if (args.reader.resolve() == args.rollback.resolve() or
+                maintenance.operation_format(args.reader)[0] != capability or
+                maintenance.operation_format(args.rollback)[0] < capability):
+            raise ValueError('incompatible-rollback-reader')
+        for key, reader in (('restoreReader', args.reader), ('rollbackReader', args.rollback)):
+            proof['recovery'][key] = verified_reader(reader, source)
+        if not args.apply:
+            preview = assess(proof, peers, {}, False)
+            return {k: preview[k]['preview'] for k in ('cn','overseas')}
+        result = assess(proof, peers, {}, True, ledger=ledger, confirm=confirm)
+        if result['status'] == 'complete':
+            save_record(complete, dict(stamp=seal, snapshot=point, completedAt=time.time(),
+                                       positions={name: tip['sequence'] for name,tip in proof['checkpoint'].items()}))
+        return result
+
+
+def scheduled(args):
+    """One bounded pass. Only systemd supplies the production secret and paths."""
+    root = args.sandbox
+    if root:
+        peers = private_peers(args.credentials)
+        if any(urllib.parse.urlsplit(p['url']).hostname not in ('127.0.0.1', '::1') for p in peers.values()):
+            raise ValueError('journal-interlock')
+        backups, ledger, health = root / 'independent', root / 'journal-state', root / 'health'
+        release, current = root / 'release.json', root / 'current-formal'
+        lock, logs = root / 'release.lock', root / 'logs'
+        health.mkdir(exist_ok=True)
+    else:
+        backups = Path('/var/backups/analog-canvas-formal')
+        ledger = Path('/var/lib/canvas-cn-journal')
+        health = Path('/var/lib/canvas-cn-journal-health')
+        release = Path('/var/lib/canvas-cn-release/monitor.json')
+        current = Path('/opt/analog-canvas/current-formal')
+        lock, logs = RELEASE_LOCK, sibling('cloud_coverage').LOGS
+    monitor = health / 'monitor.json'
+    try:
+        prior = json.loads(monitor.read_bytes())
+    except (ValueError, OSError):
+        prior = {}
+
+    def record(status):
+        now = time.time()
+        since = prior.get('since', now) if prior.get('status') != 'complete' and status != 'complete' else now
+        body = dict(observedAt=now, status=status, since=since)
+        with tempfile.TemporaryDirectory(dir=health) as temp:
+            item = Path(temp) / 'health'
+            item.write_text(json.dumps(body))
+            item.chmod(0o644)
+            os.replace(item, monitor)
+
+    try:
+        if os.path.lexists(ledger / 'unconfirmed.json'):
+            raise ValueError('journal-interlock')
+        daily = next((point for point in maintenance.archive_inventory(backups) if point.kind == 'daily'), None)
+        if not daily or not 0 <= time.time() - daily.captured_at.replace(tzinfo=datetime.UTC).timestamp() < CAPTURE_WINDOW:
+            raise ValueError('stale-capture')
+        if already_completed(ledger, stamp(daily.path)):
+            record('complete')
+            return dict(status='already-completed')
+        info = json.loads(release.read_bytes())
+        reader = current.resolve(strict=True)
+        if info['serving'] != reader.name:
+            raise ValueError('reader-changed')
+        options = argparse.Namespace(archive=daily.path, state=ledger, reader=reader, rollback=Path(info['previous']),
+                                     logs=logs, lock=lock, apply=True)
+        result = maintain(options, peers if root else service_peers())
+    except BlockingIOError:
+        result = dict(status='busy')
+    except Exception as err:
+        if os.path.lexists(ledger / 'unconfirmed.json'):
+            record('unconfirmed')
+            raise
+        if str(err) != 'waiting-cloud-coverage':
+            record('failed')
+            raise
+        result = dict(status='waiting-cloud-coverage')
+    record(result['status'])
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    bind = commands.add_parser('bind', help='bind a completed cloud restore to a trusted plan')
-    for name in ('plan', 'response', 'output'):
-        bind.add_argument(name, type=Path)
+    verify = commands.add_parser('verify', help='verify daily backup locally without retirement authority')
+    for name in ('archive', 'reader', 'rollback'):
+        verify.add_argument(name, type=Path)
+    verify.add_argument('--state', type=Path)
     scan = commands.add_parser('inventory')
     for name in ('data', 'backups', 'code'):
         scan.add_argument(name, type=Path)
@@ -657,50 +763,35 @@ def main():
     status = commands.add_parser('status')
     status.add_argument('credentials', type=Path)
     status.add_argument('--previous', type=Path)
-    drill = commands.add_parser('drill', help='check a restored cloud point offline, without credentials')
-    certify = commands.add_parser('certify', help='recheck a drill against the independent copy')
-    for command in (drill, certify):
-        command.add_argument('--weekly', action='store_true', help='require a capture under seven days old')
-        for name in ('archive', 'job', 'reader', 'rollback'):
-            command.add_argument(name, type=Path)
-    drill.add_argument('--identity', type=Path, default=Path('/var/lib/cloud/data/instance-id'))
-    drill.add_argument('--output', type=Path, required=True)
-    certify.add_argument('report', type=Path)
-    certify.add_argument('receipt', type=Path)
     check = commands.add_parser('assess')
-    preflight = commands.add_parser('preflight', help='verify receipt and both peers with GET only')
-    preflight.add_argument('--job', type=Path, required=True)
-    maintain = commands.add_parser('maintain', help='bounded automatic reclamation from a certified restore')
-    maintain.add_argument('--job', type=Path, required=True)
-    maintain.add_argument('--state', type=Path, required=True)
-    maintain.add_argument('--lock', type=Path, default=RELEASE_LOCK)
-    for command in (check, preflight, maintain):
-        for name in ('archive', 'receipt', 'reader', 'rollback', 'credentials'):
-            command.add_argument(name, type=Path)
+    for name in ('archive', 'receipt', 'reader', 'rollback', 'credentials'):
+        check.add_argument(name, type=Path)
     check.add_argument('--previous', type=Path)
     check.add_argument('--apply', action='store_true')
     check.add_argument('--lock', type=Path, default=RELEASE_LOCK)
-    guard = commands.add_parser('guard', help='hold the domestic release lock for one controller')
-    guard.add_argument('--lock', type=Path, default=RELEASE_LOCK)
+    daily = commands.add_parser('maintain', help='inspect a daily checkpoint and preview or reclaim confirmed payloads')
+    for name in ('archive', 'reader', 'rollback', 'credentials'):
+        daily.add_argument(name, type=Path)
+    daily.add_argument('--state', required=True, type=Path)
+    daily.add_argument('--lock', type=Path, default=RELEASE_LOCK)
+    daily.add_argument('--logs', type=Path, default=Path('/opt/alibabacloud/hbrclient/logs'))
+    daily.add_argument('--apply', action='store_true')
+    automatic = commands.add_parser('automatic', help='scheduled paired maintenance with fixed production paths')
+    automatic.add_argument('--sandbox', type=Path)
+    automatic.add_argument('--credentials', type=Path)
     args = parser.parse_args()
-    if args.command == 'guard':
-        current = Path('/opt/analog-canvas/current-formal') if args.lock == RELEASE_LOCK else args.lock.parent / 'current-formal'
-        guard_release(args.lock, current)
-        return
-    if args.command == 'bind':
-        result = bind_restore(args.plan, args.response, args.output)
-    elif args.command in ('drill', 'certify'):
+    if args.command == 'automatic':
         signal.signal(signal.SIGTERM, interrupt_drill)
-        result = check_point(args)
+        result = scheduled(args)
+    elif args.command == 'verify':
+        signal.signal(signal.SIGTERM, interrupt_drill)
+        result = local_check(args.archive, args.reader, args.rollback, args.state)
+    elif args.command == 'maintain':
+        result = maintain(args, private_peers(args.credentials))
     elif args.command == 'inventory':
         result = inventory(args.data, args.backups, args.code, args.extra, args.release_state)
     else:
-        import fcntl
         peers = private_peers(args.credentials)
-        if args.command == 'preflight':
-            inputs = RecoveryInputs(args.archive, args.receipt, args.reader, args.rollback)
-            print(json.dumps(assess(restore_proof(inputs, args.job), peers, {}, False, preflight=True)))
-            return
         previous = json.loads(args.previous.read_bytes()) if getattr(args, 'previous', None) else {}
         if args.command == 'status':
             result = dict(at=time.time())
@@ -708,39 +799,9 @@ def main():
                 result[name] = journal_usage(name, request(peers[name]), previous, result['at'])
             print(json.dumps(result))
             return
-        automatic = args.command == 'maintain'
-        if automatic and (args.state.is_symlink() or not args.state.is_dir() or args.state.stat().st_mode & 0o077):
-            raise ValueError('journal-interlock')
-        writing = automatic or args.apply
-        if writing and args.lock != RELEASE_LOCK:
-            if not all(urllib.parse.urlsplit(p['url']).hostname in ('127.0.0.1', '::1')
-                       for p in peers.values()):
-                parser.error('custom locks require isolated loopback peers')
-        # Serialize controller evidence separately from the remote release lock.
-        with ((args.state / '.lock').open('ab') if automatic else
-              args.lock.open('rb') if writing else open('/dev/null', 'rb')) as lock:
-            if writing:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with exclusive(args.lock, peers) if args.apply else open('/dev/null', 'rb'):
             inputs = RecoveryInputs(args.archive, args.receipt, args.reader, args.rollback)
-            if automatic:
-                if os.path.lexists(args.state / 'unconfirmed.json'):
-                    raise ValueError('journal-interlock')
-                job = drill_job(args.job, args.archive)
-                key = hashlib.sha256(json.dumps(job, sort_keys=True).encode()).hexdigest()
-                completed = args.state / (key + '.done')
-                if completed.is_file():
-                    if not 0 <= time.time() - json.loads(completed.read_bytes())['capturedAt'] < 7 * 86400:
-                        raise ValueError('stale-capture')
-                    result = dict(status='already-completed')
-                else:
-                    proof = restore_proof(inputs, args.job)
-                    with release_guard(args.lock, inputs.reader) as confirm:
-                        result = assess(proof, peers, {}, True, ledger=args.state, confirm=confirm)
-                    result['capturedAt'] = proof['recovery']['capturedAt'] / 1000
-                    if result['status'] == 'complete':
-                        publish_private(completed, result)
-            else:
-                result = assess(restore_proof(inputs), peers, previous, args.apply)
+            result = assess(restore_proof(inputs), peers, previous, args.apply)
     print(json.dumps(result))
 
 
@@ -750,10 +811,9 @@ if __name__ == '__main__':
     except (ValueError, KeyError, IndexError, AttributeError, TypeError, EOFError,
             OSError, RuntimeError, subprocess.TimeoutExpired, sqlite3.Error, tarfile.TarError,
             http.client.HTTPException) as error:
-        safe = {'release-guard-unavailable', 'unverified-checkpoint', 'journal-interlock', 'unexpected-retirement-progress', 'stale-capture', 'unsupported-restore-member', 'restore-headroom', 'unconfirmed-cloud-restore',
+        safe = {'waiting-cloud-coverage', 'archive-changed', 'reader-changed', 'unverified-checkpoint', 'journal-interlock', 'unexpected-retirement-progress', 'stale-capture', 'unsupported-restore-member', 'restore-headroom',
                 'artifact-integrity', 'unindexed-artifact', 'artifact-reference',
-                'invalid-archive-files', 'database-integrity', 'invalid-restore-job',
-                'unexpected-restore-target', 'missing-independent-proof', 'drill-evidence-mismatch',
+                'invalid-archive-files', 'database-integrity', 'missing-independent-proof',
                 'conflicting-restore-evidence', 'inconsistent-peer', 'inconsistent-acknowledgements',
                 'backup-checksum-mismatch', 'incompatible-store-reader', 'incompatible-rollback-reader'}
         reason = str(error) if str(error) in safe else type(error).__name__

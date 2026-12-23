@@ -419,8 +419,9 @@ names and port numbers enter the monitor state, never configuration bodies.
   older checkpoint's disk space after verifying its independent copy.
   Low space for the next capture alerts after five minutes outside capture.
   Less than 1 GiB free alerts after two minutes at any time.
-  Follow the [isolated cloud drill](recovery/README.md) for scheduled verification
-  and paired journal maintenance. Keep production data off operator computers.
+  Follow [daily journal maintenance](recovery/README.md) for local archive
+  verification and paired retirement after the cloud backup. Keep production
+  data off operator computers. For an optional disaster rehearsal, proceed as follows.
   Schedule the host's off-host file backup after the formal timer. Restore a
   completed archive from that independent copy, verify `state.sha256`, and
   check its database and artifacts in isolation. Record the drill in the
@@ -452,7 +453,7 @@ names and port numbers enter the monitor state, never configuration bodies.
   filesystem large enough for the isolated restore. Supply the last report
   with `--previous FILE` for growth over up to 48 hours in the same epoch.
   Missing proof or a refused preview means eligibility is unknown.
-- After reviewing both previews, `--apply` takes the regional release lock,
+- For the manual off-host command, `--apply` takes the regional release lock,
   restores again, checks both peers and applies at most one batch per peer.
   Repeat from the same independent copy until both report zero. Stop on any
   refusal or lost response. Reassess both peers before resuming. Retain that
