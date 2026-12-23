@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a newly certified Canvas recovery point
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=15min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

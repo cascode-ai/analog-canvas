@@ -11,6 +11,63 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class AlertTest(unittest.TestCase):
+    def test_capacity_has_its_own_incident_and_cannot_hide_a_sync_failure(self):
+        def sample(overseas, reason=None):
+            report = dict(health='failed' if reason else 'ok', reason=reason,
+                          journal={'cn': {'used': 88, 'limit': 100}}, lastAttemptAt=self.now)
+            if overseas is not None:
+                report['journal']['overseas'] = dict(used=overseas, limit=100)
+            (self.root / 'monitor.json').write_text(json.dumps(report))
+            self.assertEqual(self.tick().returncode, 0)
+            self.now += 60
+
+        sample(81)
+        self.assertIn('Journal WARNING', self.calls[0][1]['subject'])
+        self.assertIn('overseas', self.calls[0][1]['text'])
+        sample(88)
+        sample(88, 'blocked')
+        self.assertIn('sync FAILURE', self.calls[1][1]['subject'])
+        sample(95, 'blocked')
+        sample(96, 'blocked')
+        self.assertIn('Journal CRITICAL', self.calls[2][1]['subject'])
+        sample(None, 'blocked')
+        self.assertEqual(len(self.calls), 3)
+
+    def test_capacity_recovery_needs_fresh_samples_of_both_peers(self):
+        path = self.root / 'monitor.json'
+        state = self.root / 'delivery.json'
+        state.write_text(json.dumps({'acceptedCondition': 'journal-capacity'}))
+        for seconds, used in [(0, 81), (1, 72), (599, None), (2, 72), (600, 72)]:
+            self.now += seconds
+            journal = {'cn': {'used': 61, 'limit': 100}}
+            if used:
+                journal['overseas'] = {'used': used, 'limit': 100}
+            path.write_text(json.dumps(dict(health='ok', journal=journal, lastAttemptAt=self.now)))
+            self.assertEqual(self.tick().returncode, 0)
+        self.assertEqual([item[1]['subject'] for item in self.calls],
+                         ['[Canvas] Project Journal RECOVERED'])
+
+    def test_capacity_incident_survives_upgrade_during_incomplete_observation(self):
+        (self.root / 'delivery.json').write_text(json.dumps(dict(acceptedCondition='journal-capacity')))
+        for elapsed, remote in [(0, None), (601, 60), (599, 60), (1, 60)]:
+            self.now += elapsed
+            journal = {'cn': dict(used=60, limit=100)}
+            if remote:
+                journal['overseas'] = dict(used=remote, limit=100)
+            (self.root / 'monitor.json').write_text(json.dumps(dict(
+                health='ok', journal=journal, lastAttemptAt=self.now)))
+            self.assertEqual(self.tick().returncode, 0)
+            self.assertEqual(len(self.calls), int(elapsed == 1))
+        self.assertIn('Journal RECOVERED', self.calls[0][1]['subject'])
+
+    def test_ambiguous_project_mail_does_not_block_critical_journal_mail(self):
+        (self.root / 'delivery.json').write_text(json.dumps(dict(
+            pending=dict(condition='blocked', createdAt=self.now - 86400))))
+        (self.root / 'monitor.json').write_text(json.dumps(dict(
+            health='ok', journal=dict(cn=dict(used=95, limit=100)), lastAttemptAt=self.now)))
+        self.assertNotEqual(self.tick().returncode, 0)
+        self.assertEqual([item[1]['subject'] for item in self.calls], ['[Canvas] Project Journal CRITICAL'])
+
     def test_disk_retry_names_the_stage_without_paths(self):
         for _ in range(2):
             (self.root / 'monitor.json').write_text(json.dumps({

@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly Canvas cloud restore drill on a prepared point
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00 Asia/Shanghai
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

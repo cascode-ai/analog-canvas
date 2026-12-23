@@ -324,7 +324,10 @@ it.each([
     });
     redirectPeer = false;
     if (losePullReply) expect(await tick()).toBe("retry");
-    expect(await tick()).toBe("sent");
+    expect(await report()).toMatchObject({
+      status: "sent",
+      peerJournal: { used: expect.any(Number), limit: 1073741824 },
+    });
     const current = await open(domestic.env);
     expect(current.name).toBe("Source draft");
     const journal = async (env: typeof domestic.env, suffix: string) =>

@@ -204,8 +204,43 @@ def sync_details(scope, path):
     return ''
 
 
+def capacity(report):
+    # Do not claim recovery from a missing, stale or malformed peer sample.
+    samples = report.get('journal', {}) if isinstance(report, dict) else {}
+    levels = []
+    details = []
+    for region in ('cn', 'overseas'):
+        entry = samples.get(region) if isinstance(samples, dict) else None
+        if not isinstance(entry, dict):
+            continue
+        used, limit = entry.get('used'), entry.get('limit')
+        if not (type(used) is int and type(limit) is int and 0 <= used <= 2**53 and 0 < limit <= 2**53):
+            continue
+        levels.append(100 * used // limit)
+        details.append(f'{region} {used / 1048576:.1f} / {limit / 1048576:.1f} MiB ({100 * used / limit:.1f}%)')
+    maximum = max(levels, default=0)
+    if maximum >= 90:
+        return 'journal-critical', details
+    if maximum >= 80:
+        return 'journal-warning', details
+    return ('ok' if len(levels) == 2 else None), details
+
+
 def run(args):
     scope = getattr(args, 'scope', 'Project')
+    path = pathlib.Path(args.state)
+    # Always deliver replication incidents first, even when capacity is already high.
+    if scope != 'Project' or args.test:
+        return deliver(args, scope, path)
+    try:
+        result = deliver(args, scope, path)
+    finally:
+        # An unresolved send in one channel cannot suppress the other channel.
+        journal = deliver(args, 'Journal', path.with_name(path.name + '.journal'))
+    return journal if journal['result'] == 'accepted-by-mail-service' else result
+
+
+def deliver(args, scope, state_path):
     service = {'Publication': 'canvas-cn-resource-sync.service',
                'Analytics': 'canvas-cn-analytics-sync.service',
                'Release': 'canvas-cn-release.service'}.get(scope, 'canvas-cn-project-sync.service')
@@ -217,7 +252,6 @@ def run(args):
     for name in ['apiKey', 'from', 'to']:
         if not isinstance(config.get(name), str) or not config[name].strip() or '\n' in config[name] or '\r' in config[name]:
             raise ValueError('invalid mail configuration')
-    state_path = pathlib.Path(args.state)
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     now = time.time()
     try:
@@ -225,6 +259,26 @@ def run(args):
     except (OSError, ValueError):
         report = None
     health = condition(report, now, getattr(args, 'stale_seconds', 120))
+    journal_details = []
+    if scope == 'Project' and state.get('acceptedCondition') == 'journal-capacity' and 'pending' not in state and (
+            isinstance(report, dict) and 'journal' in report and health != 'stale-monitor'):
+        # Persist the accepted incident first. A crash between the two state
+        # updates must not open it twice or lose the recovery notification.
+        journal_path = state_path.with_name(state_path.name + '.journal')
+        journal = json.loads(journal_path.read_text()) if journal_path.exists() else {}
+        if journal.get('acceptedCondition', 'ok') == 'ok' and 'pending' not in journal:
+            journal['acceptedCondition'] = 'journal-warning'
+            write_state(journal_path, journal)
+        state.pop('recoverySince', None)
+        state.pop('warningEscalated', None)
+        state['acceptedCondition'] = 'ok'
+        write_state(state_path, state)
+    if scope == 'Journal':
+        health, journal_details = (None, []) if health == 'stale-monitor' else capacity(report)
+        if health is None and 'pending' not in state:
+            if state.pop('recoverySince', None) is not None:
+                write_state(state_path, state)
+            return {'result': 'no-capacity-observation'}
     progressing = False
     if scope == 'Publication':
         progressing = publication_progress(state, report, health, now)
@@ -240,8 +294,10 @@ def run(args):
         write_state(state_path, state)
     previous = state.get('acceptedCondition', 'ok')
     immediate = IMMEDIATE_RELEASE_FAILURES if scope == 'Release' else IMMEDIATE_SYNC_FAILURES
+    if scope == 'Journal':
+        immediate = {'journal-critical'}
     waiting = observe_scope_health(state_path, state, previous, health, now, immediate,
-                                   retry_grace=scope != 'Release' or health == 'retry')
+                                   retry_grace=scope not in ('Release', 'Journal') or health == 'retry')
     pending = state.get('pending')
     if pending is None:
         queued_urgent = state.get('queuedUrgent')
@@ -278,6 +334,13 @@ def run(args):
                                     + 'Time (UTC): ' + datetime.now(timezone.utc).isoformat() + '\n'
                                     + 'Inspect ' + service + ' and its private monitor.json on the domestic ECS.\n'
                                     + 'This message contains no Project content or credentials.'}}
+        if scope == 'Journal':
+            label = {'ok': 'RECOVERED', 'journal-warning': 'WARNING', 'journal-critical': 'CRITICAL'}[target]
+            pending['body'].update(
+                subject='[Canvas] Project Journal ' + label,
+                text='Project replication journal capacity\n' + '\n'.join(journal_details) +
+                     '\nCheck the independently verified checkpoint and reclamation status. '
+                     'Capacity is measured separately from replication progress.')
         state['pending'] = pending
         if target != 'test':
             state.pop('retrySince', None)

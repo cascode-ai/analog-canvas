@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly Canvas cloud restore certify on a prepared point
+
+[Timer]
+OnCalendar=Sun *-*-* 06:30:00 Asia/Shanghai
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

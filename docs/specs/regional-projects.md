@@ -134,7 +134,12 @@ region's writer activates.
   positions and digests survive. A peer behind the compacted outbound floor
   must recover from a newer checkpoint. Keep a rollback that can read that
   floor once compaction starts. Monitor pending count, oldest pending time,
-  bytes, delivery status and consecutive failures.
+  bytes, delivery status and consecutive failures. Capacity warnings at 80%
+  and 90% on either peer are independent of delivery. Require both samples
+  below 80% for ten minutes to close a capacity incident. Automated retirement
+  requires a certified independent restore, paired previews and an exclusive
+  maintenance lock. An ambiguous batch blocks further automated writes across
+  checkpoints until an operator reconciles the outcome.
 - Restart fences writes until successful peer reconciliation. A cursor below
   the compacted floor leaves the fence unchanged. A receipt beyond the restored
   local high-water mark requires a newer complete state. Lowering the peer
