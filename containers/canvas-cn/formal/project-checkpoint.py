@@ -233,6 +233,7 @@ def bind_restore(plan_path, response_path, target):
     path = Path(plan['targetPath'])
     if (not plan['targetClient'] or not path.is_absolute() or '..' in path.parts or path == Path('/')
             or len(rows) != 1 or rows[0].get('ErrorMessage')
+            or rows[0].get('TargetInstanceId', plan['target']) != plan['target']
             or any(rows[0].get(k) != value for k, value in expected.items())):
         raise ValueError('unconfirmed-cloud-restore')
     job = validate_job(dict(plan, status='completed'), plan['archive'])

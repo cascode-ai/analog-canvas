@@ -288,6 +288,7 @@ class Recovery(unittest.TestCase):
             return run('bind', plan, cloud, bound)
         self.assertNotEqual(bind(Status='PARTIAL_COMPLETE').returncode, 0)
         self.assertNotEqual(bind(TargetClientId='c-unrelated').returncode, 0)
+        self.assertNotEqual(bind(TargetInstanceId='i-source').returncode, 0)
         self.assertFalse(bound.exists())
         result = bind()
         self.assertEqual(result.returncode, 0, result.stderr)
