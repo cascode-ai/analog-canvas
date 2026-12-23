@@ -8,7 +8,7 @@ declarations, such as [model cards](../specs/netlist-export.md#generic-models)
 when needed. Unknown imported `X` calls stay external subcircuit calls.
 Use the [Testbench](analog-simulation.md) for analyses and simulator setup.
 
-## SKY130 targets
+## PDK targets
 
 In Properties, use **Target netlist** to choose a reviewed model for the
 selected part and fill its required fields. See the
@@ -16,8 +16,10 @@ selected part and fill its required fields. See the
 [process presets](../specs/netlist-export.md#process-configuration) and
 [substrate rules](../specs/netlist-export.md#substrate-and-negative-supplies).
 For local runs, [supply the simulator dependencies](analog-simulation.md#run-it-yourself).
-For in-browser SKY130 execution, use the
-[qualified Profile](../specs/simulation-execution.md#pinned-sky130-profile).
+SKY130 and IHP SG13G2 also run in the browser. Their qualified Profiles list
+what each covers: [SKY130](../specs/simulation-execution.md#pinned-sky130-profile),
+[SG13G2](../specs/simulation-execution.md#sg13g2-profile). To check one device,
+search the [device page](https://analog-canvas.tokenzhang.com/devices).
 
 ## Parameters and sources
 
