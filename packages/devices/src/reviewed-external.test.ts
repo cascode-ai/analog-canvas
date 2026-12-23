@@ -638,7 +638,6 @@ describe("reviewed external device bindings", () => {
       "sky130_fd_pr__diode_pw2nd_05v5",
       "sky130_fd_pr__diode_pd2nw_05v5",
     ]);
-    expect(reviewedExternalModelSuggestions("diode", "sg13g2_pr")).toEqual([]);
     // Only the plain 5 V pair is reviewed; the LVT and 11 V diodes are not.
     expect(
       reviewedExternalBindingForMaster("sky130_fd_pr__diode_pw2nd_05v5_lvt"),
@@ -674,6 +673,12 @@ describe("reviewed external device bindings", () => {
         ["G1", "W", "G2", "bn"],
         ["w", "l", "Nx", "m"],
       ],
+      diodevdd_2kv: ["diode", ["VDD", "PAD", "VSS"], ["m"]],
+      diodevdd_4kv: ["diode", ["VDD", "PAD", "VSS"], ["m"]],
+      diodevss_2kv: ["diode", ["VDD", "PAD", "VSS"], ["m"]],
+      diodevss_4kv: ["diode", ["VDD", "PAD", "VSS"], ["m"]],
+      nmoscl_2: ["diode", ["VDD", "VSS"], ["m"]],
+      nmoscl_4: ["diode", ["VDD", "VSS"], ["m"]],
     };
     for (const [master, [symbolId, terminals, parameters]] of Object.entries(
       pdk,
@@ -740,6 +745,50 @@ describe("reviewed external device bindings", () => {
       "sg13_hv_svaricap",
     ]);
     expect(reviewedExternalModelSuggestions("variable-capacitor")).toEqual([]);
+  });
+
+  it("draws IHP's ESD cells as diodes from anode to cathode (#3210)", () => {
+    // As the PDK's own xschem symbols: the pad diodes stand between the pad
+    // and one rail, the clamps between the rails. The rail a pad diode does
+    // not reach still ties its well or substrate, so it stays selectable.
+    const drawn = {
+      diodevdd: ["VDD:K", "PAD:A", "VSS:VSS:substrate"],
+      diodevss: ["VDD:VDD:VDD", "PAD:K", "VSS:A"],
+      nmoscl: ["VDD:K", "VSS:A"],
+    };
+    const masters = [
+      ["diodevdd", "_2kv"],
+      ["diodevdd", "_4kv"],
+      ["diodevss", "_2kv"],
+      ["diodevss", "_4kv"],
+      ["nmoscl", "_2"],
+      ["nmoscl", "_4"],
+    ] as const;
+    for (const [family, size] of masters) {
+      const binding = reviewedExternalBindingForMaster(family + size)!;
+      expect(
+        binding.terminals.map((terminal) =>
+          [
+            terminal.targetName,
+            terminal.pinName,
+            terminal.role ?? terminal.supply,
+          ]
+            .filter(Boolean)
+            .join(":"),
+        ),
+        family + size,
+      ).toEqual(drawn[family]);
+      // A call in another order is another circuit.
+      expect(
+        resolveReviewedLibraryInterface(
+          family + size,
+          binding.terminals.map((terminal) => terminal.targetName).toReversed(),
+        ),
+      ).toBeUndefined();
+    }
+    expect(reviewedExternalModelSuggestions("diode", "sg13g2_pr")).toEqual(
+      masters.map((parts) => parts.join("")),
+    );
   });
 
   it("suggests the models of one PDK library when asked", () => {

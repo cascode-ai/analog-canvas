@@ -223,8 +223,10 @@ function applyPortCase(ir: DesignNetlistIR, portCase: NetlistPortCase): void {
  * recognizes minus-prefixed negative rails and ground-named return rails (#2805).
  * 23 returns an unbound MOS body left alone on a Net to its Cell default
  * (#3023), so a drawing whose copied bodies a cut stranded extracts.
+ * 24 reads IHP's ESD cells as reviewed library calls (SG13G2 1.0.1, #3210), so
+ * a chip that only those bodiless calls blocked extracts.
  */
-export const NETLIST_MARK_RULE_VERSION = 23;
+export const NETLIST_MARK_RULE_VERSION = 24;
 
 export function designExtractsNetlist(
   project: CircuitProject,

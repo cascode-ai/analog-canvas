@@ -213,7 +213,7 @@ export function deviceMatrix(records = observations, evidence = replays) {
     .digest("hex");
   if (
     receipt !==
-    "d06c50f3d9e859942783249284b3afc932498fdff12c69b95ac0735a0c07c845"
+    "a0f3a6cd6cfa78a92b56ba5ed08a24ae3e320a2b8657ab5bd966369b629ce255"
   )
     throw Error(
       "Device replay receipts changed. Requalify the host and Worker.",

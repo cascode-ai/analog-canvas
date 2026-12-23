@@ -21,8 +21,19 @@ It also qualifies `res_xhigh_po` (2 kΩ/sq poly resistor, three terminals
 `r0 r1 sub`) and the `diode_pw2nd_05v5`/`diode_pd2nw_05v5` diodes. Pinned IHP
 SG13G2 (ngspice, in the browser too) qualifies `sg13_lv_nmos`,
 `sg13_lv_pmos`, `sg13_hv_nmos`, `sg13_hv_pmos`, the `npn13G2`, `npn13G2l`
-and `npn13G2v` HBTs, `pnpMPA`, the `rsil`, `rppd` and `rhigh` resistors and
-the `cap_cmim` and `cap_rfcmim` capacitors.
+and `npn13G2v` HBTs, `pnpMPA`, the `rsil`, `rppd` and `rhigh` resistors, the
+`cap_cmim` and `cap_rfcmim` capacitors and IHP's ESD cells.
+
+Bind a Diode to an SG13G2 ESD cell; it exports `XD1 VDD PAD VSS diodevdd_2kv`:
+
+| Master                         | A   | K   | Hidden pin               |
+| ------------------------------ | --- | --- | ------------------------ |
+| `diodevdd_2kv`, `diodevdd_4kv` | pad | VDD | `VSS`, the p-substrate   |
+| `diodevss_2kv`, `diodevss_4kv` | VSS | pad | `VDD`, the Cell's supply |
+| `nmoscl_2`, `nmoscl_4`         | VSS | VDD | none                     |
+
+`m` counts parallel copies; the layouts are fixed. The models give leakage,
+forward current and capacitance, never snapback or a protection rating.
 
 A SKY130 diode is a `.subckt <name> a c` wrapper, not a model: bind the Diode
 to it (Properties model, or `set-model`) so it exports

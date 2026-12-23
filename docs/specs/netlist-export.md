@@ -694,6 +694,10 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   through as written (wrapper defaults 1 and 1; outside 0.01 µm²–1 mm² or
   0–4 mm warns `REVIEWED_PARAMETER_OUT_OF_RANGE`), then `m`. A model binding
   of either name warns as above, pointing to Properties only.
+- SG13G2's ESD cells are reviewed wrappers on the Diode with `m` alone.
+  `diodevdd_*` and `diodevss_*` (`VDD PAD VSS`) join the pad to one rail and
+  keep the other as a property terminal: `VSS` is the p-substrate, `VDD` the
+  Cell's supply. `nmoscl_*` (`VDD VSS`) stand between the rails.
 
 #### Substrate and negative supplies
 

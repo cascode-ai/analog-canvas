@@ -705,8 +705,9 @@ it("reads identical device evidence from MCP and CLI without pairing", async () 
     ["sky130_fd_pr__nfet_20v0", "observed", "1.0.2"],
     ["sky130_fd_pr__ind_03_90", "observed", "1.0.2"],
     ["sky130_fd_pr__cap_var_lvt", "unavailable", "1.0.2"],
-    ["NTAP1", "observed"],
-    ["sg13_hv_svaricap", "unavailable"],
+    ["NTAP1", "observed", "1.0.1"],
+    ["diodevdd_2kv", "observed", "1.0.1"],
+    ["sg13_hv_svaricap", "unavailable", "1.0.1"],
     ["nplus_u_m1", "unavailable"],
   ]) {
     const uri = base + master;

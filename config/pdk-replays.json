@@ -44,9 +44,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000056582616024921945],
-        "browser": [-0.00005658261602492195]
+        "relative": 1e-5,
+        "native": [-5.6582616024921945e-5],
+        "browser": [-5.658261602492195e-5]
       },
       {
         "id": "sky130_fd_pr__nfet_05v0_nvt-base",
@@ -64,9 +64,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000020247827191846417],
-        "browser": [-0.00002024782719184642]
+        "relative": 1e-5,
+        "native": [-2.0247827191846417e-5],
+        "browser": [-2.024782719184642e-5]
       },
       {
         "id": "sky130_fd_pr__nfet_g5v0d16v0-base",
@@ -84,9 +84,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000034964988574504645],
-        "browser": [-0.00003496498857450465]
+        "relative": 1e-5,
+        "native": [-3.4964988574504645e-5],
+        "browser": [-3.496498857450465e-5]
       },
       {
         "id": "sky130_fd_pr__pfet_g5v0d16v0-base",
@@ -104,9 +104,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.8",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.000014923713694529683],
-        "browser": [0.00001492371369452968]
+        "relative": 1e-5,
+        "native": [1.4923713694529683e-5],
+        "browser": [1.492371369452968e-5]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0-base",
@@ -124,7 +124,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00011277665687390536],
         "browser": [-0.0001127766568739054]
       },
@@ -144,7 +144,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00013497755408086983],
         "browser": [-0.0001349775540808698]
       },
@@ -164,7 +164,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.8",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00010032429703120041],
         "browser": [-0.0001003242970312004]
       },
@@ -184,9 +184,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.8",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.00007531256917760754],
-        "browser": [0.00007531256917760754]
+        "relative": 1e-5,
+        "native": [7.531256917760754e-5],
+        "browser": [7.531256917760754e-5]
       },
       {
         "id": "sky130_fd_pr__res_generic_po-base",
@@ -204,7 +204,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00019585062240663902],
         "browser": [-0.000195850622406639]
       },
@@ -224,9 +224,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00009088595965346365],
-        "browser": [-0.00009088595965346365]
+        "relative": 1e-5,
+        "native": [-9.088595965346365e-5],
+        "browser": [-9.088595965346365e-5]
       },
       {
         "id": "sky130_fd_pr__nfet_05v0_nvt-ff",
@@ -244,9 +244,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000030802775085344344],
-        "browser": [-0.00003080277508534434]
+        "relative": 1e-5,
+        "native": [-3.0802775085344344e-5],
+        "browser": [-3.080277508534434e-5]
       },
       {
         "id": "sky130_fd_pr__nfet_g5v0d16v0-ff",
@@ -264,7 +264,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00012378190849233578],
         "browser": [-0.0001237819084923358]
       },
@@ -284,9 +284,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.00004394920372075237],
-        "browser": [0.00004394920372075237]
+        "relative": 1e-5,
+        "native": [4.394920372075237e-5],
+        "browser": [4.394920372075237e-5]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0-ff",
@@ -304,9 +304,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00008633836811756497],
-        "browser": [-0.00008633836811756497]
+        "relative": 1e-5,
+        "native": [-8.633836811756497e-5],
+        "browser": [-8.633836811756497e-5]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0_nvt-ff",
@@ -324,7 +324,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00011026462207534149],
         "browser": [-0.0001102646220753415]
       },
@@ -344,9 +344,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00007729962777670081],
-        "browser": [-0.00007729962777670081]
+        "relative": 1e-5,
+        "native": [-7.729962777670081e-5],
+        "browser": [-7.729962777670081e-5]
       },
       {
         "id": "sky130_fd_pr__pfet_20v0-ff",
@@ -364,9 +364,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.00006465369016118708],
-        "browser": [0.00006465369016118708]
+        "relative": 1e-5,
+        "native": [6.465369016118708e-5],
+        "browser": [6.465369016118708e-5]
       },
       {
         "id": "sky130_fd_pr__res_generic_po-ff",
@@ -384,7 +384,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00038678360184878254],
         "browser": [-0.0003867836018487825]
       },
@@ -404,9 +404,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000046662418541296505],
-        "browser": [-0.0000466624185412965]
+        "relative": 1e-5,
+        "native": [-4.6662418541296505e-5],
+        "browser": [-4.66624185412965e-5]
       },
       {
         "id": "sky130_fd_pr__nfet_05v0_nvt-ss",
@@ -424,9 +424,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00001610679424771653],
-        "browser": [-0.00001610679424771653]
+        "relative": 1e-5,
+        "native": [-1.610679424771653e-5],
+        "browser": [-1.610679424771653e-5]
       },
       {
         "id": "sky130_fd_pr__nfet_g5v0d16v0-ss",
@@ -444,9 +444,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000023012220052889114],
-        "browser": [-0.00002301222005288911]
+        "relative": 1e-5,
+        "native": [-2.3012220052889114e-5],
+        "browser": [-2.301222005288911e-5]
       },
       {
         "id": "sky130_fd_pr__pfet_g5v0d16v0-ss",
@@ -464,9 +464,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.000006538319817282009],
-        "browser": [0.000006538319817282009]
+        "relative": 1e-5,
+        "native": [6.538319817282009e-6],
+        "browser": [6.538319817282009e-6]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0-ss",
@@ -484,9 +484,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.0000824289120773863],
-        "browser": [-0.00008242891207738633]
+        "relative": 1e-5,
+        "native": [-8.24289120773863e-5],
+        "browser": [-8.242891207738633e-5]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0_nvt-ss",
@@ -504,7 +504,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00011273797117108137],
         "browser": [-0.0001127379711710814]
       },
@@ -524,9 +524,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00008421660105331288],
-        "browser": [-0.00008421660105331288]
+        "relative": 1e-5,
+        "native": [-8.421660105331288e-5],
+        "browser": [-8.421660105331288e-5]
       },
       {
         "id": "sky130_fd_pr__pfet_20v0-ss",
@@ -544,9 +544,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.00004203198635678002],
-        "browser": [0.00004203198635678002]
+        "relative": 1e-5,
+        "native": [4.203198635678002e-5],
+        "browser": [4.203198635678002e-5]
       },
       {
         "id": "sky130_fd_pr__res_generic_po-ss",
@@ -564,7 +564,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00019128630705394194],
         "browser": [-0.0001912863070539419]
       },
@@ -584,7 +584,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0005314123165984144, -5.0914351374909716e-9],
         "browser": [-0.0005314123165984144, -5.091435137490972e-9]
       },
@@ -604,7 +604,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0005720082031146313, -5.407412651021545e-9],
         "browser": [-0.0005720082031146313, -5.407412651021545e-9]
       },
@@ -624,7 +624,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0002649704038463944, -1.0010511336407252e-8],
         "browser": [-0.0002649704038463944, -1.001051133640725e-8]
       },
@@ -644,7 +644,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00019258875412842165, -7.65072105285074e-9],
         "browser": [-0.0001925887541284216, -7.65072105285074e-9]
       },
@@ -664,7 +664,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00019801988455987667, -7.788248344423462e-9],
         "browser": [-0.0001980198845598767, -7.788248344423462e-9]
       },
@@ -684,7 +684,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00014060976869716536, -1.448024359321341e-8],
         "browser": [-0.0001406097686971654, -1.448024359321341e-8]
       },
@@ -704,7 +704,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00034046332938623806, -1.290707802450071e-7],
         "browser": [-0.0003404633293862381, -1.290707802450071e-7]
       },
@@ -724,7 +724,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0003459937531023024, -1.5699500515389943e-8],
         "browser": [-0.0003459937531023024, -1.569950051538994e-8]
       },
@@ -744,7 +744,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00015487484356380902, -1.7634863827796996e-8],
         "browser": [-0.000154874843563809, -1.7634863827797e-8]
       },
@@ -764,7 +764,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0001424245341294228, -1.6468522202990416e-7],
         "browser": [-0.0001424245341294228, -1.646852220299042e-7]
       },
@@ -784,7 +784,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0001463217301276662, -2.0493240652301516e-8],
         "browser": [-0.0001463217301276662, -2.049324065230152e-8]
       },
@@ -804,9 +804,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
-        "native": [-0.00006894241355375678, -2.1163410722671842e-8],
-        "browser": [-0.00006894241355375678, -2.116341072267184e-8]
+        "relative": 1e-5,
+        "native": [-6.894241355375678e-5, -2.1163410722671842e-8],
+        "browser": [-6.894241355375678e-5, -2.116341072267184e-8]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0-omitted",
@@ -824,7 +824,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0011012353760686106, -5.790522622295431e-7],
         "browser": [-0.001101235376068611, -5.790522622295431e-7]
       },
@@ -844,7 +844,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.001130805866684854, -5.116685882618201e-8],
         "browser": [-0.001130805866684854, -5.116685882618201e-8]
       },
@@ -864,7 +864,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00022258579017720164, -2.0894533765218458e-8],
         "browser": [-0.0002225857901772016, -2.089453376521846e-8]
       },
@@ -884,7 +884,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0013027723451328446, -6.511401864381821e-7],
         "browser": [-0.001302772345132845, -6.511401864381821e-7]
       },
@@ -904,7 +904,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.001342419926689496, -7.419026246432773e-8],
         "browser": [-0.001342419926689496, -7.419026246432773e-8]
       },
@@ -924,7 +924,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00023038040265427502, -2.1700620042318902e-8],
         "browser": [-0.000230380402654275, -2.17006200423189e-8]
       },
@@ -944,9 +944,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
-        "native": [-0.000990345549483042, -0.00000128062120191358],
-        "browser": [-0.000990345549483042, -0.00000128062120191358]
+        "relative": 1e-5,
+        "native": [-0.000990345549483042, -1.28062120191358e-6],
+        "browser": [-0.000990345549483042, -1.28062120191358e-6]
       },
       {
         "id": "sky130_fd_pr__nfet_20v0_zvt-zero",
@@ -964,7 +964,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0010142560822215328, -6.75916796837162e-7],
         "browser": [-0.001014256082221533, -6.75916796837162e-7]
       },
@@ -984,7 +984,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1\nVg g 0 1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00021699788232274093, -8.705700125322002e-8],
         "browser": [-0.0002169978823227409, -8.705700125322002e-8]
       },
@@ -1004,7 +1004,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0007283722400251227, -9.868407678566019e-7],
         "browser": [-0.0007283722400251227, -9.868407678566019e-7]
       },
@@ -1024,7 +1024,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0007664302948150392, -1.53598631903462e-7],
         "browser": [-0.0007664302948150392, -1.53598631903462e-7]
       },
@@ -1044,7 +1044,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.1 AC 1\nVg g 0 -1.8",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00010786972699230969, -2.030992996131836e-8],
         "browser": [-0.0001078697269923097, -2.030992996131836e-8]
       },
@@ -1064,7 +1064,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.4858981712943802, 0.002255976900580176],
         "browser": [-0.4858981712943802, 0.002255976900580176]
       },
@@ -1084,7 +1084,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.3997144378660096, 0.18557657889180149],
         "browser": [-0.3997144378660096, 0.1855765788918015]
       },
@@ -1104,7 +1104,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.28173992650648927, 0.0028851531650465672],
         "browser": [-0.2817399265064893, 0.002885153165046567]
       },
@@ -1124,7 +1124,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.13750645165660558, 0.1406435206877505],
         "browser": [-0.1375064516566056, 0.1406435206877505]
       },
@@ -1144,7 +1144,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.24160783248929363, 0.0036365769633688507],
         "browser": [-0.2416078324892936, 0.003636576963368851]
       },
@@ -1164,7 +1164,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.07399620332085988, 0.11113902507999462],
         "browser": [-0.07399620332085988, 0.1111390250799946]
       },
@@ -1184,9 +1184,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 1.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00009234680540204376],
-        "browser": [-0.00009234680540204376]
+        "relative": 1e-5,
+        "native": [-9.234680540204376e-5],
+        "browser": [-9.234680540204376e-5]
       },
       {
         "id": "sky130_fd_pr__pfet_01v8-base",
@@ -1204,9 +1204,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.0000052552092051384725],
-        "browser": [0.000005255209205138472]
+        "relative": 1e-5,
+        "native": [5.2552092051384725e-6],
+        "browser": [5.255209205138472e-6]
       },
       {
         "id": "sky130_fd_pr__nfet_01v8_lvt-base",
@@ -1224,7 +1224,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 1.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00014621366806191402],
         "browser": [-0.000146213668061914]
       },
@@ -1244,9 +1244,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.000055806131966655743],
-        "browser": [0.00005580613196665574]
+        "relative": 1e-5,
+        "native": [5.5806131966655743e-5],
+        "browser": [5.580613196665574e-5]
       },
       {
         "id": "sky130_fd_pr__pfet_01v8_hvt-base",
@@ -1264,9 +1264,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.00000226472233921457],
-        "browser": [0.00000226472233921457]
+        "relative": 1e-5,
+        "native": [2.26472233921457e-6],
+        "browser": [2.26472233921457e-6]
       },
       {
         "id": "sky130_fd_pr__nfet_g5v0d10v5-base",
@@ -1284,9 +1284,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 1.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00002822523422225942],
-        "browser": [-0.00002822523422225942]
+        "relative": 1e-5,
+        "native": [-2.822523422225942e-5],
+        "browser": [-2.822523422225942e-5]
       },
       {
         "id": "sky130_fd_pr__pfet_g5v0d10v5-base",
@@ -1304,9 +1304,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.000002785598158305813],
-        "browser": [0.000002785598158305813]
+        "relative": 1e-5,
+        "native": [2.785598158305813e-6],
+        "browser": [2.785598158305813e-6]
       },
       {
         "id": "sky130_fd_pr__res_high_po-base",
@@ -1324,9 +1324,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000027563566021453646],
-        "browser": [-0.00002756356602145365]
+        "relative": 1e-5,
+        "native": [-2.7563566021453646e-5],
+        "browser": [-2.756356602145365e-5]
       },
       {
         "id": "sky130_fd_pr__res_xhigh_po-base",
@@ -1344,9 +1344,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000004712408813965568],
-        "browser": [-0.000004712408813965568]
+        "relative": 1e-5,
+        "native": [-4.712408813965568e-6],
+        "browser": [-4.712408813965568e-6]
       },
       {
         "id": "sky130_fd_pr__cap_mim_m3_1-base",
@@ -1364,7 +1364,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -6.298579111182175e-7],
         "browser": [0, -6.298579111182175e-7]
       },
@@ -1384,7 +1384,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -6.298579111182175e-7],
         "browser": [0, -6.298579111182175e-7]
       },
@@ -1404,7 +1404,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -2.320298950541323e-8],
         "browser": [0, -2.320298950541323e-8]
       },
@@ -1424,7 +1424,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -1.3522306558123487e-8],
         "browser": [0, -1.352230655812349e-8]
       },
@@ -1444,7 +1444,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-5.150844493875643e-7],
         "browser": [-5.150844493875643e-7]
       },
@@ -1464,7 +1464,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [1.9776178965258406e-7],
         "browser": [1.977617896525841e-7]
       },
@@ -1484,9 +1484,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.0000020493261685978342],
-        "browser": [0.000002049326168597834]
+        "relative": 1e-5,
+        "native": [2.0493261685978342e-6],
+        "browser": [2.049326168597834e-6]
       }
     ]
   },
@@ -1503,23 +1503,23 @@
       },
       "models": {
         "id": "ihp-sg13g2-5e6d592e-complete-osdi03",
-        "contentSha256": "7fbb502f5f56e76ca957306f0df596b382ab4f1bf84e4981ae1a10a42b42e00e"
+        "contentSha256": "62582b63e7922c90930cd60eb3091c02b91ec54d7507ba12b96ecdb655b255ea"
       },
       "processRelease": {
         "id": "sg13g2",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "revision": "5e6d592e4002946a4616f798c357f0f3c06cf3b6",
-        "sha256": "b6979a8fc362d503e596a6874973abba62559ea45cb2b5e3b9658e0e9bb5d3c4"
+        "sha256": "f6f150389f29a53e05ea22fa47626f0cddca2b9df7e6a911a979c68dd5a9cf06"
       },
       "startupSha256": "6fcec4627f3e8b2dd4fd79ff1aca5c0216c8d14cf11d50d7b12a458f32844f56",
-      "fingerprint": "32628cdbb01c3ea360d2bb49874cfc615fd1de01580b546e5ec604ba8ac846c7"
+      "fingerprint": "47f0f2e031a9961684a6521974f7591203d687ac2616089352f7744e5dd7eb62"
     },
     "host": {
-      "ngspice46Sha256": "d6609839deb46e9fc3ba1d7f2fd2c35d7f81c2b01d8c969cd82a41217697a423",
+      "ngspice46Sha256": "e9b0e776ac656de5e470f6b339c4a7254c961d77714b4b94f4b71be2422e7b46",
       "osdi": {
-        "osdi/psp103.osdi": "24c016572d59fb079fda4f3a1c0aa4c8999d931e8ee335f180066f13ddd70ff4",
-        "osdi/psp103_nqs.osdi": "33dc9a8caa13977cdd77eb76b00c76200d8897f873d2497894dabfd327318fd6",
-        "osdi/r3_cmc.osdi": "3ecc382b6804bd50c178ca5a8e4fbe6c0158c4454f2003a544a19326d26a695d"
+        "osdi/psp103.osdi": "ce3ba5941575e89bddbc2a1964f51051b8f3cf36c96a6eba6cae8b74c8cc5692",
+        "osdi/psp103_nqs.osdi": "f4c4b56c58a2e83a88da5a316e1739c153ab076dcb894d63d4c9f70b76f8b1df",
+        "osdi/r3_cmc.osdi": "73ffd9d110287cc0392e41047dc1d7b5b2803ea0223909f23b37a90a73bdff5e"
       }
     },
     "samples": [
@@ -1539,7 +1539,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 1.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00037553508135246657],
         "browser": [-0.0003755350813524666]
       },
@@ -1559,9 +1559,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.00008938028834462356],
-        "browser": [0.00008938028834462353]
+        "relative": 1e-5,
+        "native": [8.938028834462353e-5],
+        "browser": [8.938028834462353e-5]
       },
       {
         "id": "sg13_hv_nmos-base",
@@ -1579,9 +1579,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 1.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00006204411157285624],
-        "browser": [-0.00006204411157285624]
+        "relative": 1e-5,
+        "native": [-6.204411157285618e-5],
+        "browser": [-6.204411157285624e-5]
       },
       {
         "id": "sg13_hv_pmos-base",
@@ -1599,9 +1599,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.9\nVg g 0 -1.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.000016492228094299637],
-        "browser": [0.00001649222809429964]
+        "relative": 1e-5,
+        "native": [1.6492228094299637e-5],
+        "browser": [1.649222809429964e-5]
       },
       {
         "id": "ntap1-base",
@@ -1619,7 +1619,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00380517503805175],
         "browser": [-0.00380517503805175]
       },
@@ -1639,7 +1639,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00380517503805175],
         "browser": [-0.00380517503805175]
       },
@@ -1659,9 +1659,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00000870069306592577],
-        "browser": [-0.00000870069306592577]
+        "relative": 1e-5,
+        "native": [-8.70069306592577e-6],
+        "browser": [-8.70069306592577e-6]
       },
       {
         "id": "rsil-base",
@@ -1679,7 +1679,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0015516972447015727],
         "browser": [-0.001551697244701573]
       },
@@ -1699,9 +1699,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000046781543507800043],
-        "browser": [-0.00004678154350780004]
+        "relative": 1e-5,
+        "native": [-4.6781543507800043e-5],
+        "browser": [-4.678154350780004e-5]
       },
       {
         "id": "cap_cmim-base",
@@ -1719,9 +1719,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
-        "native": [-7.105427357601002e-14, -0.000001142031761432957],
-        "browser": [-7.105427357601002e-14, -0.000001142031761432957]
+        "relative": 1e-5,
+        "native": [-7.105427357601002e-14, -1.142031761432957e-6],
+        "browser": [-7.105427357601002e-14, -1.142031761432957e-6]
       },
       {
         "id": "cap_rfcmim-base",
@@ -1739,9 +1739,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
-        "native": [-7.318665842425505e-13, -0.0000011420380447436885],
-        "browser": [-7.318665842425505e-13, -0.000001142038044743689]
+        "relative": 1e-5,
+        "native": [-7.318665842425505e-13, -1.1420380447436885e-6],
+        "browser": [-7.318665842425505e-13, -1.142038044743689e-6]
       },
       {
         "id": "npn13G2-base",
@@ -1759,9 +1759,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000003699699566743683],
-        "browser": [-0.000003699699566743683]
+        "relative": 1e-5,
+        "native": [-3.699699566743683e-6],
+        "browser": [-3.699699566743683e-6]
       },
       {
         "id": "npn13G2l-base",
@@ -1779,9 +1779,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00000836572402644723],
-        "browser": [-0.00000836572402644723]
+        "relative": 1e-5,
+        "native": [-8.36572402644723e-6],
+        "browser": [-8.36572402644723e-6]
       },
       {
         "id": "npn13G2v-base",
@@ -1799,9 +1799,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000009874231594290953],
-        "browser": [-0.000009874231594290953]
+        "relative": 1e-5,
+        "native": [-9.874231594290953e-6],
+        "browser": [-9.874231594290953e-6]
       },
       {
         "id": "pnpMPA-base",
@@ -1819,7 +1819,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [1.260280439834005e-7],
         "browser": [1.260280439834005e-7]
       },
@@ -1839,7 +1839,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 0.9",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00047661353221284766],
         "browser": [-0.0004766135322128477]
       },
@@ -1859,9 +1859,129 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.9\nVg g 0 0.9",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0003346243103462817],
         "browser": [-0.0003346243103462817]
+      },
+      {
+        "id": "diodevdd_2kv-base",
+        "master": "diodevdd_2kv",
+        "binding": "sg13g2-diodevdd-2kv",
+        "interfaceSha256": "69714d121129f813f6065147e836db9e0c3e19f7961891bbc1345f2ac8af2b9a",
+        "path": "prepared",
+        "source": "Xdut k d 0 diodevdd_2kv",
+        "call": "Xdut k d 0 diodevdd_2kv",
+        "deck": "Independent diodevdd_2kv-base\n.lib \"sg13g2/sg13g2.lib.spice\" nominal\nXdut k d 0 diodevdd_2kv\nVd d 0 2\nVk k 0 1.2\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "nominal",
+        "temperature": 27,
+        "analysis": "op",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 2\nVk k 0 1.2",
+        "absolute": 1e-12,
+        "relative": 1e-5,
+        "native": [-0.00013389898803456424],
+        "browser": [-0.0001338989880345642]
+      },
+      {
+        "id": "diodevdd_4kv-base",
+        "master": "diodevdd_4kv",
+        "binding": "sg13g2-diodevdd-4kv",
+        "interfaceSha256": "38b59b3d2af904712ac09ef0ed12e208d9caed42a23213c63ce12878312b4e04",
+        "path": "prepared",
+        "source": "Xdut k d 0 diodevdd_4kv",
+        "call": "Xdut k d 0 diodevdd_4kv",
+        "deck": "Independent diodevdd_4kv-base\n.lib \"sg13g2/sg13g2.lib.spice\" nominal\nXdut k d 0 diodevdd_4kv\nVd d 0 2\nVk k 0 1.2\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "nominal",
+        "temperature": 27,
+        "analysis": "op",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 2\nVk k 0 1.2",
+        "absolute": 1e-12,
+        "relative": 1e-5,
+        "native": [-0.0002677979745943082],
+        "browser": [-0.0002677979745943082]
+      },
+      {
+        "id": "diodevss_2kv-base",
+        "master": "diodevss_2kv",
+        "binding": "sg13g2-diodevss-2kv",
+        "interfaceSha256": "bc0b52566841963fe785ebc3f0d3901f1915361909cc6bd8dd1b674224fd461d",
+        "path": "prepared",
+        "source": "Xdut k d 0 diodevss_2kv",
+        "call": "Xdut k d 0 diodevss_2kv",
+        "deck": "Independent diodevss_2kv-base\n.lib \"sg13g2/sg13g2.lib.spice\" nominal\nXdut k d 0 diodevss_2kv\nVd d 0 -0.8\nVk k 0 1.2\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "nominal",
+        "temperature": 27,
+        "analysis": "op",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 -0.8\nVk k 0 1.2",
+        "absolute": 1e-12,
+        "relative": 1e-5,
+        "native": [0.00026665179870819563],
+        "browser": [0.0002666517987081956]
+      },
+      {
+        "id": "diodevss_4kv-base",
+        "master": "diodevss_4kv",
+        "binding": "sg13g2-diodevss-4kv",
+        "interfaceSha256": "8215fe3faee9e06fe4a00bbc4201a9f69e3b6d7e1e8b578e9d620d85915fb27b",
+        "path": "prepared",
+        "source": "Xdut k d 0 diodevss_4kv",
+        "call": "Xdut k d 0 diodevss_4kv",
+        "deck": "Independent diodevss_4kv-base\n.lib \"sg13g2/sg13g2.lib.spice\" nominal\nXdut k d 0 diodevss_4kv\nVd d 0 -0.8\nVk k 0 1.2\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "nominal",
+        "temperature": 27,
+        "analysis": "op",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 -0.8\nVk k 0 1.2",
+        "absolute": 1e-12,
+        "relative": 1e-5,
+        "native": [0.0005333035968111462],
+        "browser": [0.0005333035968111462]
+      },
+      {
+        "id": "nmoscl_2-base",
+        "master": "nmoscl_2",
+        "binding": "sg13g2-nmoscl-2",
+        "interfaceSha256": "e098fff1a6d669229f7080e6c3d067f2abafbbf3e4df805d38e63659fff2428b",
+        "path": "prepared",
+        "source": "Xdut d 0 nmoscl_2",
+        "call": "Xdut d 0 nmoscl_2",
+        "deck": "Independent nmoscl_2-base\n.lib \"sg13g2/sg13g2.lib.spice\" nominal\nXdut d 0 nmoscl_2\nVd d 0 3.3\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "nominal",
+        "temperature": 27,
+        "analysis": "op",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 3.3",
+        "absolute": 1e-12,
+        "relative": 1e-5,
+        "native": [-5.0771687749914934e-6],
+        "browser": [-5.077168774991493e-6]
+      },
+      {
+        "id": "nmoscl_4-base",
+        "master": "nmoscl_4",
+        "binding": "sg13g2-nmoscl-4",
+        "interfaceSha256": "a1c668619021cee97f92f94b01e2d7074b6025c953718c161f2e0b9cfd5dadfc",
+        "path": "prepared",
+        "source": "Xdut d 0 nmoscl_4",
+        "call": "Xdut d 0 nmoscl_4",
+        "deck": "Independent nmoscl_4-base\n.lib \"sg13g2/sg13g2.lib.spice\" nominal\nXdut d 0 nmoscl_4\nVd d 0 3.3\n.temp 27\n.control\nset numdgt=16\nop\nwrdata data.txt i(vd)\nquit\n.endc\n.end\n",
+        "section": "nominal",
+        "temperature": 27,
+        "analysis": "op",
+        "probe": "i(vd)",
+        "unit": "A",
+        "stimulus": "Vd d 0 3.3",
+        "absolute": 1e-12,
+        "relative": 1e-5,
+        "native": [-5.077168822951712e-6],
+        "browser": [-5.077168822951712e-6]
       }
     ]
   },
@@ -1910,7 +2030,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0002413978434840693],
         "browser": [-0.0002413978434840693]
       },
@@ -1930,9 +2050,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.00005450138992448828],
-        "browser": [0.00005450138992448828]
+        "relative": 1e-5,
+        "native": [5.450138992448828e-5],
+        "browser": [5.450138992448828e-5]
       },
       {
         "id": "nfet_03v3_dss-base",
@@ -1950,7 +2070,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00024024861329459413],
         "browser": [-0.0002402486132945941]
       },
@@ -1970,9 +2090,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.00005425213237143442],
-        "browser": [0.00005425213237143442]
+        "relative": 1e-5,
+        "native": [5.425213237143442e-5],
+        "browser": [5.425213237143442e-5]
       },
       {
         "id": "nfet_05v0-base",
@@ -1990,7 +2110,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0001358880736759851],
         "browser": [-0.0001358880736759851]
       },
@@ -2010,9 +2130,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.000024803002961058312],
-        "browser": [0.00002480300296105831]
+        "relative": 1e-5,
+        "native": [2.4803002961058312e-5],
+        "browser": [2.480300296105831e-5]
       },
       {
         "id": "nfet_06v0-base",
@@ -2030,7 +2150,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00011901448592144458],
         "browser": [-0.0001190144859214446]
       },
@@ -2050,9 +2170,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.00002109251365942933],
-        "browser": [0.00002109251365942933]
+        "relative": 1e-5,
+        "native": [2.109251365942933e-5],
+        "browser": [2.109251365942933e-5]
       },
       {
         "id": "nfet_06v0_dss-base",
@@ -2070,7 +2190,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00011880766579425162],
         "browser": [-0.0001188076657942516]
       },
@@ -2090,9 +2210,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.000021066718912049823],
-        "browser": [0.00002106671891204982]
+        "relative": 1e-5,
+        "native": [2.1066718912049823e-5],
+        "browser": [2.106671891204982e-5]
       },
       {
         "id": "nfet_10v0_asym-base",
@@ -2110,7 +2230,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00021035959677670468],
         "browser": [-0.0002103595967767047]
       },
@@ -2130,9 +2250,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.8\nVg g 0 -1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.00004520656688983358],
-        "browser": [0.00004520656688983358]
+        "relative": 1e-5,
+        "native": [4.520656688983358e-5],
+        "browser": [4.520656688983358e-5]
       },
       {
         "id": "nfet_06v0_nvt-base",
@@ -2150,7 +2270,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.8\nVg g 0 1.5",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0004124296515404196],
         "browser": [-0.0004124296515404196]
       },
@@ -2170,7 +2290,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.00032879578847843163],
         "browser": [-0.0003287957884784316]
       },
@@ -2190,9 +2310,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00009950014467418342],
-        "browser": [-0.00009950014467418342]
+        "relative": 1e-5,
+        "native": [-9.950014467418342e-5],
+        "browser": [-9.950014467418342e-5]
       },
       {
         "id": "nplus_s-base",
@@ -2210,7 +2330,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0026839059143097914],
         "browser": [-0.002683905914309791]
       },
@@ -2230,7 +2350,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0025145839513177268],
         "browser": [-0.002514583951317727]
       },
@@ -2250,9 +2370,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000014780567772455073],
-        "browser": [-0.00001478056777245507]
+        "relative": 1e-5,
+        "native": [-1.4780567772455073e-5],
+        "browser": [-1.478056777245507e-5]
       },
       {
         "id": "npolyf_u-base",
@@ -2270,9 +2390,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00006139676782614036],
-        "browser": [-0.00006139676782614036]
+        "relative": 1e-5,
+        "native": [-6.139676782614036e-5],
+        "browser": [-6.139676782614036e-5]
       },
       {
         "id": "ppolyf_u-base",
@@ -2290,9 +2410,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00005385445663480147],
-        "browser": [-0.00005385445663480147]
+        "relative": 1e-5,
+        "native": [-5.385445663480147e-5],
+        "browser": [-5.385445663480147e-5]
       },
       {
         "id": "npolyf_s-base",
@@ -2310,7 +2430,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0025002717749580197],
         "browser": [-0.00250027177495802]
       },
@@ -2330,7 +2450,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0023773383218717234],
         "browser": [-0.002377338321871723]
       },
@@ -2350,9 +2470,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00001941383013788012],
-        "browser": [-0.00001941383013788012]
+        "relative": 1e-5,
+        "native": [-1.941383013788012e-5],
+        "browser": [-1.941383013788012e-5]
       },
       {
         "id": "ppolyf_u_2k-base",
@@ -2370,9 +2490,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000009596438585865279],
-        "browser": [-0.000009596438585865279]
+        "relative": 1e-5,
+        "native": [-9.596438585865279e-6],
+        "browser": [-9.596438585865279e-6]
       },
       {
         "id": "ppolyf_u_1k_6p0-base",
@@ -2390,9 +2510,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.00001941383013788012],
-        "browser": [-0.00001941383013788012]
+        "relative": 1e-5,
+        "native": [-1.941383013788012e-5],
+        "browser": [-1.941383013788012e-5]
       },
       {
         "id": "ppolyf_u_2k_6p0-base",
@@ -2410,9 +2530,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000009596438585865279],
-        "browser": [-0.000009596438585865279]
+        "relative": 1e-5,
+        "native": [-9.596438585865279e-6],
+        "browser": [-9.596438585865279e-6]
       },
       {
         "id": "ppolyf_u_3k-base",
@@ -2430,9 +2550,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000006404523929530621],
-        "browser": [-0.000006404523929530621]
+        "relative": 1e-5,
+        "native": [-6.404523929530621e-6],
+        "browser": [-6.404523929530621e-6]
       },
       {
         "id": "rm1-base",
@@ -2450,7 +2570,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.22075201381024595],
         "browser": [-0.220752013810246]
       },
@@ -2470,7 +2590,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.22075201381024595],
         "browser": [-0.220752013810246]
       },
@@ -2490,7 +2610,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.22075201381024595],
         "browser": [-0.220752013810246]
       },
@@ -2510,7 +2630,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.22075201381024595],
         "browser": [-0.220752013810246]
       },
@@ -2530,7 +2650,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.33101621979477],
         "browser": [-0.33101621979477]
       },
@@ -2550,7 +2670,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.49632717887631517],
         "browser": [-0.4963271788763152]
       },
@@ -2570,7 +2690,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.49632717887631517],
         "browser": [-0.4963271788763152]
       },
@@ -2590,7 +2710,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-2.089122513788308],
         "browser": [-2.089122513788308]
       },
@@ -2610,7 +2730,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-0.0005],
         "browser": [-0.0005]
       },
@@ -2630,7 +2750,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-1.0507116010582962e-12, -2.5574142284795873e-8],
         "browser": [-1.050711601058296e-12, -2.557414228479587e-8]
       },
@@ -2650,7 +2770,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-1.0327676214227921e-12, -2.5112343046735083e-8],
         "browser": [-1.032767621422792e-12, -2.511234304673508e-8]
       },
@@ -2670,7 +2790,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-1.0510377290717798e-12, -2.58102323171152e-8],
         "browser": [-1.05103772907178e-12, -2.58102323171152e-8]
       },
@@ -2690,7 +2810,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-1.0300232888837968e-12, -2.4503104672489802e-8],
         "browser": [-1.030023288883797e-12, -2.45031046724898e-8]
       },
@@ -2710,7 +2830,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-1.029787366491064e-12, -2.4368777213370785e-8],
         "browser": [-1.029787366491064e-12, -2.436877721337079e-8]
       },
@@ -2730,7 +2850,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-1.033229057867402e-12, -2.5780329509010863e-8],
         "browser": [-1.033229057867402e-12, -2.578032950901086e-8]
       },
@@ -2750,7 +2870,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-1.0332464051021617e-12, -2.5781045211347947e-8],
         "browser": [-1.033246405102162e-12, -2.578104521134795e-8]
       },
@@ -2770,7 +2890,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-1.0543753370395592e-12, -3.289174890157814e-8],
         "browser": [-1.054375337039559e-12, -3.289174890157814e-8]
       },
@@ -2790,7 +2910,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-3.834723348106542e-9, -4.189991709368429e-8],
         "browser": [-3.834723348106542e-9, -4.189991709368429e-8]
       },
@@ -2810,7 +2930,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -3.6128516072087207e-9],
         "browser": [0, -3.612851607208721e-9]
       },
@@ -2830,7 +2950,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -5.811952982791306e-9],
         "browser": [0, -5.811952982791306e-9]
       },
@@ -2850,7 +2970,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -2.6098637654342626e-7],
         "browser": [0, -2.609863765434262e-7]
       },
@@ -2870,7 +2990,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -1.9597576650440122e-7],
         "browser": [0, -1.959757665044012e-7]
       },
@@ -2890,7 +3010,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -2.384405083812365e-7],
         "browser": [0, -2.384405083812365e-7]
       },
@@ -2910,7 +3030,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -4.1676033726847584e-8],
         "browser": [0, -4.167603372684758e-8]
       },
@@ -2930,7 +3050,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -6.138053175102927e-7],
         "browser": [0, -6.138053175102927e-7]
       },
@@ -2950,7 +3070,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -3.354675903850373e-7],
         "browser": [0, -3.354675903850373e-7]
       },
@@ -2970,7 +3090,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -1.9651173363932834e-7],
         "browser": [0, -1.965117336393283e-7]
       },
@@ -2990,7 +3110,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -1.9651173363932834e-7],
         "browser": [0, -1.965117336393283e-7]
       },
@@ -3010,7 +3130,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -1.9651173363932834e-7],
         "browser": [0, -1.965117336393283e-7]
       },
@@ -3030,7 +3150,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -1.9651173363932834e-7],
         "browser": [0, -1.965117336393283e-7]
       },
@@ -3050,7 +3170,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -1.9651173363932834e-7],
         "browser": [0, -1.965117336393283e-7]
       },
@@ -3070,7 +3190,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -2.785561469489639e-7],
         "browser": [0, -2.785561469489639e-7]
       },
@@ -3090,7 +3210,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -2.785561469489639e-7],
         "browser": [0, -2.785561469489639e-7]
       },
@@ -3110,7 +3230,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -2.785561469489639e-7],
         "browser": [0, -2.785561469489639e-7]
       },
@@ -3130,7 +3250,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -2.785561469489639e-7],
         "browser": [0, -2.785561469489639e-7]
       },
@@ -3150,7 +3270,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [0, -2.785561469489639e-7],
         "browser": [0, -2.785561469489639e-7]
       },
@@ -3170,7 +3290,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-4.754999999999998e-17, -3.4254405616022734e-7],
         "browser": [-4.754999999999998e-17, -3.425440561602273e-7]
       },
@@ -3190,7 +3310,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-4.754999999999998e-17, -3.4254405616022734e-7],
         "browser": [-4.754999999999998e-17, -3.425440561602273e-7]
       },
@@ -3210,7 +3330,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-4.754999999999998e-17, -3.4254405616022734e-7],
         "browser": [-4.754999999999998e-17, -3.425440561602273e-7]
       },
@@ -3230,7 +3350,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-4.754999999999998e-17, -3.4254405616022734e-7],
         "browser": [-4.754999999999998e-17, -3.425440561602273e-7]
       },
@@ -3250,7 +3370,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.1 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-4.754999999999998e-17, -3.4254405616022734e-7],
         "browser": [-4.754999999999998e-17, -3.425440561602273e-7]
       },
@@ -3270,7 +3390,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-3.1620412964394884e-7],
         "browser": [-3.162041296439488e-7]
       },
@@ -3290,7 +3410,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-5.743520680168146e-7],
         "browser": [-5.743520680168146e-7]
       },
@@ -3310,9 +3430,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.0000010711321427742115],
-        "browser": [-0.000001071132142774212]
+        "relative": 1e-5,
+        "native": [-1.0711321427742115e-6],
+        "browser": [-1.071132142774212e-6]
       },
       {
         "id": "npn_00p54x16p00-base",
@@ -3330,9 +3450,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.0000020969160337835913],
-        "browser": [-0.000002096916033783591]
+        "relative": 1e-5,
+        "native": [-2.0969160337835913e-6],
+        "browser": [-2.096916033783591e-6]
       },
       {
         "id": "npn_05p00x05p00-base",
@@ -3350,9 +3470,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000003723506935809917],
-        "browser": [-0.000003723506935809917]
+        "relative": 1e-5,
+        "native": [-3.723506935809917e-6],
+        "browser": [-3.723506935809917e-6]
       },
       {
         "id": "npn_10p00x10p00-base",
@@ -3370,9 +3490,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000013054068252249529],
-        "browser": [-0.00001305406825224953]
+        "relative": 1e-5,
+        "native": [-1.3054068252249529e-5],
+        "browser": [-1.305406825224953e-5]
       },
       {
         "id": "pnp_05p00x00p42-base",
@@ -3390,7 +3510,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [3.338519514589633e-7],
         "browser": [3.338519514589633e-7]
       },
@@ -3410,7 +3530,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [6.870969011113504e-7],
         "browser": [6.870969011113504e-7]
       },
@@ -3430,9 +3550,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.000002592391155270546],
-        "browser": [0.000002592391155270546]
+        "relative": 1e-5,
+        "native": [2.592391155270546e-6],
+        "browser": [2.592391155270546e-6]
       },
       {
         "id": "pnp_10p00x10p00-base",
@@ -3450,9 +3570,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 -1.2\nVb b 0 -0.7",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [0.000009422829175445568],
-        "browser": [0.000009422829175445568]
+        "relative": 1e-5,
+        "native": [9.422829175445568e-6],
+        "browser": [9.422829175445568e-6]
       },
       {
         "id": "ppolyf_u_1k-ff",
@@ -3470,9 +3590,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.4",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000085883221983378],
-        "browser": [-0.000085883221983378]
+        "relative": 1e-5,
+        "native": [-8.5883221983378e-5],
+        "browser": [-8.5883221983378e-5]
       },
       {
         "id": "cap_mim_1f0ff-ff",
@@ -3490,9 +3610,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
-        "native": [0, -0.0000010049751433663194],
-        "browser": [0, -0.000001004975143366319]
+        "relative": 1e-5,
+        "native": [0, -1.0049751433663194e-6],
+        "browser": [0, -1.004975143366319e-6]
       },
       {
         "id": "diode_nd2ps_03v3-ff",
@@ -3510,7 +3630,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.4 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-1.0195396887846542e-9, -7.187980139859287e-8],
         "browser": [-1.019539688784654e-9, -7.187980139859287e-8]
       },
@@ -3530,7 +3650,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.65",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-1.0417979298682489e-7],
         "browser": [-1.041797929868249e-7]
       },
@@ -3550,9 +3670,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.4",
         "absolute": 1e-12,
-        "relative": 0.00001,
-        "native": [-0.000057415727117642035],
-        "browser": [-0.00005741572711764203]
+        "relative": 1e-5,
+        "native": [-5.7415727117642035e-5],
+        "browser": [-5.741572711764203e-5]
       },
       {
         "id": "cap_mim_1f0ff-ss",
@@ -3570,9 +3690,9 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.75 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
-        "native": [0, -0.00000122830295300328],
-        "browser": [0, -0.00000122830295300328]
+        "relative": 1e-5,
+        "native": [0, -1.22830295300328e-6],
+        "browser": [0, -1.22830295300328e-6]
       },
       {
         "id": "diode_nd2ps_03v3-ss",
@@ -3590,7 +3710,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 0.4 AC 1",
         "absolute": 1e-17,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-7.541473140415533e-10, -8.785309094575246e-8],
         "browser": [-7.541473140415533e-10, -8.785309094575246e-8]
       },
@@ -3610,7 +3730,7 @@
         "unit": "A",
         "stimulus": "Vd d 0 1.2\nVb b 0 0.65",
         "absolute": 1e-12,
-        "relative": 0.00001,
+        "relative": 1e-5,
         "native": [-1.8524257183738513e-8],
         "browser": [-1.852425718373851e-8]
       }

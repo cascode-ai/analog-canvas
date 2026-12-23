@@ -10,10 +10,10 @@
     },
     {
       "id": "sg13g2",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "contractVersion": 1,
-      "url": "https://github.com/cascode-ai/analog-canvas-pdks/releases/download/sg13g2-v1.0.0/sg13g2-v1.0.0.json.gz",
-      "sha256": "b6979a8fc362d503e596a6874973abba62559ea45cb2b5e3b9658e0e9bb5d3c4"
+      "url": "https://github.com/cascode-ai/analog-canvas-pdks/releases/download/sg13g2-v1.0.1/sg13g2-v1.0.1.json.gz",
+      "sha256": "f6f150389f29a53e05ea22fa47626f0cddca2b9df7e6a911a979c68dd5a9cf06"
     },
     {
       "id": "sky130",

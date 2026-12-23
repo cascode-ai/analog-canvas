@@ -77,6 +77,13 @@ function verifyMeasurement(sample, process) {
     throw Error("Invalid or out-of-tolerance measurement for " + id);
 }
 
+// The package commit whose cases and model files gave each stored replay.
+const REPLAYED_AT = {
+  sky130: "5f2733ec8b4ebc7e96a6ae188e08737cd7af29ae",
+  sg13g2: "f2d3dce370705e3249dedd1a0bd68342badee063",
+  gf180mcu: "5f2733ec8b4ebc7e96a6ae188e08737cd7af29ae",
+};
+
 // The matrix groups samples by master, so compute the receipt in that order.
 // Only the reviewed input seal in deviceMatrix authorizes new measurements.
 export function replayReceipt(process) {
@@ -146,7 +153,9 @@ export function attachReplays(process, evidence) {
     throw Error("Stale replay environment for " + id);
   process.replaySource = {
     reproduction:
-      "https://github.com/cascode-ai/analog-canvas-pdks/tree/5f2733ec8b4ebc7e96a6ae188e08737cd7af29ae/tools/native",
+      "https://github.com/cascode-ai/analog-canvas-pdks/tree/" +
+      REPLAYED_AT[id] +
+      "/tools/native",
     sdk: "1153537b18863b5f585cbfb726317500c209ec65",
     fingerprint,
     host,
