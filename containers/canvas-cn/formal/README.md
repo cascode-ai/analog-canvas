@@ -308,12 +308,14 @@ names and port numbers enter the monitor state, never configuration bodies.
   A repeated cursor or unsuccessful delivery stops the burst. The last
   exchange keeps its full timeout. Only confirmed catch-up resets the lag clock.
 - Project sync fails a tick on `retry`, `blocked`, `disabled`, a remaining write
-  fence, 120 seconds without catch-up, or 80% of the journal budget; its
-  monitor records the receive cursor, acknowledged send cursor, and failed
-  delivery stage. The region pulls and pushes without an inbound domestic URL. The sync service never starts a stopped runtime.
+  fence or 120 seconds without catch-up. The monitor records both cursors,
+  failed delivery stage and available journal samples. Capacity alone never
+  fails a tick. See the [regional Project contract](../../../docs/specs/regional-projects.md)
+  for capacity alerts and recovery. The region pulls and pushes without an
+  inbound domestic URL. The sync service never starts a stopped runtime.
 - Project and Publication failure mail requires two minutes of unhealthy
   observations after the monitor detects an anomaly. A monitor report of
-  blocked or disabled sync or journal capacity alerts at the next check,
+  blocked or disabled sync alerts at the next check,
   including escalation from an open incident with a less urgent report.
   Failure mail includes the direction, durable cursor and observed cause when
   available. An escalation waits in the delivery state during an unresolved send.
@@ -417,6 +419,9 @@ names and port numbers enter the monitor state, never configuration bodies.
   older checkpoint's disk space after verifying its independent copy.
   Low space for the next capture alerts after five minutes outside capture.
   Less than 1 GiB free alerts after two minutes at any time.
+  Follow [daily journal maintenance](recovery/README.md) for local archive
+  verification and paired retirement after the cloud backup. Keep production
+  data off operator computers. For an optional disaster rehearsal, proceed as follows.
   Schedule the host's off-host file backup after the formal timer. Restore a
   completed archive from that independent copy, verify `state.sha256`, and
   check its database and artifacts in isolation. Record the drill in the
@@ -448,7 +453,7 @@ names and port numbers enter the monitor state, never configuration bodies.
   filesystem large enough for the isolated restore. Supply the last report
   with `--previous FILE` for growth over up to 48 hours in the same epoch.
   Missing proof or a refused preview means eligibility is unknown.
-- After reviewing both previews, `--apply` takes the regional release lock,
+- For the manual off-host command, `--apply` takes the regional release lock,
   restores again, checks both peers and applies at most one batch per peer.
   Repeat from the same independent copy until both report zero. Stop on any
   refusal or lost response. Reassess both peers before resuming. Retain that

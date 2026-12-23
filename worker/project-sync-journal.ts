@@ -73,7 +73,7 @@ function checkpointPosition(value: unknown): value is CheckpointPosition {
   );
 }
 
-// The authenticated maintenance operator attests the independent restore.
+// The operator verifies archive readability and independent snapshot coverage.
 // Positions and both acknowledgement bounds are checked again in storage.
 function currentRestore(value: unknown): boolean {
   const now = Date.now();

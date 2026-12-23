@@ -182,9 +182,19 @@ class SyncTickTest(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)['reason'], 'replication-lag')
         self.assertNotEqual(result.returncode, 0)
 
-    def test_capacity_and_fence_are_reported(self):
+    def test_room_warning_does_not_turn_completed_replication_into_failure(self):
+        self.status.update(journalBytes=810, journalLimitBytes=1000)
+        self.pump['peerJournal'] = {'used': 910, 'limit': 1000}
+        tick = self.run_tick()
+        self.assertEqual(tick.returncode, 0, tick.stderr)
+        data = json.loads(tick.stdout)
+        self.assertEqual((data['health'], data['reason']), ('ok', None))
+        self.assertEqual(data['journal'], {'cn': {'used': 810, 'limit': 1000},
+                                           'overseas': {'used': 910, 'limit': 1000}})
+
+    def test_full_journal_does_not_mask_retry_or_fence(self):
         self.pump = {'status': 'retry'}
-        for extra, reason in [({'journalBytes': 1024**3}, 'journal-capacity'), ({'fenced': True}, 'write-fenced')]:
+        for extra, reason in [({'journalBytes': 1024**3}, 'retry'), ({'fenced': True}, 'write-fenced')]:
             self.status.update(journalBytes=100, fenced=False)
             self.status.update(extra)
             with self.subTest(reason=reason):

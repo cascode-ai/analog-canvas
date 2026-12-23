@@ -186,6 +186,7 @@ type Delivery = {
   stage?: string;
   httpStatus?: number;
   direction?: "pull" | "push";
+  peerJournal?: { used: number; limit: number };
 };
 
 function peerFailure(stage: string, response: Response): Delivery {
@@ -208,6 +209,7 @@ export async function pumpProjectSync(env: GalleryEnv): Promise<Delivery> {
     result = pulled;
   if (result.stage) result.direction = result === pulled ? "pull" : "push";
   if (env.PROJECTS) await projectStore(env, "sync-delivery", result);
+  if (pulled?.peerJournal) result.peerJournal = pulled.peerJournal;
   if (
     env.PROJECTS &&
     env.PROJECT_REGION === "cn" &&
@@ -307,13 +309,28 @@ async function pullProjectSync(
     });
     if (!reconciled.ok)
       return { status: "blocked", stage, httpStatus: reconciled.status };
-    if (!result.events.length) return { status: "caught-up" };
+    // Capacity travels on the existing private response, never a new peer request.
+    const remote = result.peer;
+    const peerJournal =
+      remote &&
+      Number.isSafeInteger(remote.journalBytes) &&
+      Number.isSafeInteger(remote.journalLimitBytes) &&
+      remote.journalBytes >= 0 &&
+      remote.journalLimitBytes > 0
+        ? {
+            peerJournal: {
+              used: remote.journalBytes,
+              limit: remote.journalLimitBytes,
+            },
+          }
+        : {};
+    if (!result.events.length) return { status: "caught-up", ...peerJournal };
     stage = "decode-event";
     const decoded = await decodeProjectSyncEvent(result.events[0]);
     if (!decoded) return { status: "blocked", stage };
     stage = "receive-event";
     const received = await receiveProjectEvent(env, decoded, budget);
-    if (received.ok) return { status: "sent" };
+    if (received.ok) return { status: "sent", ...peerJournal };
     return peerFailure(stage, received);
   } catch {
     return { status: "retry", stage };

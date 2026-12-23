@@ -112,8 +112,6 @@ def run(args):
     reason = None
     if status['fenced']:
         reason = 'write-fenced'
-    elif status['journalBytes'] >= args.max_journal_bytes * 0.8:
-        reason = 'journal-capacity'
     elif pump['status'] not in ['sent', 'caught-up']:
         reason = pump['status']
     elif lag > args.max_lag_seconds:
@@ -122,6 +120,15 @@ def run(args):
                   status=pump['status'], pending=status['pending'],
                   journalBytes=status['journalBytes'], lagSeconds=round(max(lag, 0)),
                   lastAttemptAt=now, lastCaughtUpAt=caught_up)
+    # Capacity has its own alert lifecycle. Never mask a transport or cursor failure.
+    limit = status.get('journalLimitBytes', args.max_journal_bytes)
+    if type(limit) is not int or limit <= 0:
+        raise ValueError('invalid journal limit')
+    result['journal'] = {'cn': {'used': status['journalBytes'], 'limit': min(limit, args.max_journal_bytes)}}
+    peer = pump.get('peerJournal')
+    if (isinstance(peer, dict) and type(peer.get('used')) is int and peer['used'] >= 0
+            and type(peer.get('limit')) is int and peer['limit'] > 0):
+        result['journal']['overseas'] = {'used': peer['used'], 'limit': peer['limit']}
     received = status.get('received')
     cursor = received.get('sequence') if isinstance(received, dict) else (0 if 'received' in status and received is None else None)
     result['received'] = cursor if type(cursor) is int and cursor >= 0 else None
