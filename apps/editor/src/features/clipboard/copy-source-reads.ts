@@ -4,7 +4,10 @@ import {
   isPowerMarkerSymbol,
   routeEndpoints,
 } from "@icm/model";
-import { buildEndpointObjectLookup } from "@icm/derived";
+import {
+  buildEndpointObjectLookup,
+  derivePowerRailComponent,
+} from "@icm/derived";
 import type { ExplicitCopyRoutingSelection } from "./clipboard";
 
 /** Fetch matches for any of the keys, once each and in original declaration order. */
@@ -76,6 +79,36 @@ export function copySourceReads(document: SchematicDocument): CopyReads {
   const index = buildReads(document);
   if (isFrozenSnapshot(document)) reads.set(document, index);
   return index;
+}
+
+/** Expand before slicing the source so the rail keeps its end label and Pin. */
+export function withWholePowerRails(
+  document: SchematicDocument,
+  selection: ExplicitCopyRoutingSelection,
+): ExplicitCopyRoutingSelection {
+  const { routes } = copySourceReads(document);
+  if (
+    !selection.routeIds.some(
+      (id) => routes.get(id)?.presentation === "power-rail",
+    )
+  )
+    return selection;
+  const routeIds = new Set<string>();
+  const junctionIds = new Set(selection.junctionIds);
+  for (const id of selection.routeIds) {
+    if (routeIds.has(id)) continue;
+    routeIds.add(id);
+    if (routes.get(id)?.presentation !== "power-rail") continue;
+    const rail = derivePowerRailComponent(document, id);
+    if (!rail) continue;
+    for (const segment of rail.routeIds) routeIds.add(segment);
+    for (const junction of rail.junctionIds) junctionIds.add(junction);
+  }
+  return {
+    ...selection,
+    routeIds: [...routeIds],
+    junctionIds: [...junctionIds],
+  };
 }
 
 /** Routing membership only needs explicitly selected wires, their ends and the

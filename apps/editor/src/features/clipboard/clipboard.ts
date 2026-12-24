@@ -33,7 +33,7 @@ import {
   routeElectricalConnections,
 } from "@icm/model";
 
-import { copySelectionInputs } from "./copy-source-reads";
+import { copySelectionInputs, withWholePowerRails } from "./copy-source-reads";
 import type { CopyContext } from "./project-copy";
 
 export interface SchematicClipboard {
@@ -212,6 +212,8 @@ export function copySelection(
   resolver?: SymbolResolver,
 ): SchematicClipboard | null {
   const source = withPowerMarkerOwnership(document);
+  if (routingSelection?.routeIds.length)
+    routingSelection = withWholePowerRails(source, routingSelection);
   document = copySelectionInputs(source, instanceIds, routingSelection);
   const selectedIds = new Set(instanceIds);
   const instances = document.instances.filter((instance) =>
