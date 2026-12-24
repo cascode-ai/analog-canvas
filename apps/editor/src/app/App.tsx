@@ -149,7 +149,10 @@ import {
   prepareProjectCopy,
   applyProjectCopyPlacement,
 } from "../features/clipboard/project-copy";
-import { clipboardPlacementAnchor } from "../features/clipboard/copy-placement";
+import {
+  clipboardPlacementAnchor,
+  copyPlacementSubject,
+} from "../features/clipboard/copy-placement";
 import { standaloneCopiedNetLabel } from "../features/clipboard/copied-net-label";
 import { useCircuitClipboard } from "../features/clipboard/use-circuit-clipboard";
 import {
@@ -4644,7 +4647,7 @@ function WorkspaceEditor({
     beginCopyPlacementInteraction(clipboard, anchor, orientation);
     seedCopyPreviewFromPointer();
     setStatus(
-      `Paste ${clipboard.instances.length} components · click to place · Esc cancels`,
+      `Paste ${copyPlacementSubject(clipboard)} · click to place · Esc cancels`,
     );
   }
 

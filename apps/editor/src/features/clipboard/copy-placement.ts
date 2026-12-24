@@ -332,6 +332,24 @@ export function orientClipboard(
   return oriented;
 }
 
+export function copyPlacementSubject(
+  clipboard: SchematicClipboard,
+  componentCount = clipboard.instances.length,
+): string {
+  if (
+    componentCount === 0 &&
+    !clipboard.draftingObjects.length &&
+    clipboard.routes.length &&
+    clipboard.routes.every((route) => route.presentation === "power-rail")
+  ) {
+    const labels = clipboard.annotations.filter(
+      (a) => a.kind === "power-label",
+    );
+    return labels.length > 1 ? "Power Rails" : "Power Rail";
+  }
+  return `${componentCount} components`;
+}
+
 /**
  * Returns the stable local origin used to attach a copied subgraph to the
  * pointer. Prefer an instance origin because it is also the point designers

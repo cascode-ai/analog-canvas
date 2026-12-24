@@ -8,6 +8,7 @@ import {
 
 import {
   clipboardPlacementAnchor,
+  copyPlacementSubject,
   orientClipboard,
 } from "../clipboard/copy-placement";
 import type { SchematicClipboard } from "../clipboard/clipboard";
@@ -1523,7 +1524,7 @@ export function useSelectionInteraction(
     options.paintSnapGuides([]);
     options.beginCopyPlacementInteraction(copied, anchor);
     options.setStatus(
-      `Place copy of ${copied.instances.length} components · R rotates · Shift+R / Ctrl+R mirrors · Esc cancels`,
+      `Place copy of ${copyPlacementSubject(copied)} · R rotates · Shift+R / Ctrl+R mirrors · Esc cancels`,
     );
   };
 
@@ -1578,7 +1579,7 @@ export function useSelectionInteraction(
       options.selectOnly("instance", proposal.instanceIds);
       options.setCopyPreviewPoint(point);
       options.setStatus(
-        `Copied ${proposal.instanceIds.length} components · click to place another · Esc exits${
+        `Copied ${copyPlacementSubject(copyPlacement.clipboard, proposal.instanceIds.length)} · click to place another · Esc exits${
           proposal.adoptedGrid
             ? ` · this canvas now uses grid ${proposal.adoptedGrid}, the copy's own`
             : ""

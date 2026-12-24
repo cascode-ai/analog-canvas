@@ -441,8 +441,10 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
   instances reject. External definitions are reused by validated interface and
   presentation; incompatible same-name definitions or defaults reject before
   placement. Child imports share one immutable source snapshot.
-- A group's internal wires travel; a single part leaves its dangling wires;
-  selected wires travel alone with free ends.
+- A group carries its internal wires. A single part leaves its dangling wires.
+  Selected wires travel alone with free ends. Picking any Power Rail segment
+  copies that continuous rail once with its taps, label and supply name.
+  Unselected branches and separate rails stay behind.
 - A copied MOS body uses its copied Net or the destination Cell's body default.
   Pasted back into its own Cell, a body that sat on that Cell's default
   follows the default rather than the copy of its Net, unless a copied wire
