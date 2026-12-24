@@ -75,10 +75,11 @@ export function deriveRoutingAffectedClosure(
   const instanceIds = new Set(instances);
   const internal =
     options.includeImplicitInstanceRoutes === false
-      ? { netIds: [], routeIds: [], junctionIds: [] }
-      : deriveInternalGroupSelection(document, instances);
-  const internalRouteIds = new Set(internal.routeIds);
-  const internalJunctionIds = new Set(internal.junctionIds);
+      ? undefined
+      : deriveInternalGroupSelection(document, instances, options.resolver);
+  const stationaryJunctions = new Set(internal?.stationaryJunctionIds);
+  const internalRouteIds = new Set(internal?.routeIds);
+  const internalJunctionIds = new Set(internal?.junctionIds);
 
   const selectedRouteIdSet = new Set(seed.routeIds);
   const selectedJunctionIdSet = new Set(seed.junctionIds);
@@ -148,19 +149,28 @@ export function deriveRoutingAffectedClosure(
       }
     }
 
-  // A Route the person selected travels with the selection, and the Junctions
-  // on its ends travel with it.
-  //
-  // What pins a Route is a terminal it cannot take along: a Terminal endpoint
-  // belongs to an Instance, so a Route reaching an unselected Instance has to
-  // stay attached and stretch. A Junction endpoint pins nothing — it is an
-  // anchor, free to move, and the unselected Routes meeting it stretch to
-  // follow. Requiring every endpoint to be inside instead stranded the
-  // Junction where two columns share a bus: the selected wires grew doglegs
-  // bending back to a connection point that stayed behind.
-  //
-  // A Power Rail is one straight whole (#2809): a partially selected rail
-  // never translates off its own line as rigid internal wiring.
+  // A crossing marquee can touch a long lead without reaching the branch
+  // where it ends. Keep an unselected branch with the wires left behind.
+  // An explicitly selected Junction still travels with its column (#323),
+  // and a wire-only selection still carries its free anchors.
+  if (
+    instanceIds.size &&
+    selectedRouteIdSet.size &&
+    options.includeImplicitInstanceRoutes !== false
+  ) {
+    for (const route of document.routes) {
+      if (selectedRouteIdSet.has(route.id) || internalRouteIds.has(route.id))
+        continue;
+      for (const endpoint of [route.start, routeEnd(route)]) {
+        if (
+          endpoint.kind === "junction" &&
+          !internalJunctionIds.has(endpoint.junctionId)
+        )
+          stationaryJunctions.add(endpoint.junctionId);
+      }
+    }
+  }
+
   for (const routeId of seed.routeIds) {
     if (
       internalRouteIds.has(routeId) ||
@@ -171,11 +181,14 @@ export function deriveRoutingAffectedClosure(
     const route = routesById.get(routeId);
     if (!route) continue;
     const ends = [route.start, routeEnd(route)];
-    const heldByUnselectedInstance = ends.some(
-      (endpoint) =>
-        endpoint.kind === "terminal" && !instanceIds.has(endpoint.instanceId),
+    const heldByStationaryEnd = ends.some((endpoint) =>
+      endpoint.kind === "terminal"
+        ? !instanceIds.has(endpoint.instanceId)
+        : route.presentation !== "power-rail" &&
+          stationaryJunctions.has(endpoint.junctionId) &&
+          !internalJunctionIds.has(endpoint.junctionId),
     );
-    if (heldByUnselectedInstance) continue;
+    if (heldByStationaryEnd) continue;
     internalRouteIds.add(route.id);
     for (const endpoint of ends) {
       if (endpoint.kind === "junction") {

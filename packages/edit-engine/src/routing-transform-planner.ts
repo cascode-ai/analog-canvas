@@ -1,7 +1,7 @@
 import {
   deriveDocumentContactEvidence,
   deriveRoutingAffectedClosure,
-  deriveInternalGroupSelection,
+  internalGroupNetIds,
   resolveDocumentRoutingGeometry,
   type ResolvedDocumentRoutingGeometry,
   type RoutingAffectedClosure,
@@ -353,10 +353,11 @@ export function prepareRoutingTransform(
       source ??= {
         document,
         routingGeometry: resolveDocumentRoutingGeometry(document, resolver),
-        internalSelection: deriveInternalGroupSelection(
-          document,
-          affected.instances,
-        ),
+        internalSelection: {
+          netIds: internalGroupNetIds(document, new Set(affected.instances)),
+          routeIds: [...affected.internalRoutes],
+          junctionIds: [...affected.internalJunctions],
+        },
       };
       const moves = affected.instances.flatMap((instanceId) => {
         const instance = document.instances.find(

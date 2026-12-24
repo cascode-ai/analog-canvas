@@ -242,9 +242,11 @@ function proposeRigidBodyMove(
       left.instanceId.localeCompare(right.instanceId, "en"),
     );
 
-  const internalSelection = deriveRoutingInternalGroupSelection(document, [
-    ...selected,
-  ]);
+  const internalSelection = deriveRoutingInternalGroupSelection(
+    document,
+    [...selected],
+    resolver,
+  );
   const internalNetIds = new Set(internalSelection.netIds);
   const turningJunctionIds = new Set(internalSelection.junctionIds);
   for (const junctionId of additionalJunctionIds) {

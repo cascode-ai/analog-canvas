@@ -336,9 +336,11 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
   boundary connections onto stationary stubs and partitioning shared Nets; a
   stationary Ctrl/Cmd-click still toggles the clicked member, and macOS
   Control-drag never opens the canvas context menu.
-- Classification: selected Instances translate; a Route/Junction component with
-  all terminal ends selected translates; a Route with one selected end stretches;
-  a selected loose Route moves only with both loose Junctions; wholly selected
+- Selected Instances carry wiring whose terminal ends all move. A Junction
+  touching a stationary pin counts as a fixed end. A crossing marquee can
+  select a lead while leaving its far branch with the unselected wiring.
+  The lead stretches at the moving end. Explicitly selected Junctions travel.
+  A selected loose Route moves with both loose Junctions. Wholly selected
   Power Rails translate or turn whole, while partially selected Power Rails keep
   their line and slide selected taps or pushed free ends along their axis
   ([connectivity authoring rules](connectivity-and-routing.md#authoring-rules));

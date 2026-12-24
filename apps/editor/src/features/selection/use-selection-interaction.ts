@@ -645,7 +645,11 @@ export function useSelectionInteraction(
         return;
       }
     }
-    const movePlan = planSelectionMove(baseDocument, selection);
+    const movePlan = planSelectionMove(
+      baseDocument,
+      selection,
+      options.resolver,
+    );
     if (movePlan.previewObjectIds.length === 0) {
       options.setStatus(
         "Selected objects are attached or locked and cannot move",
@@ -1058,6 +1062,7 @@ export function useSelectionInteraction(
         const movePlan = planSelectionMove(
           previewBaseDocument,
           movingSelection,
+          options.resolver,
         );
         return {
           instanceIds: movePlan.instanceIds,
@@ -1103,7 +1108,11 @@ export function useSelectionInteraction(
       return;
     const currentDocument = options.getDocument();
     const detachDrag = (event.ctrlKey || event.metaKey) && !event.shiftKey;
-    const movePlan = planSelectionMove(currentDocument, selection);
+    const movePlan = planSelectionMove(
+      currentDocument,
+      selection,
+      options.resolver,
+    );
     if (movePlan.previewObjectIds.length === 0) {
       if (detachDrag && toggleHit && options.toggleSelectionHit) {
         options.toggleSelectionHit(toggleHit);
@@ -1159,7 +1168,7 @@ export function useSelectionInteraction(
       movePlan:
         previewBaseDocument === currentDocument
           ? movePlan
-          : planSelectionMove(previewBaseDocument, selection),
+          : planSelectionMove(previewBaseDocument, selection, options.resolver),
       ...(detachedRegion ? { detachedRegion } : {}),
     };
     startPointerSelectionMove(

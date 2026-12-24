@@ -2,6 +2,7 @@ import {
   deriveRoutingAffectedClosure,
   type RoutingAffectedClosure,
 } from "@icm/derived";
+import type { SymbolResolver } from "@icm/symbols";
 import { routeEndpoints } from "@icm/model";
 import type { SchematicDocument, VisualAnchor } from "@icm/model";
 
@@ -95,6 +96,7 @@ function followsTranslatedAnchor(
 export function planSelectionMove(
   document: SchematicDocument,
   selection: VisualSelection,
+  resolver?: SymbolResolver,
   preparedClosure?: RoutingAffectedClosure,
 ): SelectionMovePlan {
   const placedIds = new Set(
@@ -110,12 +112,16 @@ export function planSelectionMove(
     preparedClosure.instances.length === instanceIds.length &&
     preparedClosure.instances.every((id, index) => id === instanceIds[index])
       ? preparedClosure
-      : deriveRoutingAffectedClosure(document, {
-          instanceIds,
-          routeIds: selection.routeIds,
-          junctionIds: selection.junctionIds,
-          annotationIds: selection.annotationIds,
-        });
+      : deriveRoutingAffectedClosure(
+          document,
+          {
+            instanceIds,
+            routeIds: selection.routeIds,
+            junctionIds: selection.junctionIds,
+            annotationIds: selection.annotationIds,
+          },
+          { resolver },
+        );
   const routesById = firstById(document.routes);
   const annotationsById = firstById(document.annotations);
   const draftingById = firstById(document.drafting?.objects ?? []);

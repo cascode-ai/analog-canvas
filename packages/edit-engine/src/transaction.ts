@@ -389,9 +389,11 @@ export function applyTransaction(
             ),
             // Wiring that may travel with the moved parts, Junction to Junction
             // included (carryTranslatedRouteComponents).
-            ...deriveInternalGroupSelection(document, [
-              ...transformedInstanceIds,
-            ]).routeIds,
+            ...deriveInternalGroupSelection(
+              document,
+              [...transformedInstanceIds],
+              resolver,
+            ).routeIds,
           ])
       : undefined;
   let cachedOriginalEndpointLookup:
@@ -827,6 +829,7 @@ export function applyTransaction(
     const carriedRouteIds = carryTranslatedRouteComponents(
       draft,
       document,
+      resolver,
       transformedInstanceIds,
       explicitlyAuthoredRouteIds,
       movedJunctionIds,
