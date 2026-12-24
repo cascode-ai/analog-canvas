@@ -7,6 +7,7 @@ import {
   isFrozenSnapshot,
   routeEndpoints,
   type Point,
+  type RouteBranch,
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -26,6 +27,19 @@ import {
   projectRoutingEditGeometry,
   projectRoutingGeometryRead,
 } from "./routing-geometry-projection.js";
+
+/** Snap and drop both exclude a wire that follows a moving pin or Junction. */
+export function routeFollowsMove(
+  route: RouteBranch,
+  movingInstances: ReadonlySet<string>,
+  carriedJunctions: ReadonlySet<string>,
+): boolean {
+  return routeEndpoints(route).some((end) =>
+    end.kind === "terminal"
+      ? movingInstances.has(end.instanceId)
+      : carriedJunctions.has(end.junctionId),
+  );
+}
 
 /** Transient geometry from the same typed plan, before transaction normalization.
  * This is not a committed Document and must never be persisted.
@@ -102,6 +116,7 @@ function planContactAtDrop(
   const instances = projected.instances.filter((i) => movingIds.has(i.id));
   if (!instances.length) return transform;
   const context = createPlacementContactContext(projected, resolver);
+  const carriedJunctions = new Set(transform.affected.internalJunctions);
   function targetsAtDrop(sources: readonly WireSource[]): WireSource[] {
     const dropPoints = new Set(
       sources.map((source) =>
@@ -128,7 +143,6 @@ function planContactAtDrop(
           atDropPoint,
         ),
       );
-    const carriedJunctions = new Set(transform.affected.internalJunctions);
     for (const junction of projected.junctions) {
       // A carried anchor belongs to the move, not to the stationary conductors
       // an explicitly snapped pin may join at drop.
@@ -150,18 +164,9 @@ function planContactAtDrop(
     }
     return targets;
   }
-  // The moved parts' own wires follow them, and so do the wires moved with
-  // them: their new geometry is the move's, not a conductor the parts were
-  // dropped on. A comparator typed a grid step higher stretched its IN− wire
-  // through the place IN+ came to, and the move joined IN+ to it, putting the
-  // input on a ladder tap.
   const followers = new Set(seed.routeIds);
   for (const route of projected.routes)
-    if (
-      routeEndpoints(route).some(
-        (end) => end.kind === "terminal" && movingIds.has(end.instanceId),
-      )
-    )
+    if (routeFollowsMove(route, movingIds, carriedJunctions))
       followers.add(route.id);
   const contact = proposePlacementContact(
     projected,

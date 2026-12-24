@@ -67,11 +67,12 @@ function move(
   d: SchematicDocument,
   delta: { x: number; y: number },
   connect = true,
+  junctionIds: string[] = [],
 ) {
   const plan = planInstanceContactTransform(
     d,
     resolver,
-    { instanceIds: ["X"], routeIds: [], junctionIds: [] },
+    { instanceIds: ["X"], routeIds: [], junctionIds },
     delta,
     connect,
   );
@@ -280,6 +281,50 @@ describe("final-position contact transform", () => {
     expect(kinds).not.toContain("merge_nets");
     expect(kinds).not.toContain("connect_endpoints");
   });
+  it.each([10, 50])(
+    "keeps a pin bonded to the carried end of a boundary wire moved down by %i",
+    (y) => {
+      const d = fixture();
+      const pin = { instanceId: "X", pinName: "1" };
+      d.nets.find((net) => net.id === "net-2")!.terminals.push(pin);
+      d.junctions.push({
+        id: "anchor",
+        netId: "net-2",
+        role: "route-anchor",
+        position: { x: 100, y: 100 },
+      });
+      d.routes.push(
+        createRoutePath({
+          id: "branch",
+          netId: "net-2",
+          start: { kind: "terminal", instanceId: "R", pinName: "2" },
+          end: { kind: "junction", junctionId: "anchor" },
+          bends: [{ x: 200, y: 100 }],
+          modes: ["manual", "manual"],
+        }),
+      );
+      const moved = move(d, { x: 0, y }, true, ["anchor"]);
+      expect(moved.nets).toEqual(d.nets);
+      expect(moved.junctions).toHaveLength(1);
+      const contact = deriveDocumentContactEvidence(
+        moved,
+        resolver,
+      ).byEndpointKey.get(endpointKey({ kind: "terminal", ...pin }));
+      expect(contact?.endpoints).toContainEqual({
+        kind: "junction",
+        junctionId: "anchor",
+      });
+      expect(moved.routes).toHaveLength(3);
+      expect(
+        resolveDocumentRoutingGeometry(moved, resolver).routes.get("branch")
+          ?.centerline,
+      ).toEqual([
+        { x: 200, y: 40 },
+        { x: 200, y: 100 + y },
+        { x: 100, y: 100 + y },
+      ]);
+    },
+  );
   it("does not connect a geometrically coincident passive move", () => {
     const d = move(fixture(), { x: 0, y: -100 }, false);
     expect(

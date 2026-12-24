@@ -1,5 +1,6 @@
 import {
   prepareInstanceContactTransform,
+  routeFollowsMove,
   projectRoutingGestureGeometry,
   canProjectRoutingEditGeometry,
   gateRoutingOperationPlan,
@@ -29,7 +30,6 @@ import {
 import {
   freezeSnapshot,
   isFrozenSnapshot,
-  routeEndpoints,
   snapGridPoint,
   type DerivedPoint,
   type Point,
@@ -124,6 +124,7 @@ interface GestureSourceFacts {
   movingIds: ReadonlySet<string>;
   movingObjectIds: ReadonlySet<string>;
   carriedRouteIds: ReadonlySet<string>;
+  carriedJunctionIds: ReadonlySet<string>;
   movingAnchors: readonly SnapAnchor[];
   staticTargets: readonly SnapAnchor[];
   routingGeometry: ResolvedDocumentRoutingGeometry;
@@ -412,6 +413,9 @@ export function createSelectionMoveController({
     const carriedRouteIds =
       cachedFacts?.carriedRouteIds ??
       new Set(preview.movePlan.translatedRouteIds);
+    const carriedJunctionIds =
+      cachedFacts?.carriedJunctionIds ??
+      new Set(preview.movePlan.translatedJunctionIds);
     const movingAnchors =
       cachedFacts?.movingAnchors ??
       (preview.primaryInstanceId
@@ -464,9 +468,7 @@ export function createSelectionMoveController({
           ({ route }) =>
             !carriedRouteIds.has(route.id) &&
             !detachedBoundaryRouteIds.has(route.id) &&
-            !routeEndpoints(route).some(
-              (e) => e.kind === "terminal" && movingIds.has(e.instanceId),
-            ),
+            !routeFollowsMove(route, movingIds, carriedJunctionIds),
         ),
       );
     const routeTargets: SnapAnchor[] = suppressSnap
@@ -500,6 +502,7 @@ export function createSelectionMoveController({
       movingIds,
       movingObjectIds,
       carriedRouteIds,
+      carriedJunctionIds,
       movingAnchors,
       staticTargets,
       routeTargets: projectRouteTargets,
