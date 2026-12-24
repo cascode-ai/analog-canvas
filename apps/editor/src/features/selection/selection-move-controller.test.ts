@@ -1251,6 +1251,82 @@ describe("prepared instance movement", () => {
     ).toEqual({ x: 120, y: 100 });
   });
 
+  it("snaps to a stationary wire while ignoring the old span of a wire stretched by a carried Junction", () => {
+    const document = createEmptyDocument("stretch", "Stretch");
+    const position = { x: 100, y: 100 };
+    document.instances.push({
+      id: "R",
+      symbolId: "resistor",
+      placement: { position, rotation: 0, mirror: "none" },
+    });
+    for (const [id, y] of [
+      ["top", 80],
+      ["bottom", 160],
+    ] as const) {
+      document.nets.push({
+        id,
+        terminals: id === "top" ? [{ instanceId: "R", pinName: "1" }] : [],
+      });
+      document.junctions.push(
+        { id: id + "-a", netId: id, position: { x: 100, y } },
+        { id: id + "-b", netId: id, position: { x: 200, y } },
+      );
+      document.routes.push(
+        createRoutePath({
+          id: id + "-wire",
+          netId: id,
+          start: { kind: "junction", junctionId: id + "-a" },
+          end: { kind: "junction", junctionId: id + "-b" },
+          bends: [],
+          modes: ["manual"],
+        }),
+      );
+    }
+    const controller = createSelectionMoveController({
+      document,
+      resolver: new InMemorySymbolResolver(builtInSymbols),
+      visibleEndpoints: [],
+      routeGeometryRecords: [],
+      contactComponents: [],
+      transactConnectivity: vi.fn(),
+      setStatus: vi.fn(),
+      nextRoutingSuffix: () => 1,
+    });
+    const preview = {
+      instanceIds: ["R"],
+      primaryInstanceId: "R",
+      originalPositions: { R: position },
+      pointerStart: position,
+      movePlan: planSelectionMove(document, {
+        ...EMPTY_VISUAL_SELECTION,
+        instanceIds: ["R"],
+        junctionIds: ["top-a"],
+      }),
+    };
+    const dragTo = (y: number) =>
+      controller.resolveSelectionMove(
+        preview,
+        { x: 120, y },
+        4,
+        false,
+        undefined,
+        document,
+      );
+    const own = dragTo(100);
+    expect(own.preparationError).toBeUndefined();
+    expect(own.snap.electricalMatch).toBeUndefined();
+    const landing = dragTo(140);
+    expect(landing.preparationError).toBeUndefined();
+    expect(landing.snap.electricalMatch?.target.electrical).toMatchObject({
+      kind: "route",
+      routeId: "bottom-wire",
+    });
+    expect(
+      landing.prepared!.previewDocument.nets.find((n) => n.id === "bottom")!
+        .terminals,
+    ).toContainEqual({ instanceId: "R", pinName: "2" });
+  });
+
   it("shows the new branch while dragging a VDD pin off the middle of a wire", () => {
     const document = createEmptyDocument("tap", "Tap");
     document.instances.push({
