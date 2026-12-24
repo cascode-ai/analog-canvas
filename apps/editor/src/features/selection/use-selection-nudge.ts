@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { Point, SchematicDocument } from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
 import type { CameraPanDirection } from "../../canvas/fit-view";
 import { planSelectionMove, selectionMovePitch } from "./selection-move-plan";
 import type {
@@ -31,6 +32,7 @@ interface NudgeSession {
 /** Auto-repeat previews a single translation. Key release commits it once. */
 export function useSelectionNudge({
   document,
+  resolver,
   getDocument,
   selection,
   controller,
@@ -39,6 +41,7 @@ export function useSelectionNudge({
   setStatus,
 }: {
   document: SchematicDocument;
+  resolver: SymbolResolver;
   getDocument(): SchematicDocument;
   selection: VisualSelection;
   controller: MoveController;
@@ -115,7 +118,7 @@ export function useSelectionNudge({
       let active = session.current;
       if (!active) {
         if (event.repeat) return;
-        const movePlan = planSelectionMove(document, selection);
+        const movePlan = planSelectionMove(document, selection, resolver);
         if (movePlan.previewObjectIds.length === 0) {
           setStatus("Selected objects are attached or locked and cannot move");
           return;

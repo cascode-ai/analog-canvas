@@ -3017,14 +3017,14 @@ function WorkspaceEditor({
   );
   const wouldMoveIds = useMemo(() => {
     const ids = new Set(
-      planSelectionMove(document, visualSelection, internalSelection)
+      planSelectionMove(document, visualSelection, resolver, internalSelection)
         .previewObjectIds,
     );
     // Boundary routes stretch rather than translate, but they move all the
     // same — the highlight covers everything a drag would change.
     for (const routeId of internalSelection.boundaryRoutes) ids.add(routeId);
     return ids;
-  }, [document, visualSelection, internalSelection]);
+  }, [document, visualSelection, resolver, internalSelection]);
   // Each selected label, or the labels of a lone selected part, draws a line
   // to what it belongs to, so a label that ends up near another part still
   // reads as its own.
@@ -3353,6 +3353,7 @@ function WorkspaceEditor({
   });
   const [nudgeSelection, cancelSelectionNudge] = useSelectionNudge({
     document,
+    resolver,
     selection: visualSelection,
     getDocument: () => editorDocumentController.document,
     controller: selectionMoveController,

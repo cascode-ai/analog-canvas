@@ -246,6 +246,7 @@ function followRouteEndpoint(
 export function carryTranslatedRouteComponents(
   draft: SchematicDocument,
   originalDocument: SchematicDocument,
+  resolver: SymbolResolver,
   instanceIds: ReadonlySet<string>,
   authoredRouteIds: ReadonlySet<string>,
   movedJunctionIds: ReadonlySet<string>,
@@ -288,7 +289,8 @@ export function carryTranslatedRouteComponents(
   const carried = new Set<string>();
   for (const { delta, instanceIds: members } of groups.values()) {
     const internal = new Set(
-      deriveInternalGroupSelection(draft, members).routeIds,
+      deriveInternalGroupSelection(draft, members, resolver, originalDocument)
+        .routeIds,
     );
     const routes = draft.routes.filter((route) => internal.has(route.id));
     // Components of the internal wiring, joined where Routes share an end.

@@ -451,9 +451,11 @@ export function proposeGroupMove(
   const internalSelection =
     source?.document === document
       ? source.internalSelection
-      : deriveRoutingInternalGroupSelection(document, [
-          ...moveByInstance.keys(),
-        ]);
+      : deriveRoutingInternalGroupSelection(
+          document,
+          [...moveByInstance.keys()],
+          resolver,
+        );
   const internalNetIds = new Set(internalSelection.netIds);
   const movableJunctionIds = new Set(internalSelection.junctionIds);
   for (const junctionId of additionalJunctionIds) {

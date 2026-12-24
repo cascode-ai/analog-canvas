@@ -1,7 +1,9 @@
 import { routeEnd } from "@icm/model";
 import type { RouteBranch, SchematicDocument } from "@icm/model";
 
-import { endpointKey } from "./endpoint.js";
+import type { SymbolResolver } from "@icm/symbols";
+import { readDocumentContactEndpointGroups } from "./document-derived-context.js";
+import { endpointKey, indexJunctionsByNet } from "./endpoint.js";
 
 /** The visually continuous subset of one stored VDD rail. */
 export interface PowerRailComponent {
@@ -69,14 +71,14 @@ export interface InternalGroupSelection {
   netIds: string[];
   routeIds: string[];
   junctionIds: string[];
+  stationaryJunctionIds?: ReadonlySet<string>;
 }
 
-export function deriveInternalGroupSelection(
+export function internalGroupNetIds(
   document: SchematicDocument,
-  instanceIds: readonly string[],
-): InternalGroupSelection {
-  const selectedIds = new Set(instanceIds);
-  const netIds = document.nets
+  selectedIds: ReadonlySet<string>,
+): string[] {
+  return document.nets
     .filter(
       (net) =>
         net.terminals.length > 0 &&
@@ -84,6 +86,43 @@ export function deriveInternalGroupSelection(
     )
     .map((net) => net.id)
     .sort((left, right) => left.localeCompare(right, "en"));
+}
+
+export function deriveInternalGroupSelection(
+  document: SchematicDocument,
+  instanceIds: readonly string[],
+  resolver?: SymbolResolver,
+  contactSource = document,
+): InternalGroupSelection {
+  const selectedIds = new Set(instanceIds);
+  // A wire ending on a pin through a coincident Junction has the same
+  // boundary as a terminal-ended wire. In a transaction the draft may
+  // already have moved the pins, so read contacts at the original positions.
+  const stationaryJunctions = new Set<string>();
+  if (
+    resolver &&
+    selectedIds.size &&
+    selectedIds.size < contactSource.instances.length &&
+    contactSource.junctions.length
+  ) {
+    const contacts = readDocumentContactEndpointGroups(
+      contactSource,
+      resolver,
+      indexJunctionsByNet(contactSource.junctions),
+    );
+    for (const group of contacts) {
+      if (
+        !group.some(
+          (e) => e.kind === "terminal" && !selectedIds.has(e.instanceId),
+        )
+      )
+        continue;
+      for (const e of group) {
+        if (e.kind === "junction") stationaryJunctions.add(e.junctionId);
+      }
+    }
+  }
+  const netIds = internalGroupNetIds(document, selectedIds);
   const internalRouteIds = new Set<string>();
   const internalJunctionIds = new Set<string>();
   const routesByNetId = new Map<string, RouteBranch[]>();
@@ -130,7 +169,11 @@ export function deriveInternalGroupSelection(
       let hasSelectedTerminal = false;
       let crossesSelectionBoundary = false;
       for (const endpoint of componentEndpoints.values()) {
-        if (endpoint.kind !== "terminal") continue;
+        if (endpoint.kind === "junction") {
+          if (stationaryJunctions.has(endpoint.junctionId))
+            crossesSelectionBoundary = true;
+          continue;
+        }
         if (selectedIds.has(endpoint.instanceId)) hasSelectedTerminal = true;
         else crossesSelectionBoundary = true;
       }
@@ -144,6 +187,9 @@ export function deriveInternalGroupSelection(
   }
   return {
     netIds,
+    ...(stationaryJunctions.size
+      ? { stationaryJunctionIds: stationaryJunctions }
+      : {}),
     routeIds: [...internalRouteIds].sort((left, right) =>
       left.localeCompare(right, "en"),
     ),
