@@ -8,6 +8,8 @@ import { AgentAccessSection } from "./agent-access";
 import { defaultTokenLabel } from "./owner-tokens";
 
 const SECRET = "acot_secret-value";
+// The UI prints local calendar dates from the API's timestamps.
+const localDay = (day: string) => new Date(day + "T12:00:00").toISOString();
 let root: Root;
 let container: HTMLDivElement;
 let calls: { method: string; url: string; body?: unknown }[];
@@ -73,7 +75,7 @@ beforeEach(() => {
       }
       if (method === "POST") {
         const { label, term } = JSON.parse(String(init!.body));
-        const expiresAt = term === "never" ? null : "2027-02-04T10:00:00Z";
+        const expiresAt = term === "never" ? null : localDay("2027-02-04");
         const id = "t" + (tokens.length + 1);
         tokens.push({
           id,
@@ -118,7 +120,13 @@ describe("Settings › Agent access", () => {
     );
   });
 
-  it("shows a new token once, copies it on request, then lists it", async () => {
+  it("shows a new token once, copies it on request, then lists it", async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 6) });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     act(() => root.render(<AgentAccessSection withTokens owner />));
     await settle();
     expect((byTestId("owner-token-label") as HTMLInputElement).value).toMatch(
@@ -294,19 +302,19 @@ describe("Settings › Agent access", () => {
 
   it("lists each token's expiry, marks one ending within a week, and an older token as having none (#2831)", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+    vi.setSystemTime(new Date("2026-12-10T12:00:00"));
     try {
       const row = (id: string, expiresAt: string | null) => ({
         id,
         label: id,
-        createdAt: "2026-10-01T00:00:00Z",
+        createdAt: localDay("2026-10-01"),
         lastUsedAt: null,
         expiresAt,
       });
       tokens = [
-        row("later", "2027-03-10T00:00:00Z"),
-        row("soon", "2026-12-15T00:00:00Z"),
-        row("ended", "2026-12-01T00:00:00Z"),
+        row("later", localDay("2027-03-10")),
+        row("soon", localDay("2026-12-15")),
+        row("ended", localDay("2026-12-01")),
         row("legacy", null),
       ];
       act(() => root.render(<AgentAccessSection withTokens />));
@@ -332,24 +340,24 @@ describe("Settings › Agent access", () => {
 
   it("lists trusted devices and API tokens together as Settings opens, each with what it is, its dates and Revoke (#2833)", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+    vi.setSystemTime(new Date("2026-12-10T12:00:00"));
     try {
       devices = [
         {
           id: "d".repeat(64),
           name: "Lab PC (Linux)",
-          trustedAt: Date.parse("2026-12-01T09:00:00Z"),
-          lastUsedAt: Date.parse("2026-12-09T09:00:00Z"),
+          trustedAt: Date.parse("2026-12-01T09:00:00"),
+          lastUsedAt: Date.parse("2026-12-09T09:00:00"),
         },
-        { id: "e".repeat(64), trustedAt: Date.parse("2026-11-20T09:00:00Z") },
+        { id: "e".repeat(64), trustedAt: Date.parse("2026-11-20T09:00:00") },
       ];
       tokens = [
         {
           id: "ci",
           label: "CI",
-          createdAt: "2026-10-01T00:00:00Z",
+          createdAt: localDay("2026-10-01"),
           lastUsedAt: null,
-          expiresAt: "2026-12-15T00:00:00Z",
+          expiresAt: localDay("2026-12-15"),
         },
       ];
       act(() => root.render(<AgentAccessSection withTokens />));

@@ -112,7 +112,7 @@ describe("a profile longer than one page", () => {
     name: `Circuit ${index}`,
     author: "Magic Li",
     description: "",
-    createdAt: new Date(Date.UTC(2026, 11, 20 - index)).toISOString(),
+    createdAt: new Date(2026, 11, 20 - index, 12).toISOString(),
     schemaVersion: 1,
     classification: { group: index < 35 ? "Amplifiers" : "Oscillators" },
     canPin: true,
@@ -120,6 +120,7 @@ describe("a profile longer than one page", () => {
   let pins: string[];
 
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 21) });
     pins = ["c-39"];
     // The Worker lists the pins first, then the rest, thirty a page.
     vi.stubGlobal(
@@ -157,6 +158,7 @@ describe("a profile longer than one page", () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
