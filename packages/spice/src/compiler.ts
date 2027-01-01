@@ -8,11 +8,7 @@ import {
   type SpiceCompileOptions,
   type SpiceDialectEvidence,
 } from "./dialect.js";
-import {
-  canonicalSpiceNumber,
-  evaluateSpiceExpression,
-  parseSpiceNumber,
-} from "./expression.js";
+import { evaluateSpiceExpression } from "./expression.js";
 import type { StatementFate, StatementFateKind } from "./ledger.js";
 import { CircuitIRSchema } from "./ir.js";
 import type {
@@ -651,30 +647,6 @@ function defaultPinNames(statement: InstanceStatement): string[] {
   return statement.nodes.map((_, index) => known[index] ?? `P${index + 1}`);
 }
 
-/** Bind an external precision poly alias only when dropping its suffix loses no width. */
-function externalMaster(
-  statement: InstanceStatement,
-  definitions: Map<string, CellDefinition>,
-): string {
-  const master = statement.master!;
-  const match =
-    /^(sky130_fd_pr__res_x?high_po)_(0p35|0p69|1p41|2p85|5p73)$/u.exec(
-      normalizeName(master),
-    );
-  if (!match || statement.nodes.length !== 3 || definitions.has(match[1]!))
-    return master;
-  const widths = statement.parameters.filter(
-    ({ name }) => normalizeName(name) === "w",
-  );
-  if (widths.length !== 1) return master;
-  const width = parseSpiceNumber(widths[0]!.rawText);
-  if (!width || width.suffix || width.trailingUnit) return master;
-  return canonicalSpiceNumber(width.raw) ===
-    canonicalSpiceNumber(match[2]!.replace("p", "."))
-    ? match[1]!
-    : master;
-}
-
 function targetFor(
   statement: InstanceStatement,
   definitions: Map<string, CellDefinition>,
@@ -692,10 +664,7 @@ function targetFor(
       };
     }
     return {
-      target: {
-        kind: "external-subcircuit",
-        masterName: externalMaster(statement, definitions),
-      },
+      target: { kind: "external-subcircuit", masterName: master },
       pinNames: statement.nodes.map((_, index) => `P${index + 1}`),
     };
   }

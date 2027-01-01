@@ -15,6 +15,21 @@ M7 OUT IN VSS VSS nfet w=10u l=1u
 R1 VDD OUT 10k
 .ends amp`;
 describe("read-only structural netlist comparison", () => {
+  it("distinguishes a fixed-width poly source from its export wrapper", async () => {
+    const fixed = `.subckt amp a b sub
+XR1 a b sub sky130_fd_pr__res_xhigh_po_0p35 w=0.35 l=13.15
+.ends amp`;
+    const result = compareCircuitIR(
+      await ir(fixed),
+      await ir(fixed.replace("_0p35", "")),
+      "amp",
+    );
+    expect(result).toMatchObject({
+      status: "different",
+      differences: [{ kind: "target" }],
+    });
+  });
+
   const withValue = (value: string) => reference.replace("10k", value);
   it.each([
     ["0.1u", "100n"],

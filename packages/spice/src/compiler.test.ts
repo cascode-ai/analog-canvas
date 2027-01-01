@@ -723,13 +723,23 @@ Q2 collector base emitter QPREF
       ].join("\n"),
     );
     const compiled = await compileSpiceSources([{ path, bytes }], path);
-    const calls = compiled
-      .ir!.cells.flatMap((cell) => cell.instances)
-      .filter((part) => part.name.startsWith("X"));
+    const imported = importCompileResult(compiled);
+    expect(imported.successful, JSON.stringify(imported.diagnostics)).toBe(
+      true,
+    );
+    const project = imported.project!;
+    const calls = project.documents
+      .flatMap((doc) => doc.instances)
+      .filter((part) => part.reference?.startsWith("X"));
     expect(
-      calls.map(({ target }) =>
-        target.kind === "external-subcircuit" ? target.masterName : target.kind,
-      ),
+      calls.map(({ netlist }) => {
+        const binding = netlist?.binding;
+        return binding?.kind === "external-subcircuit"
+          ? project.externalSubcircuitDefinitions.find(
+              (def) => def.id === binding.definitionId,
+            )?.name
+          : binding?.kind;
+      }),
     ).toEqual([
       xhigh,
       high,
@@ -742,15 +752,58 @@ Q2 collector base emitter QPREF
       `${high}_5p73`,
       `${high}_0p35`,
     ]);
-    const imported = importCompileResult(compiled);
-    expect(
-      imported.project?.documents
-        .flatMap((doc) => doc.instances)
-        .find((part) => part.reference === "X1"),
-    ).toMatchObject({
+    expect(calls[0]).toMatchObject({
       symbolId: "resistor",
+      importProvenance: {
+        sourceMasterName: `${xhigh}_0p35`,
+        sourceTarget: `external-subcircuit:${xhigh}_0p35`,
+      },
       netlist: { parameters: { w: "350n", l: "13.15u" } },
     });
+  });
+
+  it("honors an explicit drawing for the original fixed-width master", async () => {
+    const path = "override.spi";
+    const master = "sky130_fd_pr__res_xhigh_po_0p35";
+    const bytes = Buffer.from(`Custom drawing
+X1 a b sub ${master} w=0.35 l=5
+.end`);
+    const compiled = await compileSpiceSources([{ path, bytes }], path);
+    const imported = importCompileResult(compiled, {
+      externalSymbolMappings: [
+        {
+          modelName: master,
+          terminalCount: 3,
+          symbolId: "npn",
+          pinNames: ["C", "B", "E"],
+          registryId: "project:custom",
+        },
+      ],
+    });
+    expect(imported.project?.documents[0]?.instances[0]).toMatchObject({
+      symbolId: "npn",
+      importProvenance: { symbolMappingRegistryId: "project:custom" },
+      netlist: { parameters: { w: "0.35", l: "5" } },
+    });
+    expect(imported.project?.externalSubcircuitDefinitions).toMatchObject([
+      { name: master },
+    ]);
+  });
+
+  it("keeps the source body when a fixed-width poly definition is imported as a library", async () => {
+    const path = "body.spi";
+    const master = "sky130_fd_pr__res_xhigh_po_0p35";
+    const bytes = Buffer.from(`Local implementation
+X1 a b sub ${master} w=0.35 l=5
+.subckt ${master} p n b w=1 l=1
+R1 p n 1k
+.ends ${master}
+.end`);
+    const compiled = await compileSpiceSources([{ path, bytes }], path);
+    const imported = importCompileResult(compiled, { libraryBodies: [master] });
+    expect(imported.project?.externalSubcircuitDefinitions).toMatchObject([
+      { name: master, implementation: expect.anything() },
+    ]);
   });
 
   it("keeps an external poly call distinct from a local unsuffixed cell", async () => {
@@ -767,14 +820,10 @@ Q2 collector base emitter QPREF
       ].join("\n"),
     );
     const compiled = await compileSpiceSources([{ path, bytes }], path);
+    const imported = importCompileResult(compiled);
     expect(
-      compiled
-        .ir!.cells.flatMap((cell) => cell.instances)
-        .find((part) => part.name === "X1")?.target,
-    ).toEqual({
-      kind: "external-subcircuit",
-      masterName: `${master}_0p35`,
-    });
+      imported.project?.externalSubcircuitDefinitions.map((def) => def.name),
+    ).toEqual([`${master}_0p35`]);
   });
 
   it("imports reviewed SKY130 external masters with declared interfaces", async () => {

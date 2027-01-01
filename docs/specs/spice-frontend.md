@@ -152,8 +152,15 @@ revision; it never silently changes `ngspice-46-core`.
   called model's card reads, is named by `SPICE_IMPORT_FILE_PARAMETER_LOST`.
 - Identifiers match case-insensitively, keeping display spelling and order.
   Ports and terminals are contiguous and zero-based.
-- Known X masters bind to cells; unknown ones stay opaque with positional
+- X calls bind to local Cells first. Unrecognized masters keep positional
   pins. Families keep terminal order per the matrix.
+- A three-terminal SKY130 `res_high_po` or `res_xhigh_po` call with suffix
+  `_0p35`, `_0p69`, `_1p41`, `_2p85` or `_5p73` imports as the
+  [reviewed wrapper](netlist-export.md) without the suffix only when one
+  explicit unitless `w` literal exactly matches the width in µm. A local
+  definition of either name or an explicit mapping of the source call
+  takes precedence. Source provenance and structural comparison keep the
+  original master.
 - A D, J or Q card's one number after its model (`Q1 c b e qmod 8`) is its
   `area`, as SPICE reads it, unless the card also names `area`; any other
   tail after a model stays whole as written.
