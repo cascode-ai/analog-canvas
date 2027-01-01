@@ -699,6 +699,133 @@ Q2 collector base emitter QPREF
       expect(parameters[reference]).not.toHaveProperty("m");
   });
 
+  it("binds fixed-width SKY130 poly calls only with matching explicit geometry", async () => {
+    const path = "poly.spi";
+    const high = "sky130_fd_pr__res_high_po";
+    const xhigh = "sky130_fd_pr__res_xhigh_po";
+    const bytes = Buffer.from(
+      [
+        "Precision resistors",
+        `X1 a b sub ${xhigh}_0p35 w=0.35 l=13.15`,
+        `X2 b c sub ${high}_0P69 W=.690 L=5`,
+        `X3 c d sub ${high}_0p35 w=0.69 l=5`,
+        `X4 d e sub ${high}_0p35 l=5`,
+        `X5 e f sub ${high}_0p35 w={width} l=5`,
+        `X6 f g sub ${high}_0p50 w=0.50 l=5`,
+        `X7 g h sub ${high}_1p41 w=1.41 l=5`,
+        `X8 a b ${high}_2p85 w=2.85 l=5`,
+        `X9 a b sub ${high}_5p73 w=5.73u l=5`,
+        `X10 a b sub ${high}_0p35 w=0.35 W=0.69 l=5`,
+        `.subckt ${high}_1p41 p n b w=1 l=1`,
+        "R1 p n 1k",
+        `.ends ${high}_1p41`,
+        ".end",
+      ].join("\n"),
+    );
+    const compiled = await compileSpiceSources([{ path, bytes }], path);
+    const imported = importCompileResult(compiled);
+    expect(imported.successful, JSON.stringify(imported.diagnostics)).toBe(
+      true,
+    );
+    const project = imported.project!;
+    const calls = project.documents
+      .flatMap((doc) => doc.instances)
+      .filter((part) => part.reference?.startsWith("X"));
+    expect(
+      calls.map(({ netlist }) => {
+        const binding = netlist?.binding;
+        return binding?.kind === "external-subcircuit"
+          ? project.externalSubcircuitDefinitions.find(
+              (def) => def.id === binding.definitionId,
+            )?.name
+          : binding?.kind;
+      }),
+    ).toEqual([
+      xhigh,
+      high,
+      `${high}_0p35`,
+      `${high}_0p35`,
+      `${high}_0p35`,
+      `${high}_0p50`,
+      "subcircuit",
+      `${high}_2p85`,
+      `${high}_5p73`,
+      `${high}_0p35`,
+    ]);
+    expect(calls[0]).toMatchObject({
+      symbolId: "resistor",
+      importProvenance: {
+        sourceMasterName: `${xhigh}_0p35`,
+        sourceTarget: `external-subcircuit:${xhigh}_0p35`,
+      },
+      netlist: { parameters: { w: "350n", l: "13.15u" } },
+    });
+  });
+
+  it("honors an explicit drawing for the original fixed-width master", async () => {
+    const path = "override.spi";
+    const master = "sky130_fd_pr__res_xhigh_po_0p35";
+    const bytes = Buffer.from(`Custom drawing
+X1 a b sub ${master} w=0.35 l=5
+.end`);
+    const compiled = await compileSpiceSources([{ path, bytes }], path);
+    const imported = importCompileResult(compiled, {
+      externalSymbolMappings: [
+        {
+          modelName: master,
+          terminalCount: 3,
+          symbolId: "npn",
+          pinNames: ["C", "B", "E"],
+          registryId: "project:custom",
+        },
+      ],
+    });
+    expect(imported.project?.documents[0]?.instances[0]).toMatchObject({
+      symbolId: "npn",
+      importProvenance: { symbolMappingRegistryId: "project:custom" },
+      netlist: { parameters: { w: "0.35", l: "5" } },
+    });
+    expect(imported.project?.externalSubcircuitDefinitions).toMatchObject([
+      { name: master },
+    ]);
+  });
+
+  it("keeps the source body when a fixed-width poly definition is imported as a library", async () => {
+    const path = "body.spi";
+    const master = "sky130_fd_pr__res_xhigh_po_0p35";
+    const bytes = Buffer.from(`Local implementation
+X1 a b sub ${master} w=0.35 l=5
+.subckt ${master} p n b w=1 l=1
+R1 p n 1k
+.ends ${master}
+.end`);
+    const compiled = await compileSpiceSources([{ path, bytes }], path);
+    const imported = importCompileResult(compiled, { libraryBodies: [master] });
+    expect(imported.project?.externalSubcircuitDefinitions).toMatchObject([
+      { name: master, implementation: expect.anything() },
+    ]);
+  });
+
+  it("keeps an external poly call distinct from a local unsuffixed cell", async () => {
+    const path = "local.spi";
+    const master = "sky130_fd_pr__res_high_po";
+    const bytes = Buffer.from(
+      [
+        "Local resistor",
+        `X1 a b sub ${master}_0p35 w=0.35 l=5`,
+        `.subckt ${master} p n b`,
+        "R1 p n 1k",
+        `.ends ${master}`,
+        ".end",
+      ].join("\n"),
+    );
+    const compiled = await compileSpiceSources([{ path, bytes }], path);
+    const imported = importCompileResult(compiled);
+    expect(
+      imported.project?.externalSubcircuitDefinitions.map((def) => def.name),
+    ).toEqual([`${master}_0p35`]);
+  });
+
   it("imports reviewed SKY130 external masters with declared interfaces", async () => {
     const entry = resolve(
       process.cwd(),

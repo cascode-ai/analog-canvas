@@ -441,6 +441,34 @@ describe("copy/export netlist projection", () => {
       expect(serializeProject(project)).toBe(before);
     },
   );
+  it("round-trips a fixed-width SKY130 load with its substrate on VSS", async () => {
+    const master = "sky130_fd_pr__res_xhigh_po";
+    const path = "load.spi";
+    const roundTrip = async (text: string) => {
+      const imported = await importSpiceSources(
+        [{ path, bytes: new TextEncoder().encode(text) }],
+        path,
+      );
+      expect(imported.successful, JSON.stringify(imported.diagnostics)).toBe(
+        true,
+      );
+      const exported = createDesignNetlistExport(imported.project!, {
+        format: "spice",
+      });
+      if (exported.status !== "ready")
+        throw new Error(JSON.stringify(exported.diagnostics));
+      expect(exported.file.text).toContain(
+        `XR1 vdd vout vss ${master} w=0.35 l=13.15`,
+      );
+      return exported.file.text;
+    };
+    const first = await roundTrip(`.subckt common_source vin vout vdd vss
+XR1 vdd vout vss ${master}_0p35 w=0.35 l=13.15
+XM1 vout vin vss vss sky130_fd_pr__nfet_01v8 w=1.6 l=0.15
+.ends common_source`);
+    await roundTrip(first);
+  });
+
   it("imports E/G control nodes and F/H voltage-probe identity as typed relations", async () => {
     const imported = await importSpiceSources(
       [

@@ -1047,6 +1047,20 @@ function sizeOutOfRangeMessage(
   return `${reference} has ${label} ${size}, below the ${micrometres(found.limit)} minimum ${found.role === "width" ? "width per finger" : "length"} of ${master}. Its PDK has no model that ${found.role === "width" ? "narrow" : "short"}, so a simulation stops at this line.`;
 }
 
+/** The reviewed wrapper and width (µm) a fixed-width SKY130 poly name denotes. */
+export function sky130FixedPoly(masterName: string, terminalCount: number) {
+  const match =
+    /^(sky130_fd_pr__res_x?high_po)_(0p35|0p69|1p41|2p85|5p73)$/u.exec(
+      masterName.toLowerCase(),
+    );
+  if (!match) return;
+  const binding = reviewedExternalBindingForTerminalCount(
+    match[1]!,
+    terminalCount,
+  );
+  if (binding) return { binding, width: match[2]!.replace("p", ".") };
+}
+
 /** Check literal X arguments in native micrometres before execution. */
 export function sky130ChannelConflict(
   binding: ReviewedExternalDeviceBinding,

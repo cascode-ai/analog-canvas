@@ -5,6 +5,7 @@ import {
   deriveStableId,
 } from "@icm/model";
 import {
+  type ReviewedExternalDeviceBinding,
   deviceDescriptor,
   convertMosJunctionOverrides,
   mosJunctionParameters,
@@ -15,6 +16,8 @@ import {
   reviewedSizeModelled,
   reviewedExternalBindingForTerminalCount,
   sky130MicrometresToProjectLength,
+  sky130FixedPoly,
+  reviewedExternalBindingById,
 } from "@icm/devices";
 import {
   externalSubcircuitSymbolId,
@@ -49,7 +52,7 @@ import {
   normalizeSourcePath,
 } from "./source.js";
 import { modelGroupNames } from "./conversion.js";
-import { parseSpiceNumber } from "./expression.js";
+import { canonicalSpiceNumber, parseSpiceNumber } from "./expression.js";
 import { withFileParameters } from "./file-parameters.js";
 import { importLimitDiagnostics } from "./import-limits.js";
 import { parseNgspiceSourceParameters } from "./source-parameters.js";
@@ -297,7 +300,7 @@ interface ImportSymbolMapping {
   symbolId: string;
   pinNames?: readonly string[];
   registryId?: string;
-  /** A reviewed subcircuit an M card names, imported as the X call it is. */
+  /** The reviewed master to bind when the source uses another name or card. */
   reviewedMaster?: string;
   /** A card of unknown type drawn with the Project's box of its family
    * (`untypedComponent`), whose class the registry does not hold. */
@@ -375,7 +378,9 @@ function importedNetlistBinding(
   if (instance.target.kind === "external-subcircuit") {
     return {
       kind: "external-subcircuit",
-      definitionId: externalDefinitionId(instance.target.masterName),
+      definitionId: externalDefinitionId(
+        mapping.reviewedMaster ?? instance.target.masterName,
+      ),
     };
   }
   if (mapping.reviewedMaster) {
@@ -397,10 +402,36 @@ function importedNetlistBinding(
   }
 }
 
+function reviewedMapping(
+  binding: ReviewedExternalDeviceBinding,
+): ImportSymbolMapping {
+  return {
+    symbolId: binding.symbolId,
+    pinNames: binding.terminals.map((t) => t.pinName),
+    registryId: binding.id,
+    reviewedMaster: binding.masterName,
+  };
+}
+
+/** Only a single literal width in wrapper units can confirm a fixed-width call. */
+function matchesWidth(
+  parameters: CircuitInstanceIR["parameters"],
+  expected: string,
+): boolean {
+  const widths = Object.values(parameters).filter(
+    ({ normalizedName }) => normalizedName === "w",
+  );
+  if (widths.length !== 1) return false;
+  const width = parseSpiceNumber(widths[0]!.rawText);
+  if (!width || width.suffix || width.trailingUnit) return false;
+  return canonicalSpiceNumber(width.raw) === canonicalSpiceNumber(expected);
+}
+
 function symbolFor(
   instance: CircuitInstanceIR,
   modelTypeByName: ReadonlyMap<string, string>,
   symbolMappings: readonly PdkSymbolMappingOverride[],
+  localCells: ReadonlySet<string>,
 ): ImportSymbolMapping | null {
   if (instance.target.kind === "subcircuit") {
     return {
@@ -416,6 +447,19 @@ function symbolFor(
       instance.terminals.length,
       symbolMappings,
     );
+    if (!mapping && !localCells.has(instance.target.masterName.toLowerCase())) {
+      const poly = sky130FixedPoly(
+        instance.target.masterName,
+        instance.terminals.length,
+      );
+      if (
+        poly &&
+        !localCells.has(poly.binding.masterName.toLowerCase()) &&
+        matchesWidth(instance.parameters, poly.width)
+      ) {
+        return reviewedMapping(poly.binding);
+      }
+    }
     return {
       symbolId:
         mapping?.symbolId ??
@@ -458,13 +502,7 @@ function symbolFor(
             "external-model",
           )
         : undefined;
-    if (native)
-      return {
-        symbolId: native.symbolId,
-        pinNames: native.terminals.map((t) => t.pinName),
-        registryId: native.id,
-        reviewedMaster: native.masterName,
-      };
+    if (native) return reviewedMapping(native);
     if (instance.terminals.length === 2 && modelType === "d")
       return { symbolId: "diode", pinNames: ["A", "K"] };
     if (instance.terminals.length === 3 && modelType === "npn")
@@ -495,12 +533,7 @@ function symbolFor(
         (symbolId) => symbolId === reviewed.symbolId,
       )
     )
-      return {
-        symbolId: reviewed.symbolId,
-        pinNames: reviewed.terminals.map((t) => t.pinName),
-        registryId: reviewed.id,
-        reviewedMaster: reviewed.masterName,
-      };
+      return reviewedMapping(reviewed);
     // No type for its model: a D card is the diode SPICE says it is; an M,
     // Q or J card is a box of its family, which no name decides (#2294).
     if (modelType === undefined) {
@@ -687,10 +720,16 @@ function importInstance(
   builtInBodies: ReadonlyMap<string, ImportedBody>,
   spectre: boolean,
   givesModelTypes: boolean,
+  localCells: ReadonlySet<string>,
 ): Instance | null {
   const body = calledBuiltInBody(instance, builtInBodies);
   if (body) return importBuiltInBlock(instance, body, diagnostics);
-  const mapping = symbolFor(instance, modelTypeByName, symbolMappings);
+  const mapping = symbolFor(
+    instance,
+    modelTypeByName,
+    symbolMappings,
+    localCells,
+  );
   if (!mapping) {
     diagnostics.push(
       diagnostic(
@@ -713,13 +752,14 @@ function importInstance(
   const reviewed =
     instance.target.kind === "external-subcircuit"
       ? reviewedExternalBindingForTerminalCount(
-          instance.target.masterName,
+          mapping.reviewedMaster ?? instance.target.masterName,
           instance.terminals.length,
         )
       : undefined;
-  const reviewedModel = mapping.reviewedMaster
-    ? reviewedExternalBindingForMaster(mapping.reviewedMaster)
-    : undefined;
+  const reviewedModel =
+    !reviewed && mapping.reviewedMaster
+      ? reviewedExternalBindingForMaster(mapping.reviewedMaster)
+      : undefined;
   const parameterBinding = reviewed ?? reviewedModel;
   // A part whose master or model the sources do not define keeps each name
   // as written (Spectre reads `AS` and `as` as two, #2294), except the names
@@ -1202,6 +1242,7 @@ function importDocument(
   builtInBodies: ReadonlyMap<string, ImportedBody>,
   spectreFileIds: ReadonlySet<string>,
   spectreCouplings: ReadonlySet<string>,
+  localCells: ReadonlySet<string>,
 ): SchematicDocument {
   const symbolMappings = options.symbolMappings ?? [];
   const externalSymbolMappings = [
@@ -1238,6 +1279,7 @@ function importDocument(
         builtInBodies,
         spectreFileIds.has(instance.sourceRef.fileId),
         options.undeclaredModels === "give-type",
+        localCells,
       ),
     )
     .filter((instance): instance is Instance => instance !== null);
@@ -1706,6 +1748,28 @@ function formallyNamed(
   );
 }
 
+/** Only the bound definition can select a different master. An explicit
+ * drawing override alone cannot rename the source call. */
+function boundMasterName(
+  instance: Instance,
+  provenance: NonNullable<Instance["importProvenance"]>,
+): string {
+  const source = provenance.sourceMasterName;
+  const binding = instance.netlist?.binding;
+  if (
+    binding?.kind !== "external-subcircuit" ||
+    binding.definitionId === externalDefinitionId(source)
+  )
+    return source;
+  const mapped = reviewedExternalBindingById(
+    provenance.symbolMappingRegistryId,
+  );
+  return mapped &&
+    binding.definitionId === externalDefinitionId(mapped.masterName)
+    ? mapped.masterName
+    : source;
+}
+
 /**
  * Records a stable document link for an imported `X` instance. Typed
  * `netlist.binding` is the navigation authority; import provenance retains the
@@ -1747,7 +1811,8 @@ function bindImportedChildDocuments(
         ? (() => {
             const provenance = instance.importProvenance;
             if (!provenance) return undefined;
-            const key = provenance.sourceMasterName.toLowerCase();
+            const masterName = boundMasterName(instance, provenance);
+            const key = masterName.toLowerCase();
             const sourceTerminals = (provenance.terminalMapping ?? []).toSorted(
               (left, right) => left.sourcePosition - right.sourcePosition,
             );
@@ -1778,12 +1843,12 @@ function bindImportedChildDocuments(
             const reviewed =
               native ??
               reviewedExternalBindingForTerminalCount(
-                provenance.sourceMasterName,
+                masterName,
                 sourceTerminals.length,
               );
             const definition: ExternalSubcircuitDefinition = {
-              id: externalDefinitionId(provenance.sourceMasterName),
-              name: provenance.sourceMasterName,
+              id: externalDefinitionId(masterName),
+              name: masterName,
               ...(native?.deviceClass === "diode"
                 ? { nativeDeviceClass: "diode" as const }
                 : {}),
@@ -2042,6 +2107,7 @@ function importCircuitIR(
       }
     }
   }
+  const localCells = new Set(ir.cells.map((cell) => cell.name.toLowerCase()));
   const importedDocuments = cells.map((cell) =>
     importDocument(
       cell.name === topCell && additionalGlobals.length
@@ -2054,6 +2120,7 @@ function importCircuitIR(
       builtInBodies,
       spectreFileIds,
       spectreCouplings,
+      localCells,
     ),
   );
   const { documents, externalSubcircuitDefinitions } =
